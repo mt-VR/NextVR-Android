@@ -2592,6 +2592,105 @@
   outline-offset: 3px;
 }
 
+/* Imagens de controle fornecidas pelo usuário: os recortes continuam sendo
+   botões DOM reais, com os mesmos eventos de toque/ponteiro do motor. */
+.controls__stick-base {
+  overflow: hidden;
+  background: radial-gradient(circle, rgba(255, 255, 255, 0.1), rgba(0, 0, 0, 0.3));
+}
+
+.controls__stick-base::after {
+  content: '';
+  position: absolute;
+  inset: 0;
+  border-radius: inherit;
+  background: url('../assets/ui/controls/analog-reference.jpg') no-repeat;
+  background-size: 256px 136px;
+  background-position: calc(50% + 28px) 50%;
+  /* Remove da base a alavanca que aparece deslocada na captura original; a
+     alavanca móvel, recortada da mesma imagem, fica acima e segue o dedo. */
+  -webkit-mask-image: radial-gradient(circle 38px at 87% 50%, transparent 0 35px, #000 38px);
+  mask-image: radial-gradient(circle 38px at 87% 50%, transparent 0 35px, #000 38px);
+  pointer-events: none;
+}
+
+.controls__stick-knob {
+  transform: translate(-50%, -50%);
+  background: url('../assets/ui/controls/analog-reference.jpg') no-repeat;
+  background-size: 206px 109px;
+  background-position: calc(50% - 14px) 50%;
+  box-shadow: 0 4px 10px rgba(0, 0, 0, 0.42);
+}
+
+/* O atlas original tem quatro botões com os rótulos/ícones já impressos.
+   Cada botão recorta seu próprio círculo do JPEG — sem redesenhar os controles. */
+.ctrl-btn--pass,
+.ctrl-btn--shoot,
+.ctrl-btn--lob,
+.ctrl-btn--sprint {
+  border: 0;
+  border-radius: 50%;
+  background-color: transparent;
+  background-image: url('../assets/ui/controls/action-buttons-reference.jpg');
+  background-repeat: no-repeat;
+  background-size: 324px 275px;
+  box-shadow: 0 8px 18px rgba(0, 0, 0, 0.28);
+  color: transparent;
+  text-shadow: none;
+}
+
+.ctrl-btn--pass::before,
+.ctrl-btn--shoot::before,
+.ctrl-btn--lob::before,
+.ctrl-btn--sprint::before {
+  display: none;
+}
+
+.ctrl-btn--pass { background-position: calc(50% + 102px) calc(50% - 65px); }
+.ctrl-btn--lob { background-position: calc(50% + 55px) calc(50% + 45px); }
+.ctrl-btn--shoot { background-position: calc(50% - 62px) calc(50% + 71px); }
+.ctrl-btn--sprint { background-position: calc(50% - 38px) calc(50% - 52px); }
+
+.ctrl-btn--pass > span,
+.ctrl-btn--shoot > span,
+.ctrl-btn--lob > span,
+.ctrl-btn--sprint > span {
+  visibility: hidden;
+}
+
+/* A referência contém quatro ações. Carrinho e troca continuam com alvos
+   separados, ao lado do atlas, e conservam seus próprios rótulos acessíveis. */
+.play__stage:not(.training__stage) .controls__buttons {
+  right: 78px;
+  bottom: 90px;
+  width: 324px;
+  height: 275px;
+}
+.play__stage:not(.training__stage) .ctrl-btn--pass {
+  left: 10px; top: 152px; right: auto; bottom: auto;
+  width: 102px; height: 102px;
+}
+.play__stage:not(.training__stage) .ctrl-btn--lob {
+  left: 56px; top: 47px; right: auto; bottom: auto;
+  width: 98px; height: 98px;
+}
+.play__stage:not(.training__stage) .ctrl-btn--shoot {
+  left: 172px; top: 15px; right: auto; bottom: auto;
+  width: 104px; height: 104px;
+}
+.play__stage:not(.training__stage) .ctrl-btn--sprint {
+  left: 138px; top: 145px; right: auto; bottom: auto;
+  width: 124px; height: 124px;
+}
+.play__stage:not(.training__stage) .ctrl-btn--tackle {
+  left: -82px; top: 145px; right: auto; bottom: auto;
+  width: 76px; height: 76px;
+}
+.play__stage:not(.training__stage) .ctrl-btn--switch {
+  left: -82px; top: 229px; right: auto; bottom: auto;
+  width: 76px; height: 76px;
+}
+
 /* HUD minimalista no controle: placar e pause continuam; radar e cartão do
    jogador saem de cena (o controle já mostra tudo no aparelho). Os avisos de
    gol/falta e o banner continuam, que é o que interessa em campo. */

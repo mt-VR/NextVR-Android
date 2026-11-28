@@ -44,7 +44,6 @@ import {
   setBroadcastCameraLayout,
   broadcastCameraPose,
   cameraRelativeMovementFromStick,
-  proCameraAreaTarget,
   cornerCameraPose,
   worldMovementFromStick
 } from './camera.js';
@@ -241,9 +240,10 @@ export function createMatch(options = {}) {
   let goalCelebrationStyle = 'classic';
   let goalCelebrationIndex = 0;
   let trainingCameraReady = false;
-  // Câmera Pro da carreira: eixo suavizado atrás do atleta controlado; o
-  // analógico mantém o mesmo referencial visual mesmo quando a câmera gira.
+  // Câmera Pro do segundo protótipo: direção da bola, à frente ou atrás do
+  // protagonista. A seleção de atleta recebe uma transição curta e responsiva.
   let careerCameraForward = null;
+  let cameraSwitchBoost = 0;
   const createSetPieceOptions = () => ({
     aim: 0,
     power: 0.72,
@@ -272,7 +272,11 @@ export function createMatch(options = {}) {
     const locked=side===userSide&&options.playerLockId?teams[side].players.find(p=>p.rosterId===options.playerLockId):null;
     // Herói expulso não fica preso como "controlado": cai para o substituto,
     // permitindo câmera/IA de espectador seguras depois do cartão vermelho.
+    const previous=controlled[side];
     controlled[side]=(locked&&locked.active!==false)?locked:player;
+    if(side===userSide&&controlled[side]&&controlled[side]!==previous&&cameraMode==='pro'){
+      cameraSwitchBoost=.32;
+    }
   }
   const isUserControlled = player => Boolean(player && isHumanSide(player.side) && controlled[player.side] === player);
 
@@ -1065,6 +1069,59 @@ export function createMatch(options = {}) {
     if (confrontation.timer >= confrontation.duration) confrontation = null;
   }
 
+  /** Caminho pelo lado do campo até a boca do túnel dos vestiários. */
+  function dismissalRouteFor(player) {
+    const sideline = Math.sign(player.z || TUNNEL.mouthZ) * (PITCH.halfWidth + 1.05);
+    const route = [{ x: player.x, z: sideline }];
+    if (sideline > 0) {
+      // Do lado oposto ao túnel, contorna a linha de fundo mais próxima em vez
+      // de atravessar o gramado ou desaparecer na lateral errada.
+      const endline = (player.x < 0 ? -1 : 1) * (PITCH.halfLength + 1.05);
+      route.push(
+        { x: endline, z: sideline },
+        { x: endline, z: -PITCH.halfWidth - 1.05 }
+      );
+    }
+    route.push(
+      { x: 0, z: -PITCH.halfWidth - 1.05 },
+      { x: 0, z: TUNNEL.mouthZ }
+    );
+    let distance = 0;
+    let previous = { x: player.x, z: player.z };
+    for (const point of route) {
+      distance += Math.hypot(point.x - previous.x, point.z - previous.z);
+      previous = point;
+    }
+    return {
+      timer: 0,
+      duration: Math.max(3, distance / 2.4 + 6),
+      route,
+      waypoint: 0,
+      exitX: 0,
+      exitZ: TUNNEL.mouthZ
+    };
+  }
+
+  /** Expulso continua visível, caminha até o vestiário e deixa de ser controlável. */
+  function dismissPlayer(player) {
+    if (!player || player.dismissal) return false;
+    player.redCard = true;
+    player.dismissal = dismissalRouteFor(player);
+    player.active = false;
+    player.vx = 0;
+    player.vz = 0;
+    player.model.react?.('ejected', player.dismissal.duration);
+    if (controlled[player.side] === player) {
+      const replacement = members(player.side)
+        .filter(item => item.active && !item.isKeeper)
+        .sort((a, b) => Math.hypot(a.x - ball.state.position.x, a.z - ball.state.position.z)
+          - Math.hypot(b.x - ball.state.position.x, b.z - ball.state.position.z))[0]
+        || members(player.side).find(item => item.active) || null;
+      selectControlled(replacement, player.side);
+    }
+    return true;
+  }
+
   /** Falta com vantagem disciplinar, cartão e bola parada após a decisão. */
   function commitFoul(offender, victim, detail = {}) {
     if (phase.name !== 'play' || !offender?.active || !victim?.active) return false;
@@ -1148,22 +1205,7 @@ export function createMatch(options = {}) {
     });
 
     if (card === 'red') {
-      offender.redCard = true;
-      const exitZ = Math.sign(offender.z || 1) * (PITCH.halfWidth + 1.2);
-      const exitDuration = Math.max(2.5, Math.abs(exitZ - offender.z) / 4.2 + 0.35);
-      offender.dismissal = { timer: 0, duration: exitDuration, exitZ };
-      offender.active = false;
-      offender.vx = 0;
-      offender.vz = 0;
-      offender.model.react?.('ejected', exitDuration);
-      if (controlled[offender.side] === offender) {
-        const replacement = members(offender.side)
-          .filter(player => player.active && !player.isKeeper)
-          .sort((a, b) => Math.hypot(a.x - ball.state.position.x, a.z - ball.state.position.z)
-            - Math.hypot(b.x - ball.state.position.x, b.z - ball.state.position.z))[0]
-          || members(offender.side).find(player => player.active) || null;
-        selectControlled(replacement,offender.side);
-      }
+      dismissPlayer(offender);
       if (secondYellow) {
         emit({ type: 'card', team: offender.side, player: offender, color: 'yellow', minute: clock.minutes });
       }
@@ -1178,11 +1220,46 @@ export function createMatch(options = {}) {
     return true;
   }
 
+  /** Mão do goleiro fora da área: amarelo e pênalti, sem apito dentro dela. */
+  function handleKeeperHandlingViolation() {
+    if (phase.name !== 'play') return false;
+    const keeper = ball.state.owner;
+    if (!keeper?.isKeeper || !ball.state.keeperHands
+      || insidePenaltyArea(keeper.x, keeper.z, keeper.side)) return false;
+
+    const location = { x: keeper.x, z: keeper.z };
+    const previousYellows = keeper.yellowCards ?? teams[keeper.side].cards[keeper.id] ?? 0;
+    keeper.yellowCards = previousYellows + 1;
+    teams[keeper.side].cards[keeper.id] = keeper.yellowCards;
+    const secondYellow = keeper.yellowCards >= 2;
+    const card = secondYellow ? 'red' : 'yellow';
+    if (secondYellow) dismissPlayer(keeper);
+
+    refereeDecision = {
+      stage: 'approach', timer: 0,
+      offender: keeper, victim: keeper, card, shown: false,
+      keeperHandling: true
+    };
+    emit({
+      type: 'foul', team: keeper.side, player: keeper, victim: keeper,
+      kind: 'keeper-handling', severity: 0.86, behind: false, dangerous: false,
+      card, minute: clock.minutes, location
+    });
+    emit({ type: 'card', team: keeper.side, player: keeper, color: 'yellow', minute: clock.minutes });
+    if (secondYellow) {
+      emit({ type: 'card', team: keeper.side, player: keeper, color: 'red', minute: clock.minutes });
+    }
+    setRestart('penalty', opponentOf(keeper.side), location.x, location.z,
+      { waitForReferee: true, foulKind: 'keeper-handling' });
+    return true;
+  }
+
   /** Prepara uma retomada de jogo. */
   function setRestart(type, side, x, z, options = {}) {
     ball.state.offside=null;ball.state.reception=null;
     ball.state.goalPocket = 0;
     ball.state.noAttachment=0;ball.state.assistProvider=null;ball.state.lastPass=null;
+    ball.state.keeperHands = false;
     ball.state.rainbow = ball.state.recovery = null;
     if (phase.name === 'fulltime' || phase.name === 'halftime') return;
     clearSlideTackles();
@@ -1997,7 +2074,7 @@ export function createMatch(options = {}) {
           refereeModel.callOver?.(1.0);
           // O faltoso para, vira para o árbitro e presta atenção.
           const off = decision.offender;
-          if (off) {
+          if (off?.active && !off.dismissal) {
             off.vx = 0; off.vz = 0; off.sprint = false;
             off.model.react?.('listen', decision.talkDuration + 0.4);
           }
@@ -2773,7 +2850,7 @@ export function createMatch(options = {}) {
       return decision.accepted;
     },
 
-    /** Troca o jogador controlado para o mais próximo da bola. */
+    /** Troca imediatamente para quem chega primeiro ao ponto provável da bola. */
     switchPlayer(side=userSide) {
       if(side===userSide&&options.playerLockId)return world.requestPass();
       if(!isHumanSide(side))return false;
@@ -2781,8 +2858,15 @@ export function createMatch(options = {}) {
       let best = null;
       let bestDistance = Infinity;
       const position = ball.state.position;
+      const velocity = ball.state.velocity;
+      const ballSpeed = Math.hypot(velocity.x, velocity.z);
+      const lookAhead = ballSpeed > 1.5 ? Math.min(2, ballSpeed * 0.18) : 0;
+      const targetX = Math.max(-PITCH.halfLength + 1, Math.min(PITCH.halfLength - 1,
+        position.x + (ballSpeed > 1.5 ? velocity.x / ballSpeed * lookAhead : 0)));
+      const targetZ = Math.max(-PITCH.halfWidth + 1, Math.min(PITCH.halfWidth - 1,
+        position.z + (ballSpeed > 1.5 ? velocity.z / ballSpeed * lookAhead : 0)));
       for (const player of list) {
-        const distance = Math.hypot(player.x - position.x, player.z - position.z);
+        const distance = Math.hypot(player.x - targetX, player.z - targetZ);
         if (distance < bestDistance) {
           bestDistance = distance;
           best = player;
@@ -3333,47 +3417,29 @@ export function createMatch(options = {}) {
     const camera = engine.camera;
     const speed = playerSpeed(player);
     let cameraForward;
-    let proAreaTarget = null;
     if (training.enabled) {
-      // Treino: eixo fixo, sem girar o analógico (comportamento preservado).
+      // Treino mantém o eixo fixo escolhido para cada exercício.
       cameraForward = training.cameraForward || { x: 1, z: 0 };
     } else {
-      // Câmera Pro enquadra o atleta controlado; a bola nunca puxa o olhar.
-      // No avanço, o eixo acompanha a orientação; no strafe ele fica estável.
-      const faceLen = Math.hypot(player.facing.x, player.facing.z) || 1;
-      const stickMag = Math.hypot(input.moveX, input.moveZ);
-      const forwardIntent = Math.abs(input.moveZ) >= 0.12;
-      if (!careerCameraForward) careerCameraForward = { x: attackSign(userSide), z: 0 };
-      let aimX = careerCameraForward.x;
-      let aimZ = careerCameraForward.z;
-      // Keep the camera axis stable for a lateral-only stick input. Chasing
-      // the athlete's changing facing while it strafes creates a feedback
-      // loop that slowly spins the view and bends a straight sidestep.
-      if (forwardIntent || (stickMag < 0.12 && speed >= 0.55)) {
-        aimX = player.facing.x / faceLen;
-        aimZ = player.facing.z / faceLen;
-      }
-      // Ao chegar pela ponta na faixa ofensiva, vira suavemente para a área
-      // central. Assim o jogador e o espaço de cruzamento continuam no quadro.
-      proAreaTarget = proCameraAreaTarget(
-        player.x, player.z, attackSign(player.side), PITCH.halfLength, PITCH.halfWidth
-      );
-      if (proAreaTarget) {
-        const dx = proAreaTarget.x - player.x;
-        const dz = proAreaTarget.z - player.z;
-        const length = Math.hypot(dx, dz) || 1;
-        aimX = dx / length;
-        aimZ = dz / length;
-      }
-      const currentAng = Math.atan2(careerCameraForward.z, careerCameraForward.x);
-      const targetAng = Math.atan2(aimZ, aimX);
-      let delta = targetAng - currentAng;
+      // Protótipo Pro 2: a câmera vira para a bola nos dois sentidos do campo.
+      // Perto do atleta (bola no pé), conserva o eixo de ataque para não tremer.
+      const ballDx = ball.state.position.x - player.x;
+      const ballDz = ball.state.position.z - player.z;
+      const ballDistance = Math.hypot(ballDx, ballDz);
+      const baseForward = { x: attackSign(userSide), z: 0 };
+      if (!careerCameraForward) careerCameraForward = { ...baseForward };
+      const targetForward = ballDistance > 4.5
+        ? { x: ballDx / ballDistance, z: ballDz / ballDistance }
+        : baseForward;
+      const currentAngle = Math.atan2(careerCameraForward.z, careerCameraForward.x);
+      const targetAngle = Math.atan2(targetForward.z, targetForward.x);
+      let delta = targetAngle - currentAngle;
       if (delta > Math.PI) delta -= Math.PI * 2;
       if (delta < -Math.PI) delta += Math.PI * 2;
-      const turnRate = 2.2 + PRO_CAMERA.speed * 0.16 + (proAreaTarget ? PRO_CAMERA.swing * 0.035 : 0);
-      const turn = 1 - Math.exp(-dt * turnRate);
-      const ang = currentAng + delta * turn;
-      careerCameraForward = { x: Math.cos(ang), z: Math.sin(ang) };
+      const switching = cameraSwitchBoost > 0;
+      const turn = 1 - Math.exp(-dt * (switching ? 9.5 : 2.4));
+      const angle = currentAngle + delta * turn;
+      careerCameraForward = { x: Math.cos(angle), z: Math.sin(angle) };
       cameraForward = careerCameraForward;
     }
     const facingLength = Math.hypot(cameraForward.x, cameraForward.z) || 1;
@@ -3420,24 +3486,17 @@ export function createMatch(options = {}) {
     const desiredY = followHeight + Math.min(0.3, speed * 0.035);
     const desiredZ = player.z - forwardZ * cameraDistance;
 
-    let ballAhead = 0, ballLateral = 0;
-    if (training.enabled) {
-      const ballDx = ball.state.position.x - player.x;
-      const ballDz = ball.state.position.z - player.z;
-      ballAhead = ballDx * forwardX + ballDz * forwardZ;
-      ballLateral = ballDx * rightX + ballDz * rightZ;
-    }
+    const ballDx = ball.state.position.x - player.x;
+    const ballDz = ball.state.position.z - player.z;
+    const ballAhead = ballDx * forwardX + ballDz * forwardZ;
+    const ballLateral = ballDx * rightX + ballDz * rightZ;
     const lead = training.enabled
       ? Math.max(7.5, Math.min(13, 8.8 + ballAhead * 0.2))
-      : 8.5;
-    const lateral = training.enabled
-      ? Math.max(-1.4, Math.min(1.4, ballLateral * 0.12))
-      : 0;
-    const targetX = proAreaTarget?.x ?? (player.x + forwardX * lead + rightX * lateral);
-    const targetY = training.enabled
-      ? 1.2 + Math.min(0.45, Math.max(0, ball.state.position.y - 0.7) * 0.08)
-      : 1.2;
-    const targetZ = proAreaTarget?.z ?? (player.z + forwardZ * lead + rightZ * lateral);
+      : Math.max(5.5, Math.min(13, ballAhead));
+    const lateral = Math.max(-1.4, Math.min(1.4, ballLateral * 0.12));
+    const targetX = player.x + forwardX * lead + rightX * lateral;
+    const targetY = 1.2 + Math.min(0.45, Math.max(0, ball.state.position.y - 0.7) * 0.08);
+    const targetZ = player.z + forwardZ * lead + rightZ * lateral;
     const targetFov = training.shotActive ? 56 : 52;
 
     if (!trainingCameraReady) {
@@ -3447,8 +3506,11 @@ export function createMatch(options = {}) {
       camera.updateProjectionMatrix();
       trainingCameraReady = true;
     } else {
-      const positionBlend = 1 - Math.exp(-dt * (3.4 + PRO_CAMERA.speed * 0.18));
-      const focusBlend = 1 - Math.exp(-dt * (4.0 + PRO_CAMERA.speed * 0.16));
+      const switching = !training.enabled && cameraSwitchBoost > 0;
+      const positionRate = switching ? 12 : 5.2;
+      const focusRate = switching ? 14 : 5.8;
+      const positionBlend = 1 - Math.exp(-dt * positionRate);
+      const focusBlend = 1 - Math.exp(-dt * focusRate);
       camera.position.x += (desiredX - camera.position.x) * positionBlend;
       camera.position.y += (desiredY - camera.position.y) * positionBlend;
       camera.position.z += (desiredZ - camera.position.z) * positionBlend;
@@ -3460,6 +3522,7 @@ export function createMatch(options = {}) {
       if (Math.abs(camera.fov - targetFov) > 0.02) camera.updateProjectionMatrix();
     }
     camera.lookAt(cameraTarget.x, cameraTarget.y, cameraTarget.z);
+    if (!training.enabled) cameraSwitchBoost = Math.max(0, cameraSwitchBoost - dt);
   }
 
   function finishTrainingAttempt(result) {
@@ -4173,6 +4236,7 @@ export function createMatch(options = {}) {
       if (phase.name === 'play') {
         if(!updateRainbow(dt))ball.update(dt, allPlayers);
         handlePossession();
+        if(phase.name==='play')handleKeeperHandlingViolation();
         if(phase.name==='play')handleBoundaries();
       }
     }
@@ -4268,20 +4332,38 @@ export function createMatch(options = {}) {
     });
   }
 
-  /** O jogador expulso deixa o campo caminhando enquanto sai da lógica da partida. */
+  /** O expulso caminha sem protestar até a boca do túnel e então sai do quadro. */
   function updateDismissals(dt) {
     for (const player of allPlayers) {
       const dismissal = player.dismissal;
       if (!dismissal) continue;
       dismissal.timer += dt;
-      if (dismissal.timer >= dismissal.duration) {
-        player.dismissal = null;
+      while (dismissal.waypoint < dismissal.route.length) {
+        const point = dismissal.route[dismissal.waypoint];
+        if (Math.hypot(point.x - player.x, point.z - player.z) > 0.34) break;
+        dismissal.waypoint += 1;
+      }
+      if (dismissal.waypoint >= dismissal.route.length) {
+        player.x = dismissal.exitX;
+        player.z = dismissal.exitZ;
         player.vx = 0;
         player.vz = 0;
+        player.dismissal = null;
         continue;
       }
-      steerPlayer(player, player.x, dismissal.exitZ, dt, 4.2, { arrive: 0.2, turn: 8 });
-      if (!faceVelocity(player, dt, 8)) faceTowards(player, player.x, dismissal.exitZ, dt, 8);
+      const target = dismissal.route[dismissal.waypoint];
+      steerPlayer(player, target.x, target.z, dt, 2.4,
+        { arrive: 0.24, turn: 8, clamp: false });
+      if (!faceVelocity(player, dt, 8)) faceTowards(player, target.x, target.z, dt, 8);
+      // Salvaguarda para interrupções externas do relógio: nunca deixa o
+      // expulso parado no campo indefinidamente.
+      if (dismissal.timer >= dismissal.duration) {
+        player.x = dismissal.exitX;
+        player.z = dismissal.exitZ;
+        player.vx = 0;
+        player.vz = 0;
+        player.dismissal = null;
+      }
     }
   }
 

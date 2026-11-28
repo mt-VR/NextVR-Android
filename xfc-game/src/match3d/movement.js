@@ -6,7 +6,7 @@
 import { PITCH } from './constants.js';
 
 /** Limpa a velocidade do jogador na direção do alvo. */
-export function steerPlayer(player, targetX, targetZ, dt, maxSpeed = 6.4, { arrive = 0.6, turn = 12 } = {}) {
+export function steerPlayer(player, targetX, targetZ, dt, maxSpeed = 6.4, { arrive = 0.6, turn = 12, clamp = true } = {}) {
   const dx = targetX - player.x;
   const dz = targetZ - player.z;
   const distance = Math.hypot(dx, dz);
@@ -16,7 +16,7 @@ export function steerPlayer(player, targetX, targetZ, dt, maxSpeed = 6.4, { arri
     player.vx *= damping;
     player.vz *= damping;
     player.x+=player.vx*dt;player.z+=player.vz*dt;
-    clampToPitch(player,1.2);
+    if (clamp) clampToPitch(player, 1.2);
     return 0;
   }
 
@@ -34,7 +34,7 @@ export function steerPlayer(player, targetX, targetZ, dt, maxSpeed = 6.4, { arri
 
   player.x += player.vx * dt;
   player.z += player.vz * dt;
-  clampToPitch(player, 1.2);
+  if (clamp) clampToPitch(player, 1.2);
   return Math.hypot(player.vx, player.vz);
 }
 

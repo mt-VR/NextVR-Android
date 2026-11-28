@@ -85,11 +85,13 @@ test('HUD, controles, gameplay e menus preservados; ligação de aquecimento iso
   // v0.5.95: câmera segue o jogador, não a bola; cabeceio manual/IA, física de curva e espaçamento.
   // v0.5.96: gesto lateral não faz a câmera orbitar e desviar a corrida.
   // PvP online: controles e bolas paradas separados por lado, com snapshots autoritativos do anfitrião.
-  "src/match3d/match.js": "ceb5ed262f0a31ea9290cf2b9c0c78b7a1acab4f78b3172a732385b7449fe0d1",
+  // Esta mudança também ajusta a câmera Pro, a caminhada do expulso e a infração do goleiro.
+  "src/match3d/match.js": "df6c2df3302ecdbc107ae1f22152136aabbb55a66c502a8c69c55d422ff1ada8",
   "src/screens/career-reference.js": "1583463367c4d7110e059b61ec7adc44457c86493bf3470e22e8d3b78e5bff37",
   "styles/career-reference.css": "ff684a5e88fb8bfd185dd509fc65d6d0a47ae7adf58c5293dbcb9121a0f71c3b",
   // v0.5.57: tela de resultado no estilo EA FC (CASA/FORA, placar, overlay).
-  "styles/match3d.css": "33b3098bfeffe264e63cc911af4cde3dd8607b336f79a3d97145d5834c9d046b"
+  // Referências visuais dos controles, cascata de carreira e posições sem cobrir o HUD.
+  "styles/match3d.css": "b159f3dd4f70d9ee5187425915b2d79ec05da866f05a3bfa36e2a0af2c55e40c"
  };
  for(const [path,hash]of Object.entries(baseline))assert.equal(createHash('sha256').update((await readFile('xfc-game/'+path,'utf8')).replace('    warmupTeams:[{team:home,kit:homeKit},{team:away,kit:awayKit}],\n','')).digest('hex'),hash,path);
 });

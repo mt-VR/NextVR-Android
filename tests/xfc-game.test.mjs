@@ -1106,6 +1106,46 @@ test('fluxo do XFC: intro → menu → kick off → escolha de times → elenco'
       return [style.left, style.bottom];
     });
     assert.deepEqual(stickStyle, ['76px', '92px'], 'o joystick usa a posição da nova referência de controles');
+    const referenceControls = await page.evaluate(async () => {
+      const load = src => new Promise((resolve, reject) => {
+        const image = new Image();
+        image.onload = () => resolve([image.naturalWidth, image.naturalHeight]);
+        image.onerror = reject;
+        image.src = src;
+      });
+      const analog = '/assets/ui/controls/analog-reference.jpg';
+      const actions = '/assets/ui/controls/action-buttons-reference.jpg';
+      return {
+        base: getComputedStyle(document.querySelector('.controls__stick-base'), '::after').backgroundImage,
+        knob: getComputedStyle(document.querySelector('.controls__stick-knob')).backgroundImage,
+        buttons: [...document.querySelectorAll('.ctrl-btn--pass,.ctrl-btn--shoot,.ctrl-btn--lob,.ctrl-btn--sprint')]
+          .map(button => {
+            const style = getComputedStyle(button);
+            return { command: button.dataset.command, image: style.backgroundImage,
+              position: style.backgroundPosition, size: style.backgroundSize };
+          }),
+        analogSize: await load(analog),
+        actionSize: await load(actions)
+      };
+    });
+    assert.ok(referenceControls.base.includes('/assets/ui/controls/analog-reference.jpg'),
+      'a base do analógico usa a imagem original fornecida');
+    assert.ok(referenceControls.knob.includes('/assets/ui/controls/analog-reference.jpg'),
+      'a alavanca móvel é recortada da imagem original, sem redesenho');
+    assert.ok(referenceControls.buttons.every(button => button.image.includes('/assets/ui/controls/action-buttons-reference.jpg')),
+      'os quatro botões recortam a arte original e continuam como botões DOM');
+    assert.deepEqual(referenceControls.analogSize, [185, 98],
+      'o JPEG de 185×98 é o analógico original');
+    assert.deepEqual(referenceControls.actionSize, [185, 157],
+      'o JPEG de 185×157 é o atlas de quatro ações');
+    assert.ok(referenceControls.buttons.every(button => button.size === '324px 275px'),
+      'o atlas das ações conserva a escala de recorte');
+    assert.deepEqual(Object.fromEntries(referenceControls.buttons.map(button => [button.command, button.position])), {
+      pass: 'calc(50% + 102px) calc(50% - 65px)',
+      shoot: 'calc(50% - 62px) calc(50% + 71px)',
+      lob: 'calc(50% + 55px) calc(50% + 45px)',
+      sprint: 'calc(50% - 38px) calc(50% - 52px)'
+    }, 'cada botão recorta a ação correta, em vez de mostrar a mesma região do atlas');
     const passBox = await page.locator('.ctrl-btn--pass').boundingBox();
     const runBox = await page.locator('.ctrl-btn--sprint').boundingBox();
     const shootBox = await page.locator('.ctrl-btn--shoot').boundingBox();

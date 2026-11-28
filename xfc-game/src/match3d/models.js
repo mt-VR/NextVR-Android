@@ -465,6 +465,7 @@ export function createGltfPlayer(options = {}) {
     dive: 1.35,
     tackle: 0.8,
     react: 0.55,
+    ejected: 1,
     fall: 0.95,
     // Queda real: fica no chão até o tempo acabar (não é pulso).
     down: 2.6,
@@ -766,6 +767,11 @@ export function createGltfPlayer(options = {}) {
         addBoneRotation(bones.rightArm, 0, 0, -1.1 * wave, w);
         break;
       }
+      case 'ejected': {
+        // Sem protesto ou braços abertos: a locomoção abaixo mantém o balanço
+        // curto e natural dos braços durante a caminhada até o túnel.
+        break;
+      }
       case 'throw-in': {
         // Arremesso de lateral: as duas mãos vão para trás da cabeça e o
         // tronco arqueia para trás; na saída, o corpo acompanha o lance para
@@ -1007,6 +1013,7 @@ export function createGltfPlayer(options = {}) {
         downKind = opts.handOnFace ? 'face' : 'body';
         return startGesture('down', duration ?? 2.6, { weight: 1 });
       }
+      if (kind === 'ejected') return startGesture('ejected', duration);
       return startGesture(kind === 'fall' ? 'fall' : 'react', duration);
     },
     signal(duration = 1.1) {

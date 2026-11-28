@@ -48,3 +48,15 @@
 .season-screen .season-editor p{font-size:13px;line-height:1.6}
 .season-screen .season-editor-actions{gap:16px;padding:8px 0 0;position:static;flex-shrink:0}
 .season-screen .season-editor-scroll-hint{color:#aab6bd;font-size:11px;letter-spacing:.06em;text-align:center;padding:2px 0;opacity:.72}
+
+/* As telas de partida usam regras de tema com maior especificidade; esta
+   camada final preserva os JPEGs originais dos controles também no Android. */
+.screen--play .controls__stick-base{border:0;background:transparent;box-shadow:none;overflow:hidden}
+.screen--play .controls__stick-base::before{display:none;content:none}
+.screen--play .controls__stick-base::after{content:'';position:absolute;inset:0;border-radius:inherit;background:url('../assets/ui/controls/analog-reference.jpg') no-repeat;background-size:370px 196px;background-position:calc(50% + 28px) 50%;-webkit-mask-image:radial-gradient(circle 54px at 85% 50%,transparent 0 49px,#000 54px);mask-image:radial-gradient(circle 54px at 85% 50%,transparent 0 49px,#000 54px);pointer-events:none}
+.screen--play .controls__stick-knob{background:url('../assets/ui/controls/analog-reference.jpg') no-repeat;background-size:274px 145px;background-position:calc(50% - 17px) calc(50% - 2px);border:0;box-shadow:0 4px 10px #0007}
+.screen--play .ctrl-btn--pass,.screen--play .ctrl-btn--shoot,.screen--play .ctrl-btn--lob,.screen--play .ctrl-btn--sprint{border:0;border-radius:50%;background-color:transparent;background-image:url('../assets/ui/controls/action-buttons-reference.jpg');background-repeat:no-repeat;background-size:324px 275px;box-shadow:0 8px 18px #0005;color:transparent;text-shadow:none}
+.screen--play .ctrl-btn--pass{background-position:calc(50% + 102px) calc(50% - 65px)}
+.screen--play .ctrl-btn--lob{background-position:calc(50% + 55px) calc(50% + 45px)}
+.screen--play .ctrl-btn--shoot{background-position:calc(50% - 62px) calc(50% + 71px)}
+.screen--play .ctrl-btn--sprint{background-position:calc(50% - 38px) calc(50% - 52px)}
