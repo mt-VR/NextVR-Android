@@ -69,12 +69,23 @@ test('room relay connects two players and forwards authoritative PvP traffic', a
 
   host.send({ type: 'start-match', config: {
     home: 'fc-barcelona', away: 'real-madrid', homeKit: 1, awayKit: 0,
-    minutes: 3, difficulty: 'normal', stadium: 2, seed: 17001
+    minutes: 3, difficulty: 'normal', stadium: 2,
+    weather: 'snow', grassLevel: 'long', ballStyle: 'red', seed: 17001
   } });
   const accepted = await host.next('start-accepted');
   const started = await guest.next('match-start');
   assert.deepEqual(started.config, accepted.config);
   assert.equal(started.config.seed, 17001);
+  assert.deepEqual({
+    weather: started.config.weather,
+    grassLevel: started.config.grassLevel,
+    ballStyle: started.config.ballStyle
+  }, { weather: 'snow', grassLevel: 'long', ballStyle: 'red' });
+
+  host.send({ type: 'match-conditions', conditions: { weather: 'snow', grassLevel: 'long', ballStyle: 'red' } });
+  assert.deepEqual(await guest.next('match-conditions'), {
+    type: 'match-conditions', conditions: { weather: 'snow', grassLevel: 'long', ballStyle: 'red' }
+  });
 
   guest.send({ type: 'input', seq: 8, input: { moveX: 2, moveZ: -0.4, sprint: true, shotCharge: 1.5 } });
   const input = await host.next('remote-input');

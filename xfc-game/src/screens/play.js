@@ -31,6 +31,8 @@ import { createMatch } from '../match3d/match.js';
 import { createControls } from '../match3d/controls.js';
 import { gamepad } from '../main.js';
 import { createHud } from '../match3d/hud.js';
+import { matchConditionsDialog } from '../ui/match-conditions.js';
+import { matchConditionsLabel, normalizeMatchConditions } from '../match3d/conditions.js';
 import * as THREE from '../../vendor/three.module.min.js';
 import { cheer, whistle, kickSound, applause, boo } from '../audio.js';
 import { STADIUMS, attachStadiumDome } from '../match3d/stadiums.js';
@@ -250,9 +252,47 @@ export function playScreen(ctx, params = {}) {
   let rewarded = false;
   const minutes = params.minutes ?? 6;
   const difficulty = params.difficulty ?? 'normal';
+  let activeConditions = normalizeMatchConditions({
+    ...ctx.state.matchOptions,
+    weather: params.weather ?? ctx.state.matchOptions?.weather,
+    grassLevel: params.grassLevel ?? ctx.state.matchOptions?.grassLevel,
+    ballStyle: params.ballStyle ?? ctx.state.matchOptions?.ballStyle
+  });
+  ctx.state.matchOptions = { ...activeConditions };
 
   let stage = 'prematch';
   let paused = false;
+  let conditionsDialogInstance = null;
+  let conditionsButton = null;
+  function refreshConditionsButton() {
+    if (!conditionsButton) return;
+    const label = `⚙  ${matchConditionsLabel(activeConditions)}`;
+    conditionsButton.textContent = label;
+    conditionsButton.setAttribute('aria-label', `Configurar condições da partida: ${matchConditionsLabel(activeConditions)}`);
+  }
+  function updateActiveConditions(value, broadcast = true) {
+    activeConditions = normalizeMatchConditions(value);
+    ctx.state.matchOptions = { ...activeConditions };
+    Object.assign(params, activeConditions);
+    match?.setConditions(activeConditions);
+    refreshConditionsButton();
+    if (broadcast && onlineRole === 'host') {
+      onlineConnection?.send({ type: 'match-conditions', conditions: activeConditions });
+    }
+    return { ...activeConditions };
+  }
+  function openConditions(root) {
+    if (conditionsDialogInstance) return;
+    conditionsDialogInstance = matchConditionsDialog(ctx, {
+      initial: activeConditions,
+      onChange: next => updateActiveConditions(next),
+      onClose: () => {
+        conditionsDialogInstance = null;
+        conditionsButton?.focus({ preventScroll: true });
+      }
+    });
+    root.append(conditionsDialogInstance.node);
+  }
   // Painel da cerimônia (cena atual + legenda). Recriado a cada partida.
   let entranceCaption = null;
   let entranceSteps = [];
@@ -366,6 +406,12 @@ export function playScreen(ctx, params = {}) {
     }, symbol);
 
     refresh();
+    conditionsButton = onlineRole === 'guest' ? null : el('button', {
+      class: 'showcase__conditions-button',
+      type: 'button',
+      'aria-label': `Configurar condições da partida: ${matchConditionsLabel(activeConditions)}`,
+      onClick: event => { event.stopPropagation(); openConditions(root); }
+    }, `⚙  ${matchConditionsLabel(activeConditions)}`);
 
     const root = el('div', { class: 'prematch prematch--showcase', onClick: () => startMatch() },
       el('div', { class: 'showcase__chip', text: params.competition?.title || (params.worldCupMatchId ? 'XFC WORLD CUP™' : 'XFC MATCH DAY') }),
@@ -388,6 +434,7 @@ export function playScreen(ctx, params = {}) {
         arrow(-1, '‹'),
         arrow(1, '›')
       ),
+      conditionsButton,
       el('div', { class: 'showcase__enter', text: 'TOQUE PARA ENTRAR EM CAMPO' })
     );
 
@@ -441,6 +488,8 @@ export function playScreen(ctx, params = {}) {
       else pendingRemoteActions.push(message);
     }else if(message.type==='remote-piece-options'&&onlineRole==='host'){
       match?.world.setPieceOptionsForSide('away',message.options||{});
+    }else if(message.type==='match-conditions'&&onlineRole==='guest'){
+      updateActiveConditions(message.conditions||{},false);
     }else if(message.type==='state'&&onlineRole==='guest'){
       pendingRemoteSnapshot=message.state;
       match?.world.applyRemoteSnapshot(message.state);
@@ -497,6 +546,7 @@ export function playScreen(ctx, params = {}) {
         }
       },
       gamePlans:{home:home.plan || ctx.state.profile.gamePlans?.[home.id],away:away.plan || ctx.state.profile.gamePlans?.[away.id]},
+      ...activeConditions,
       stadium: stadiumIndex,
       largePitch: Boolean(careerClub)
     });

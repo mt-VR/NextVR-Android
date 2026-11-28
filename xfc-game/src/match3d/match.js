@@ -14,6 +14,8 @@ import { penaltyTarget, choosePenaltyLane, rainbowProfile, rainbowPoint, shotGoa
 import { createEngine, THREE } from './engine.js';
 import { buildStadium } from './stadium.js';
 import { createBall } from './ball.js';
+import { createWeatherEffects } from './weather.js';
+import { matchConditionEffects, normalizeMatchConditions } from './conditions.js';
 import { resolveGoalCredit } from './scoring.js';
 import { appearanceFor } from '../data/appearance.js';
 import { createPlayer3D } from './player.js';
@@ -98,6 +100,8 @@ export function createMatch(options = {}) {
   } = options;
 
   const largePitch = Boolean(options.largePitch);
+  let activeConditions = normalizeMatchConditions(options);
+  let activeEffects = matchConditionEffects(activeConditions);
   applyPitchLayout(largePitch ? 'career' : 'standard');
   setBroadcastCameraLayout(largePitch ? 'career' : 'standard');
 
@@ -107,10 +111,18 @@ export function createMatch(options = {}) {
     warmupTeams:[{team:home,kit:homeKit},{team:away,kit:awayKit}],
     lowPower: engine.lowPower,
     graphics:engine.graphics,
-    timeOfDay: options.timeOfDay
+    timeOfDay: options.timeOfDay,
+    weather: activeConditions.weather,
+    grassLevel: activeConditions.grassLevel
+  });
+  const weatherEffects = createWeatherEffects(engine.scene, {
+    weather: activeConditions.weather,
+    lowPower: engine.lowPower
   });
   const ball = createBall(engine.scene, {
     lowPower: engine.lowPower,
+    style: activeConditions.ballStyle,
+    rollingResistanceScale: activeEffects.ballRoll,
     onNetImpact: event => { stadiumMesh.hitNet(event); netRattle(event?.speed || 18); },
     onAerialTouch: event => aerialHeader(event)
   });
@@ -910,13 +922,16 @@ export function createMatch(options = {}) {
     const directionX = dx / distance;
     const directionZ = dz / distance;
     player.slideCooldownUntil = elapsedWorldTime + 1.05;
+    const surface = activeEffects;
     player.slideTackle = {
       directionX,
       directionZ,
-      speed: 8.6,
+      speed: 8.6 * surface.slide,
       timer: 0,
       duration: 0.82,
-      resolved: false
+      resolved: false,
+      lastTrailX: player.x,
+      lastTrailZ: player.z
     };
     player.sprint = false;
     player.model.slideTackle?.(directionZ < 0 ? -1 : 1);
@@ -936,6 +951,16 @@ export function createMatch(options = {}) {
       player.x += player.vx * dt;
       player.z += player.vz * dt;
       clampToPitch(player, 0.6);
+      if (activeConditions.weather === 'snow') {
+        const trailX = Number.isFinite(slide.lastTrailX) ? slide.lastTrailX : player.x;
+        const trailZ = Number.isFinite(slide.lastTrailZ) ? slide.lastTrailZ : player.z;
+        if (Math.hypot(player.x - trailX, player.z - trailZ) >= 0.34) {
+          weatherEffects.addSlideTrail((trailX + player.x) * 0.5, (trailZ + player.z) * 0.5,
+            slide.directionX, slide.directionZ);
+          slide.lastTrailX = player.x;
+          slide.lastTrailZ = player.z;
+        }
+      }
       slide.timer = Math.min(slide.duration, slide.timer + dt);
 
       if (!slide.resolved && phase.name === 'play') {
@@ -2709,6 +2734,9 @@ export function createMatch(options = {}) {
     openSpace,
     attackSign,
     userSide,
+    get conditions() { return { ...activeConditions }; },
+    get movementFactor() { return activeEffects.movement; },
+    get traction() { return activeEffects.traction; },
     trainingMode: training.enabled,
     trainingDive(dir=1){
       if(!training.enabled||training.drill!=='keeper')return false;
@@ -4059,6 +4087,7 @@ export function createMatch(options = {}) {
     // Com o jogo pausado (intervalo, menu de pausa) nada anda no campo.
     if (paused) return;
     stadiumMesh.update(dt);
+    weatherEffects.update(dt, engine.camera);
     if(options.onlinePlayback){updateRemotePlayback(dt);return;}
     if(updatePenaltyRunup(dt))return;
     if (training.enabled) {
@@ -4411,8 +4440,10 @@ export function createMatch(options = {}) {
     }
     const bursting = (player.burst ?? 0) > 0;
     if (bursting) player.burst = Math.max(0, player.burst - dt);
+    const surface = activeEffects;
     const careerPace=options.playerLockId===player.rosterId?.toString()?(.85+Math.max(30,Math.min(95,player.pace))*.0022):1;
-    const speed = ((controls.sprint || bursting) ? HUMAN_SPRINT * (bursting ? 1.12 : 1) : HUMAN_SPEED)*careerPace;
+    const speed = (((controls.sprint || bursting) ? HUMAN_SPRINT * (bursting ? 1.12 : 1) : HUMAN_SPEED)
+      * careerPace * surface.movement);
     const magnitude = Math.hypot(controls.moveX, controls.moveZ);
     if (magnitude > 0.12) {
       const movement = stickWorldDirection(side);
@@ -4430,9 +4461,11 @@ export function createMatch(options = {}) {
           targetZ = ball.state.position.z;
         }
       }
-      steerPlayer(player, targetX, targetZ, dt, speed * Math.min(1, magnitude), { arrive: 0.2, turn: 10 });
+      steerPlayer(player, targetX, targetZ, dt, speed * Math.min(1, magnitude), {
+        arrive: 0.2, turn: 10 * surface.traction, traction: surface.traction
+      });
     } else {
-      const damping = Math.exp(-dt * 8.5);
+      const damping = Math.exp(-dt * 8.5 * surface.traction);
       player.vx *= damping;
       player.vz *= damping;
       player.x += player.vx * dt;
@@ -4859,11 +4892,24 @@ export function createMatch(options = {}) {
     installAnimationApi(window, () => controlled[userSide]?.model || null);
   }
 
+  function setConditions(value = {}) {
+    activeConditions = normalizeMatchConditions({ ...activeConditions, ...value });
+    activeEffects = matchConditionEffects(activeConditions);
+    stadiumMesh.setConditions(activeConditions);
+    weatherEffects.setWeather(activeConditions.weather);
+    ball.setStyle(activeConditions.ballStyle);
+    ball.setRollingResistanceScale(activeEffects.ballRoll);
+    return { ...activeConditions };
+  }
+
   return {
     engine,
     world,
     teams,
     ball,
+    weatherEffects,
+    get conditions() { return { ...activeConditions }; },
+    setConditions,
     clock,
     phase,
     start() {
@@ -4899,6 +4945,7 @@ export function createMatch(options = {}) {
       engine.stop();
       for (const player of allPlayers) player.model.dispose();
       ball.dispose();
+      weatherEffects.dispose();
       engine.scene.remove(penaltyArrow);penaltyArrow.geometry.dispose();penaltyArrow.material.dispose();
       stadiumMesh.dispose();
       engine.dispose();

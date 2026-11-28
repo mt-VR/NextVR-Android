@@ -12,6 +12,7 @@ import { mountStadiumGlb } from './stadium-glb.js';
 import {graphicsPreset} from './quality.js';
 import { addGrassBlades } from './grass.js';
 import { createGoalNet } from './goal-net.js';
+import { normalizeMatchConditions } from './conditions.js';
 
 const LINE = 0.12; // espessura das linhas em metros
 const PX_PER_METER = 2048 / PITCH.length;
@@ -144,7 +145,12 @@ function drawFacade(context, width, height, kind, baseColor) {
  * manchas de uso e milhares de pequenos traços de folhas. Não depende de uma
  * imagem pronta/PNG para o campo parecer um gramado.
  */
-function drawPitchBase(context, width, height, lowPower = false) {
+function drawPitchBase(context, width, height, lowPower = false, grassLevel = 'normal') {
+  const grass = grassLevel === 'short'
+    ? { base: '#32883b', light: '#50bd55', dark: '#267a31', bands: 16, strokeFactor: 0.58, lengthFactor: 0.64 }
+    : grassLevel === 'long'
+      ? { base: '#286f32', light: '#449d44', dark: '#21662a', bands: 10, strokeFactor: 1.38, lengthFactor: 1.32 }
+      : { base: '#2e8a34', light: '#4cbf52', dark: '#247a2c', bands: 14, strokeFactor: 1, lengthFactor: 1 };
   let seed = 0x27f00d;
   const rand = () => {
     seed = (Math.imul(seed, 1664525) + 1013904223) >>> 0;
@@ -154,14 +160,14 @@ function drawPitchBase(context, width, height, lowPower = false) {
   // v0.5.89: gramado no contraste Competitive do EA FC 27 (saturação alta,
   // faixa clara amarelo-verde × faixa escura). Sem hex oficial da EA; a
   // leitura é da transmissão/Ultimate Team, não do verde menta anterior.
-  context.fillStyle = '#2e8a34';
+  context.fillStyle = grass.base;
   context.fillRect(0, 0, width, height);
 
-  // Faixas de corte no verde-amarelado da transmissão FC 27.
-  const bands = 14;
+  // Faixas de corte: o corte curto fica mais definido; o alto, mais escuro e irregular.
+  const bands = grass.bands;
   const bandWidth = width / bands;
   for (let band = 0; band < bands; band += 1) {
-    const shade = band % 2 === 0 ? '#4cbf52' : '#247a2c';
+    const shade = band % 2 === 0 ? grass.light : grass.dark;
     context.fillStyle = shade;
     context.fillRect(band * bandWidth, 0, bandWidth + 1, height);
     const edge = context.createLinearGradient(band * bandWidth, 0, (band + 1) * bandWidth, 0);
@@ -190,11 +196,11 @@ function drawPitchBase(context, width, height, lowPower = false) {
 
   // Grão fino verde, sem pixels negros/escuros de contraste alto. O detalhe é
   // deliberadamente subpixel na câmera de transmissão para evitar cintilação.
-  const grassStrokes = lowPower ? 3000 : 9800;
+  const grassStrokes = Math.round((lowPower ? 3000 : 9800) * grass.strokeFactor);
   for (let index = 0; index < grassStrokes; index += 1) {
     const x = rand() * width;
     const y = rand() * height;
-    const length = 5 + rand() * 13;
+    const length = (5 + rand() * 13) * grass.lengthFactor;
     const angle = -0.36 + rand() * 0.72;
     const tint = Math.floor(rand() * 36);
     const alpha = 0.022 + rand() * 0.038;
@@ -218,16 +224,16 @@ function drawPitchBase(context, width, height, lowPower = false) {
 }
 
 /** Desenha o gramado com as marcações oficiais de campo. */
-function drawPitch(context, width, height, lowPower = false) {
+function drawPitch(context, width, height, lowPower = false, grassLevel = 'normal') {
   const scale = width / PITCH.length;
   const toX = x => (x + PITCH.halfLength) * scale;
   const toZ = z => (z + PITCH.halfWidth) * scale;
   const line = LINE * scale;
 
-  drawPitchBase(context, width, height, lowPower);
+  drawPitchBase(context, width, height, lowPower, grassLevel);
 
   // Serrilhado suave nas bordas das faixas (o look "mow stripes").
-  const bands = 12;
+  const bands = grassLevel === 'short' ? 14 : grassLevel === 'long' ? 10 : 12;
   const bandWidth = width / bands;
   for (let band = 1; band < bands; band += 1) {
     context.fillStyle = 'rgba(255,255,255,0.05)';
@@ -300,6 +306,38 @@ function drawPitch(context, width, height, lowPower = false) {
     // marca de gol
     const goalX = toX(side * PITCH.halfLength);
     context.fillRect(goalX - (side > 0 ? line : 0), toZ(-GOAL.width / 2), line, GOAL.width * scale);
+  }
+}
+
+/** Filme translúcido de neve fresca: a marcação do campo continua visível. */
+function drawSnowCover(context, width, height, lowPower = false) {
+  context.clearRect(0, 0, width, height);
+  context.fillStyle = 'rgba(231,241,247,0.22)';
+  context.fillRect(0, 0, width, height);
+  let seed = 0x51a0f27;
+  const random = () => {
+    seed = (Math.imul(seed, 1664525) + 1013904223) >>> 0;
+    return seed / 4294967296;
+  };
+  context.save();
+  context.filter = 'blur(10px)';
+  for (let index = 0; index < (lowPower ? 130 : 250); index += 1) {
+    const x = random() * width, y = random() * height;
+    const radius = 12 + random() * (lowPower ? 34 : 52);
+    context.fillStyle = `rgba(248,252,255,${0.12 + random() * 0.24})`;
+    context.beginPath();
+    context.ellipse(x, y, radius * (1.3 + random() * 0.8), radius * (0.35 + random() * 0.35), random() * Math.PI, 0, Math.PI * 2);
+    context.fill();
+  }
+  context.restore();
+  const flecks = lowPower ? 1800 : 3600;
+  for (let index = 0; index < flecks; index += 1) {
+    const x = random() * width, y = random() * height;
+    const radius = 0.35 + random() * 1.25;
+    context.fillStyle = `rgba(255,255,255,${0.12 + random() * 0.28})`;
+    context.beginPath();
+    context.arc(x, y, radius, 0, Math.PI * 2);
+    context.fill();
   }
 }
 
@@ -960,6 +998,9 @@ export function buildStadium(scene, options = {}) {
   const timeOfDay = options.timeOfDay || model.timeOfDay || 'night';
   const lighting = lightingProfileFor(timeOfDay);
   const graphics=options.graphics||graphicsPreset(null,lowPower);
+  const initialConditions = normalizeMatchConditions(options);
+  let activeWeather = initialConditions.weather;
+  let activeGrassLevel = initialConditions.grassLevel;
   scene.fog?.color.setHex(lighting.fog);
   if (scene.background?.isColor) scene.background.setHex(lighting.fog);
 
@@ -982,7 +1023,7 @@ export function buildStadium(scene, options = {}) {
   pitchCanvas.width = pitchWidth;
   pitchCanvas.height = pitchHeight;
   const pitchContext = pitchCanvas.getContext('2d');
-  drawPitch(pitchContext, pitchWidth, pitchHeight, lowPower);
+  drawPitch(pitchContext, pitchWidth, pitchHeight, lowPower, activeGrassLevel);
   const pitchTexture = new THREE.CanvasTexture(pitchCanvas);
   pitchTexture.colorSpace = THREE.SRGBColorSpace;
   pitchTexture.anisotropy = graphics.anisotropy;
@@ -1037,9 +1078,77 @@ export function buildStadium(scene, options = {}) {
     strip.position.set(x, 0.018, 0);
     group.add(strip);
   }
-  // No perfil Android, a relva procedural já está na textura do campo. As
-  // lâminas subpixel piscavam como pontos escuros na câmera de transmissão.
-  if(graphics.grass) addGrassBlades(group,graphics.grass);
+  // O nível escolhido também muda a densidade e a altura das lâminas 3D;
+  // a textura do campo continua mudando mesmo nos perfis móveis sem lâminas.
+  const grassProfile = level => level === 'short'
+    ? { density: 0.58, height: 0.62 }
+    : level === 'long' ? { density: 1.25, height: 1.5 } : { density: 1, height: 1 };
+  const grassCapacity = graphics.grass ? Math.ceil(graphics.grass * 1.25) : 0;
+  const grassMesh = grassCapacity ? addGrassBlades(group, grassCapacity) : null;
+  if (grassMesh) {
+    grassMesh.userData.levelMultiplier = grassProfile(activeGrassLevel).density;
+    grassMesh.count = Math.min(grassCapacity, Math.round(graphics.grass * grassMesh.userData.levelMultiplier));
+    grassMesh.scale.y = grassProfile(activeGrassLevel).height;
+  }
+
+  let snowCover = null;
+  function setGrassLevel(value) {
+    activeGrassLevel = normalizeMatchConditions({ grassLevel: value }).grassLevel;
+    pitchContext.clearRect(0, 0, pitchWidth, pitchHeight);
+    drawPitch(pitchContext, pitchWidth, pitchHeight, lowPower, activeGrassLevel);
+    pitchTexture.needsUpdate = true;
+    if (grassMesh) {
+      const profile = grassProfile(activeGrassLevel);
+      grassMesh.userData.levelMultiplier = profile.density;
+      grassMesh.count = Math.min(grassMesh.instanceMatrix.count, Math.round(graphics.grass * profile.density));
+      grassMesh.scale.y = profile.height;
+    }
+    return activeGrassLevel;
+  }
+  function setWeather(value) {
+    activeWeather = normalizeMatchConditions({ weather: value }).weather;
+    if (activeWeather === 'snow' && !snowCover) {
+      const snowTexture = canvasTexture(lowPower ? 768 : 1024, lowPower ? 512 : 683,
+        (context, width, height) => drawSnowCover(context, width, height, lowPower));
+      snowTexture.anisotropy = graphics.anisotropy;
+      const snowMaterial = new THREE.MeshBasicMaterial({
+        map: snowTexture, transparent: true, opacity: 0.78,
+        depthWrite: false, side: THREE.DoubleSide, toneMapped: false
+      });
+      snowCover = new THREE.Mesh(new THREE.PlaneGeometry(PITCH.length, PITCH.width), snowMaterial);
+      snowCover.name = 'xfc-snow-cover';
+      snowCover.rotation.x = -Math.PI / 2;
+      snowCover.position.y = 0.034;
+      snowCover.renderOrder = 4;
+      snowCover.receiveShadow = true;
+      group.add(snowCover);
+    } else if (activeWeather !== 'snow' && snowCover) {
+      group.remove(snowCover);
+      snowCover.geometry.dispose();
+      snowCover.material.map?.dispose();
+      snowCover.material.dispose();
+      snowCover = null;
+    }
+    pitchMaterial.color.setHex(activeWeather === 'rain' ? 0xe5edf2 : 0xffffff);
+    if (pitchMaterial.isMeshStandardMaterial) {
+      pitchMaterial.roughness = activeWeather === 'rain' ? 0.56 : activeWeather === 'snow' ? 0.86 : 0.94;
+      pitchMaterial.metalness = activeWeather === 'rain' ? 0.035 : 0;
+    }
+    pitchMaterial.needsUpdate = true;
+    return activeWeather;
+  }
+  function setConditions(value = {}) {
+    const next = normalizeMatchConditions({
+      ...initialConditions,
+      weather: activeWeather,
+      grassLevel: activeGrassLevel,
+      ...value
+    });
+    setGrassLevel(next.grassLevel);
+    setWeather(next.weather);
+    return { ...next };
+  }
+  setWeather(activeWeather);
 
   // Piso contínuo sob TODAS as arquibancadas e cantos, sem ver o vazio.
   const foundation=new THREE.Mesh(new THREE.BoxGeometry(240,.7,190),new THREE.MeshLambertMaterial({color:0x384b3b}));
@@ -1379,6 +1488,11 @@ export function buildStadium(scene, options = {}) {
     goals,
     warmup,
     dimensions:{standHeight,standDepth,standOffset,pitch:PITCH,goal:GOAL},
+    setConditions,
+    get weather() { return activeWeather; },
+    get grassLevel() { return activeGrassLevel; },
+    get snowCover() { return snowCover; },
+    get grassMesh() { return grassMesh; },
     hitNet(event){goals[event.side>0?'away':'home'].userData.net.impact(event);},
     celebrateGoal(){ crowdJump = 2.6; crowdWasJumping = true; },
     update(dt){warmup.update(dt);goals.home.userData.net.update(dt);goals.away.userData.net.update(dt);updatePixelCrowd(dt);},

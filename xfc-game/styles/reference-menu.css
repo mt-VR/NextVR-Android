@@ -73,3 +73,6 @@
 .reference-screen .stadiums__grid{position:absolute;inset:0;display:block;width:100%;height:100%;padding:0;margin:0;gap:0;transform:none;}
 .reference-screen::before,.reference-screen::after{display:none!important;}
 .reference-screen [hidden]{display:none!important;}
+.stadiums__conditions{position:absolute;z-index:5;right:2.2%;bottom:3.2%;max-width:34%;min-height:48px;overflow:hidden;padding:0 17px;border:1px solid rgba(255,255,255,.56);border-radius:6px;background:linear-gradient(110deg,#0e2646ed,#071020ed);color:#fff;font:800 clamp(10px,.9vw,14px) Arial,sans-serif;letter-spacing:.05em;text-overflow:ellipsis;white-space:nowrap;cursor:pointer;box-shadow:0 5px 20px #0007;}
+.stadiums__conditions:hover,.stadiums__conditions:focus-visible{outline:2px solid #a6fb30;outline-offset:1px;background:#172b4a;}
+@media(max-width:760px){.stadiums__conditions{right:2%;bottom:2.6%;max-width:42%;min-height:38px;padding:0 9px;font-size:8px;}}

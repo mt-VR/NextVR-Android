@@ -87,12 +87,13 @@ test('HUD, controles, gameplay e menus preservados; ligação de aquecimento iso
   // v0.5.96: gesto lateral não faz a câmera orbitar e desviar a corrida.
   // PvP online: controles e bolas paradas separados por lado, com snapshots autoritativos do anfitrião.
   // Esta mudança também ajusta a câmera Pro, a caminhada do expulso e a infração do goleiro.
-  "src/match3d/match.js": "df6c2df3302ecdbc107ae1f22152136aabbb55a66c502a8c69c55d422ff1ada8",
+  // Condições de partida: clima, gramado, bola, efeitos visuais e física/superfície.
+  "src/match3d/match.js": "1fd77d2d71c08be59fa7d7494a52c0464e4b29937a62485a376684eb934230e0",
   "src/screens/career-reference.js": "1583463367c4d7110e059b61ec7adc44457c86493bf3470e22e8d3b78e5bff37",
   "styles/career-reference.css": "ff684a5e88fb8bfd185dd509fc65d6d0a47ae7adf58c5293dbcb9121a0f71c3b",
   // v0.5.57: tela de resultado no estilo EA FC (CASA/FORA, placar, overlay).
   // Joystick com 64/50 px normalizados do print, base CSS translúcida e curso responsivo.
-  "styles/match3d.css": "b3df0cec2cf0e42758a437e013628e258953befc1dd31ec539a77f15e87f9e12"
+  "styles/match3d.css": "0c7265adf345ff4a0c7c3f3cdd07dcf70e13c37cca4e202555af1e25238b3f19"
  };
  for(const [path,hash]of Object.entries(baseline))assert.equal(createHash('sha256').update((await readFile('xfc-game/'+path,'utf8')).replace('    warmupTeams:[{team:home,kit:homeKit},{team:away,kit:awayKit}],\n','')).digest('hex'),hash,path);
 });

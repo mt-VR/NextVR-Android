@@ -7,16 +7,43 @@ import { BALL, PITCH, GOAL } from './constants.js';
 import { applyBallAirForces, curveSpinRate, applyRollingResistance, guideBallVelocity } from './physics.js';
 
 
-function drawBall(context, width, height) {
-  context.fillStyle = '#f4f3ed';
+function drawBall(context, width, height, style = 'original') {
+  const palettes = {
+    original: {
+      base: ['#ffffff', '#f5f4ee', '#dedfd9'],
+      panels: ['#fbfaf5', '#f0f1ec', '#f7f6f0'],
+      seams: 'rgba(12,24,30,.48)',
+      accents: ['#102c50', '#11cfd4', '#ff5967'],
+      speed: '#21bca1',
+      mark: 'rgba(20, 99, 101, .9)'
+    },
+    orange: {
+      base: ['#ffe0a1', '#ff9d30', '#c4510c'],
+      panels: ['#ffbd58', '#f8871b', '#e66a0c'],
+      seams: 'rgba(52,25,9,.64)',
+      accents: ['#6f2808', '#ff8317', '#ffe052'],
+      speed: '#fff0bd',
+      mark: 'rgba(92, 42, 6, .92)'
+    },
+    red: {
+      base: ['#ffc0c7', '#e94457', '#871d34'],
+      panels: ['#ff7885', '#e63d51', '#b62a40'],
+      seams: 'rgba(47,12,24,.68)',
+      accents: ['#641828', '#ff334d', '#ffd1d7'],
+      speed: '#ffe0e5',
+      mark: 'rgba(83, 14, 31, .92)'
+    }
+  };
+  const palette = palettes[style] || palettes.original;
+  context.fillStyle = palette.base[1];
   context.fillRect(0, 0, width, height);
 
-  // Base perolada com relevo fino de microfibra; a iluminação 3D continua a
-  // definir a forma esférica, a textura acrescenta apenas os gomos e costuras.
+  // A arte original preserva o acabamento perolado; as opções de alta
+  // visibilidade usam a mesma textura de gomos numa base laranja ou vermelha.
   const base = context.createLinearGradient(0, 0, width, height);
-  base.addColorStop(0, '#ffffff');
-  base.addColorStop(0.46, '#f5f4ee');
-  base.addColorStop(1, '#dedfd9');
+  base.addColorStop(0, palette.base[0]);
+  base.addColorStop(0.46, palette.base[1]);
+  base.addColorStop(1, palette.base[2]);
   context.fillStyle = base;
   context.fillRect(0, 0, width, height);
 
@@ -56,10 +83,10 @@ function drawBall(context, width, height) {
       const cx = column * cellX + (row % 2 ? cellX * 0.5 : 0) + cellX * 0.5;
       const cy = row * cellY + cellY * 0.5;
       hexPath(cx, cy, cellX * 0.49, cellY * 0.47);
-      context.fillStyle = ['#fbfaf5', '#f0f1ec', '#f7f6f0'][(row - column + 12) % 3];
+      context.fillStyle = palette.panels[(row - column + 12) % palette.panels.length];
       context.fill();
       context.lineJoin = 'round';
-      context.strokeStyle = 'rgba(12,24,30,.48)';
+      context.strokeStyle = palette.seams;
       context.lineWidth = Math.max(2.4, width * 0.0036);
       context.stroke();
       hexPath(cx, cy, cellX * 0.465, cellY * 0.445);
@@ -74,7 +101,7 @@ function drawBall(context, width, height) {
   for(let row=0;row<3;row++)for(let col=-1;col<5;col++){
     const x=(col+(row%2)*.5)*width/4,y=(row+.5)*height/3;
     context.save();context.translate(x,y);context.rotate((row%2?.35:-.35));
-    for(const [color,offset,size]of [['#102c50',0,1],['#11cfd4',.02,.67],['#ff5967',.045,.28]]){
+    for(const [color,offset,size]of palette.accents.map((color,index)=>[color,[0,.02,.045][index],[1,.67,.28][index]])){
       context.fillStyle=color;context.beginPath();
       context.moveTo(-width*.09,height*(offset-.065));
       context.quadraticCurveTo(0,-height*.14*size,width*.1,height*offset);
@@ -88,7 +115,7 @@ function drawBall(context, width, height) {
   // finish without turning the entire ball into a flat graphic.
   context.save();
   context.globalAlpha = 0.78;
-  context.strokeStyle = '#21bca1';
+  context.strokeStyle = palette.speed;
   context.lineWidth = Math.max(2, width * 0.003);
   for (const [cx, cy, direction] of [[0.31, 0.53, 1], [0.69, 0.23, -1], [0.88, 0.86, 1]]) {
     context.beginPath();
@@ -101,7 +128,7 @@ function drawBall(context, width, height) {
   context.save();
   context.translate(width * 0.55, height * 0.51);
   context.rotate(-0.08);
-  context.fillStyle = 'rgba(20, 99, 101, .9)';
+  context.fillStyle = palette.mark;
   context.font = `900 ${Math.round(width * 0.018)}px Inter, sans-serif`;
   context.textAlign = 'center';
   context.textBaseline = 'middle';
@@ -118,9 +145,22 @@ function drawBall(context, width, height) {
   context.fillRect(0, 0, width, height);
 }
 
-export function createBall(scene, { lowPower = false, onNetImpact = () => {}, onAerialTouch = null } = {}) {
-  const texture = canvasTexture(lowPower ? 768 : 1024, lowPower ? 384 : 512, drawBall);
-  texture.anisotropy = lowPower ? 2 : 8;
+export function createBall(scene, {
+  lowPower = false,
+  onNetImpact = () => {},
+  onAerialTouch = null,
+  style = 'original',
+  rollingResistanceScale = 1
+} = {}) {
+  let ballStyle = ['orange', 'red'].includes(style) ? style : 'original';
+  let rollingScale = Math.max(0.25, Number(rollingResistanceScale) || 1);
+  const makeTexture = selectedStyle => {
+    const texture = canvasTexture(lowPower ? 768 : 1024, lowPower ? 384 : 512,
+      (context, width, height) => drawBall(context, width, height, selectedStyle));
+    texture.anisotropy = lowPower ? 2 : 8;
+    return texture;
+  };
+  const texture = makeTexture(ballStyle);
   const geometry = new THREE.SphereGeometry(BALL.radius, lowPower ? 36 : 56, lowPower ? 24 : 36);
   geometry.computeBoundingSphere();
   const material = lowPower
@@ -134,7 +174,8 @@ export function createBall(scene, { lowPower = false, onNetImpact = () => {}, on
   mesh.userData.spherical = true;
   mesh.userData.radius = BALL.radius;
   mesh.userData.panelTexture = 'xfc-pro-match-ball-v2';
-  mesh.userData.design='xfc-orbit-cyan-coral-v3';
+  mesh.userData.design = ballStyle === 'original' ? 'xfc-orbit-cyan-coral-v3' : `xfc-high-visibility-${ballStyle}-v1`;
+  mesh.userData.ballStyle = ballStyle;
   mesh.castShadow = true;
   scene.add(mesh);
   const rollAxis = new THREE.Vector3();
@@ -192,11 +233,34 @@ export function createBall(scene, { lowPower = false, onNetImpact = () => {}, on
     mesh.position.copy(state.position);
   }
 
+  function setStyle(value) {
+    const nextStyle = ['orange', 'red'].includes(value) ? value : 'original';
+    if (nextStyle === ballStyle) return ballStyle;
+    const nextTexture = makeTexture(nextStyle);
+    const previousTexture = material.map;
+    material.map = nextTexture;
+    material.needsUpdate = true;
+    previousTexture?.dispose();
+    ballStyle = nextStyle;
+    mesh.userData.ballStyle = ballStyle;
+    mesh.userData.design = ballStyle === 'original' ? 'xfc-orbit-cyan-coral-v3' : `xfc-high-visibility-${ballStyle}-v1`;
+    return ballStyle;
+  }
+
+  function setRollingResistanceScale(value) {
+    rollingScale = Math.max(0.25, Math.min(3.5, Number(value) || 1));
+    return rollingScale;
+  }
+
   return {
     mesh,
     shadow,
     state,
     reset,
+    setStyle,
+    setRollingResistanceScale,
+    get style() { return ballStyle; },
+    get rollingResistanceScale() { return rollingScale; },
     /** Chute: aplica velocidade e um pouco de efeito. */
     kick(direction, power = 18, lift = 0.18, { guide = null, curve = 0 } = {}) {
       const speed = Math.max(0, Number(power) || 0);
@@ -299,7 +363,7 @@ export function createBall(scene, { lowPower = false, onNetImpact = () => {}, on
         position.y = BALL.radius;
         if (velocity.y < 0) velocity.y = -velocity.y * 0.58;
         if (Math.abs(velocity.y) < 0.6) velocity.y = 0;
-        applyRollingResistance(velocity,dt);
+        applyRollingResistance(velocity, dt, rollingScale);
         spin.multiplyScalar(1 - Math.min(1.6 * dt, 0.4));
       }
 

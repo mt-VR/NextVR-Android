@@ -6,13 +6,14 @@
 import { PITCH } from './constants.js';
 
 /** Limpa a velocidade do jogador na direção do alvo. */
-export function steerPlayer(player, targetX, targetZ, dt, maxSpeed = 6.4, { arrive = 0.6, turn = 12, clamp = true } = {}) {
+export function steerPlayer(player, targetX, targetZ, dt, maxSpeed = 6.4, { arrive = 0.6, turn = 12, clamp = true, traction = 1 } = {}) {
+  const grip = Math.max(0.45, Math.min(1.2, Number(traction) || 1));
   const dx = targetX - player.x;
   const dz = targetZ - player.z;
   const distance = Math.hypot(dx, dz);
 
   if (distance < 0.05) {
-    const damping=Math.exp(-Math.max(0,dt)*12);
+    const damping=Math.exp(-Math.max(0,dt)*12*grip);
     player.vx *= damping;
     player.vz *= damping;
     player.x+=player.vx*dt;player.z+=player.vz*dt;
@@ -28,7 +29,7 @@ export function steerPlayer(player, targetX, targetZ, dt, maxSpeed = 6.4, { arri
   const factor=1-Math.exp(-Math.max(1,turn)*step);
   const changeX=(desiredVx-player.vx)*factor,changeZ=(desiredVz-player.vz)*factor;
   const accelerating=desiredSpeed>Math.hypot(player.vx,player.vz);
-  const maxChange=(accelerating?9.5:14)*step;
+  const maxChange=(accelerating?9.5:14)*step*grip;
   const ratio=Math.min(1,maxChange/Math.max(.00001,Math.hypot(changeX,changeZ)));
   player.vx+=changeX*ratio;player.vz+=changeZ*ratio;
 

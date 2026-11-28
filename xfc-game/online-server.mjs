@@ -51,7 +51,19 @@ function validMatchConfig(value) {
     minutes: allowedMinutes.has(Number(value.minutes)) ? Number(value.minutes) : 3,
     difficulty,
     stadium: Math.round(clamp(finite(value.stadium), 0, 100)),
+    weather: ['rain', 'snow'].includes(value.weather) ? value.weather : 'sun',
+    grassLevel: ['short', 'long'].includes(value.grassLevel) ? value.grassLevel : 'normal',
+    ballStyle: ['orange', 'red'].includes(value.ballStyle) ? value.ballStyle : 'original',
     seed: Math.floor(clamp(finite(value.seed, 1), 0, 0xffffffff))
+  };
+}
+
+function validMatchConditions(value) {
+  if (!isRecord(value)) return null;
+  return {
+    weather: ['rain', 'snow'].includes(value.weather) ? value.weather : 'sun',
+    grassLevel: ['short', 'long'].includes(value.grassLevel) ? value.grassLevel : 'normal',
+    ballStyle: ['orange', 'red'].includes(value.ballStyle) ? value.ballStyle : 'original'
   };
 }
 
@@ -259,6 +271,17 @@ export function attachOnlineRooms(server, {
           return;
         }
         send(room.host, { type: 'remote-piece-options', options });
+        return;
+      }
+      case 'match-conditions': {
+        const room = client.room;
+        const conditions = validMatchConditions(value.conditions);
+        if (!room || client !== room.host || !room.guest || !room.started || !conditions) {
+          error(client, 'invalid-match-conditions', 'As condições da partida não são válidas.');
+          return;
+        }
+        room.expiresAt = now() + matchTtlMs;
+        send(room.guest, { type: 'match-conditions', conditions });
         return;
       }
       case 'state': {

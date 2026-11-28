@@ -136,7 +136,7 @@ export function createTeamAI({ side, world, tempo = 1 }) {
   }
 
   /** Decisão do jogador que está com a bola. */
-  function onBall(player, dt) {
+  function onBall(player, dt, movementFactor = 1, traction = 1) {
     if ((player.isGK || player.isKeeper) && world.keeperDistribute) {
       world.keeperDistribute(player, dt);
       return;
@@ -249,7 +249,9 @@ export function createTeamAI({ side, world, tempo = 1 }) {
     // Sem marcador por perto, o rival arranca: é isso que faz a jogada dele
     // "ir pra cima" em vez de trotar com a bola.
     const wantsSprint = !nearest || nearestDistance > 2.0 || player.sprint;
-    steerPlayer(player, targetX, targetZ, dt, (wantsSprint ? SPRINT_SPEED : RUN_SPEED) * Math.min(1.02, pace + .02), { arrive: 1.2 });
+    steerPlayer(player, targetX, targetZ, dt,
+      (wantsSprint ? SPRINT_SPEED : RUN_SPEED) * Math.min(1.02, pace + .02) * movementFactor,
+      { arrive: 1.2, turn: 12 * traction, traction });
   }
 
   /** Canto do gol menos ocupado pelos adversários. */
@@ -342,6 +344,8 @@ export function createTeamAI({ side, world, tempo = 1 }) {
 
   function update(dt) {
     if(world.isPlayable())movementTime+=dt;
+    const movementFactor = Number(world.movementFactor) || 1;
+    const traction = Math.max(0.45, Math.min(1.2, Number(world.traction) || 1));
     const ball = world.ball.state;
     const owner = ball.owner;
 
@@ -351,7 +355,7 @@ export function createTeamAI({ side, world, tempo = 1 }) {
     // O portador controlado não chuta nem passa por decisão automática, mesmo
     // quando o analógico está solto: ações ofensivas são sempre explícitas.
     if (owner && owner.side === side && !humanHasControl && world.isPlayable()) {
-      onBall(owner, dt);
+      onBall(owner, dt, movementFactor, traction);
     }
 
     // O mais próximo busca a bola solta.
@@ -580,7 +584,9 @@ export function createTeamAI({ side, world, tempo = 1 }) {
       targetX = Math.max(-PITCH.halfLength - 4, Math.min(PITCH.halfLength + 4, targetX));
       targetZ = Math.max(-PITCH.halfWidth - 4, Math.min(PITCH.halfWidth + 4, targetZ));
 
-      steerPlayer(player, targetX, targetZ, dt, speed, { arrive: .45 });
+      steerPlayer(player, targetX, targetZ, dt, speed * movementFactor, {
+        arrive: .45, turn: 12 * traction, traction
+      });
       if (!player.gkDiving && !faceVelocity(player, dt, 10)) faceTowards(player, ball.position.x, ball.position.z, dt);
     }
   }

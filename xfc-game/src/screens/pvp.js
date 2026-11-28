@@ -238,6 +238,9 @@ export function pvpScreen(ctx) {
         minutes: 3,
         difficulty: 'normal',
         stadium: 0,
+        weather: ctx.state.matchOptions?.weather || 'sun',
+        grassLevel: ctx.state.matchOptions?.grassLevel || 'normal',
+        ballStyle: ctx.state.matchOptions?.ballStyle || 'original',
         seed: seedBytes[0]
       };
       startButton.disabled = true;
