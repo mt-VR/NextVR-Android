@@ -2622,6 +2622,46 @@
   box-shadow: 0 4px 10px rgba(0, 0, 0, 0.42);
 }
 
+/* Medidas lidas do print 526×296 e normalizadas ao palco 1280×720:
+   base de ~64 px, alavanca de ~50 px, centro em x=12,9% e y=74,7%. */
+.play__stage:not(.training__stage) .controls__stick {
+  left: calc(12.9% - 78px);
+  bottom: 104px;
+  width: 156px;
+  height: 156px;
+}
+.play__stage:not(.training__stage) .controls__stick-base {
+  overflow: hidden;
+  border: 1px solid rgba(239, 249, 224, 0.16);
+  background: rgba(0, 0, 0, 0.28);
+  box-shadow: 0 5px 15px rgba(0, 0, 0, 0.22), inset 0 0 10px rgba(255, 255, 255, 0.04);
+}
+.play__stage:not(.training__stage) .controls__stick-base::before {
+  display: none;
+  content: none;
+}
+.play__stage:not(.training__stage) .controls__stick-base::after {
+  content: '';
+  position: absolute;
+  inset: 37px;
+  border: 1px solid rgba(255, 255, 255, 0.035);
+  border-radius: 50%;
+  background: rgba(4, 10, 7, 0.54);
+  box-shadow: inset 0 2px 5px rgba(0, 0, 0, 0.16);
+  -webkit-mask-image: none;
+  mask-image: none;
+  pointer-events: none;
+}
+.play__stage:not(.training__stage) .controls__stick-knob {
+  width: 122px;
+  height: 122px;
+  border: 0;
+  background: url('../assets/ui/controls/analog-reference.jpg') no-repeat;
+  background-size: 451px 239px;
+  background-position: calc(50% - 28px) calc(50% - 7px);
+  box-shadow: 0 4px 10px rgba(0, 0, 0, 0.42);
+}
+
 /* O atlas original tem quatro botões com os rótulos/ícones já impressos.
    Cada botão recorta seu próprio círculo do JPEG — sem redesenhar os controles. */
 .ctrl-btn--pass,

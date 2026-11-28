@@ -1097,15 +1097,31 @@ test('fluxo do XFC: intro → menu → kick off → escolha de times → elenco'
       assert.ok(boardBox.width < 420, 'o placar LaLiga fica compacto, sem cobrir o meio do campo');
     }
     const stickBox = await page.locator('.controls__stick').boundingBox();
-    assert.ok(stickBox && stickBox.x < 320 && stickBox.y > 500,
-      'o analógico fica fixo no canto inferior esquerdo');
+    const stageBox = await page.locator('.stage').boundingBox();
+    assert.ok(stickBox && stageBox && stickBox.x < stageBox.width * 0.2
+      && stickBox.y > stageBox.height * 0.55 && stickBox.y < stageBox.height * 0.7,
+    'o analógico ocupa a área inferior esquerda medida na referência');
     assert.ok((await page.locator('.hud__player .hud__player-name').textContent()).trim().length > 1,
       'o cartão mostra o nome do atleta controlado');
-    const stickStyle = await page.locator('.controls__stick').evaluate(node => {
-      const style = getComputedStyle(node);
-      return [style.left, style.bottom];
+    const stickMeasurement = await page.evaluate(() => {
+      const stage = document.querySelector('.stage').getBoundingClientRect();
+      const stick = document.querySelector('.controls__stick');
+      const box = stick.getBoundingClientRect();
+      const style = getComputedStyle(stick);
+      return {
+        width: parseFloat(style.width), height: parseFloat(style.height),
+        centerX: (box.left + box.width / 2 - stage.left) / stage.width,
+        centerY: (box.top + box.height / 2 - stage.top) / stage.height,
+        bottom: (stage.bottom - box.bottom) / stage.height,
+        knob: parseFloat(getComputedStyle(document.querySelector('.controls__stick-knob')).width)
+      };
     });
-    assert.deepEqual(stickStyle, ['76px', '92px'], 'o joystick usa a posição da nova referência de controles');
+    assert.deepEqual([stickMeasurement.width, stickMeasurement.height, stickMeasurement.knob], [156, 156, 122],
+      'a base de 64 px e a alavanca de 50 px são escaladas ao palco 1280×720');
+    assert.ok(Math.abs(stickMeasurement.centerX - 0.129) < 0.003
+      && Math.abs(stickMeasurement.centerY - 0.747) < 0.003
+      && Math.abs(stickMeasurement.bottom - 0.144) < 0.003,
+    `centro e margem seguem o print 526×296: ${JSON.stringify(stickMeasurement)}`);
     const referenceControls = await page.evaluate(async () => {
       const load = src => new Promise((resolve, reject) => {
         const image = new Image();
@@ -1115,9 +1131,14 @@ test('fluxo do XFC: intro → menu → kick off → escolha de times → elenco'
       });
       const analog = '/assets/ui/controls/analog-reference.jpg';
       const actions = '/assets/ui/controls/action-buttons-reference.jpg';
+      const stickBase = document.querySelector('.controls__stick-base');
+      const knob = document.querySelector('.controls__stick-knob');
       return {
-        base: getComputedStyle(document.querySelector('.controls__stick-base'), '::after').backgroundImage,
-        knob: getComputedStyle(document.querySelector('.controls__stick-knob')).backgroundImage,
+        base: getComputedStyle(stickBase).backgroundImage,
+        baseCore: getComputedStyle(stickBase, '::after').backgroundImage,
+        baseColor: getComputedStyle(stickBase).backgroundColor,
+        knob: getComputedStyle(knob).backgroundImage,
+        knobSize: [getComputedStyle(knob).width, getComputedStyle(knob).height],
         buttons: [...document.querySelectorAll('.ctrl-btn--pass,.ctrl-btn--shoot,.ctrl-btn--lob,.ctrl-btn--sprint')]
           .map(button => {
             const style = getComputedStyle(button);
@@ -1128,10 +1149,15 @@ test('fluxo do XFC: intro → menu → kick off → escolha de times → elenco'
         actionSize: await load(actions)
       };
     });
-    assert.ok(referenceControls.base.includes('/assets/ui/controls/analog-reference.jpg'),
-      'a base do analógico usa a imagem original fornecida');
+    assert.equal(referenceControls.base, 'none',
+      'a base é uma camada circular translúcida, não a captura retangular ampliada');
+    assert.equal(referenceControls.baseCore, 'none',
+      'o centro escuro também é uma forma CSS, sem recorte de campo');
+    assert.notEqual(referenceControls.baseColor, 'rgba(0, 0, 0, 0)',
+      'o anel mantém o tom escuro translúcido do print');
     assert.ok(referenceControls.knob.includes('/assets/ui/controls/analog-reference.jpg'),
-      'a alavanca móvel é recortada da imagem original, sem redesenho');
+      'a alavanca branca preserva o símbolo original');
+    assert.deepEqual(referenceControls.knobSize, ['122px', '122px']);
     assert.ok(referenceControls.buttons.every(button => button.image.includes('/assets/ui/controls/action-buttons-reference.jpg')),
       'os quatro botões recortam a arte original e continuam como botões DOM');
     assert.deepEqual(referenceControls.analogSize, [185, 98],
@@ -1404,8 +1430,25 @@ test('partidas rápidas: escolha, pré-jogo, partida 3D e resultado', { timeout:
     assert.equal(await page.locator('.ctrl-btn').count(), 6, 'seis botões, sem atalhos extras de habilidades');
     assert.ok(await page.locator('.controls__stick-zone').count(), 'há o analógico virtual');
     const quickStickBox = await page.locator('.controls__stick').boundingBox();
-    assert.ok(quickStickBox && quickStickBox.x < 260 && quickStickBox.y > 460,
-      'o analógico fica fixo no canto inferior esquerdo');
+    const quickStageBox = await page.locator('.stage').boundingBox();
+    assert.ok(quickStickBox && quickStageBox && quickStickBox.x < quickStageBox.width * 0.2
+      && quickStickBox.y > quickStageBox.height * 0.55 && quickStickBox.y < quickStageBox.height * 0.7,
+    'o analógico segue as medidas de posição da referência');
+    const stickCenter = {
+      x: quickStickBox.x + quickStickBox.width / 2,
+      y: quickStickBox.y + quickStickBox.height / 2
+    };
+    await page.mouse.move(stickCenter.x, stickCenter.y);
+    await page.mouse.down();
+    await page.mouse.move(stickCenter.x + quickStickBox.width, stickCenter.y, { steps: 3 });
+    const stickTravel = await page.evaluate(() => {
+      const knobBox = document.querySelector('.controls__stick-knob').getBoundingClientRect();
+      const stickBox = document.querySelector('.controls__stick').getBoundingClientRect();
+      return (knobBox.left + knobBox.width / 2) - (stickBox.left + stickBox.width / 2);
+    });
+    assert.ok(Math.abs(stickTravel - quickStickBox.width * 0.56) < 2,
+      `a alavanca percorre a distância do print: ${stickTravel}px`);
+    await page.mouse.up();
     assert.ok((await page.locator('.hud__player .hud__player-name').textContent()).trim().length > 1,
       'o cartão mostra o nome do atleta controlado');
     assert.ok(await page.locator('.hud__foe').isVisible(),

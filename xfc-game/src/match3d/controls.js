@@ -10,8 +10,8 @@
 import { el } from '../ui/dom.js';
 import { createGamepad } from '../ui/gamepad.js';
 
-const STICK_BASE = 128;   // diâmetro da base, em px do palco
-const STICK_RADIUS = 44;  // alcance do knob, em px do palco
+const STICK_BASE_FALLBACK = 128; // reserva se o CSS ainda não calculou o diâmetro
+const STICK_RADIUS_RATIO = 0.56; // curso medido: knob deslocado ~36 px numa base de ~64 px
 const DEAD_ZONE = 0.16;
 
 /** Maps a horizontal swipe on a pass/through button to a restrained sidespin. */
@@ -311,7 +311,13 @@ export function createControls({ onCommand, onMove, onSprint, onCharge=()=>{}, r
 
   function stickCenter() {
     const box = stick.getBoundingClientRect();
-    return { x: box.left + box.width / 2, y: box.top + box.height / 2, scale: box.width / STICK_BASE };
+    const baseSize = Number.parseFloat(getComputedStyle(stick).width) || STICK_BASE_FALLBACK;
+    return {
+      x: box.left + box.width / 2,
+      y: box.top + box.height / 2,
+      scale: box.width / baseSize,
+      radius: baseSize * STICK_RADIUS_RATIO
+    };
   }
 
   function resetStick(releaseCapture = false) {
@@ -330,17 +336,17 @@ export function createControls({ onCommand, onMove, onSprint, onCharge=()=>{}, r
     let dx = (event.clientX - center.x) / center.scale;
     let dy = (event.clientY - center.y) / center.scale;
     const distance = Math.hypot(dx, dy);
-    if (distance > STICK_RADIUS) {
-      dx = (dx / distance) * STICK_RADIUS;
-      dy = (dy / distance) * STICK_RADIUS;
+    if (distance > center.radius) {
+      dx = (dx / distance) * center.radius;
+      dy = (dy / distance) * center.radius;
     }
-    return { dx, dy };
+    return { dx, dy, radius: center.radius };
   }
 
-  function applyVector(dx, dy) {
+  function applyVector(dx, dy, radius) {
     knob.style.transform = `translate(calc(-50% + ${dx}px), calc(-50% + ${dy}px))`;
-    const nx = dx / STICK_RADIUS;
-    const ny = dy / STICK_RADIUS;
+    const nx = dx / radius;
+    const ny = dy / radius;
     const magnitude = Math.hypot(nx, ny);
     if (magnitude < DEAD_ZONE) {
       movementVector = { x: 0, z: 0 };
@@ -356,15 +362,15 @@ export function createControls({ onCommand, onMove, onSprint, onCharge=()=>{}, r
     if (!enabled || pointerId !== null) return;
     pointerId = event.pointerId;
     zone.setPointerCapture(event.pointerId);
-    const { dx, dy } = vectorFrom(event);
-    applyVector(dx, dy);
+    const { dx, dy, radius } = vectorFrom(event);
+    applyVector(dx, dy, radius);
     event.preventDefault();
   });
 
   zone.addEventListener('pointermove', event => {
     if (event.pointerId !== pointerId) return;
-    const { dx, dy } = vectorFrom(event);
-    applyVector(dx, dy);
+    const { dx, dy, radius } = vectorFrom(event);
+    applyVector(dx, dy, radius);
   });
 
   zone.addEventListener('pointerup', event => {
