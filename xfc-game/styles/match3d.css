@@ -187,9 +187,9 @@
 .training__stage .ctrl-btn--lob,
 .training__stage .ctrl-btn--tackle,
 .training__stage .ctrl-btn--switch { display: none; }
-.training__stage .ctrl-btn--shoot { right: 18px; bottom: 204px; }
-.training__stage .ctrl-btn--dribble { right: 119px; bottom: 211px; }
-.training__stage .ctrl-btn--sprint { right: 34px; bottom: 128px; }
+.training__stage .ctrl-btn--shoot { right: 8px; bottom: 210px; width: 128px; height: 128px; }
+.training__stage .ctrl-btn--dribble { right: 148px; bottom: 220px; }
+.training__stage .ctrl-btn--sprint { right: 12px; bottom: 62px; width: 116px; height: 116px; }
 
 @media (max-width: 760px) {
   .training__header { left: 9px; right: 9px; grid-template-columns: auto 1fr auto; gap: 6px; }
@@ -495,8 +495,8 @@
 /* Placar LaLiga — a foto do print. Números ao vivo por cima, sem caixas CSS.
    Especificidade alta: reference-broadcast.css e frontend.css vêm depois. */
 .hud__scoreboard.hud__scoreboard--laliga {
-  left: 14px;
-  top: 12px;
+  left: 68px;
+  top: 16px;
   right: auto;
   transform: none;
   z-index: 6;
@@ -586,9 +586,9 @@
   line-height: 1;
 }
 .hud__scoreboard.hud__scoreboard--laliga .laliga-board__added {
-  left: -32px;
+  left: -40px;
   top: 50%;
-  width: 30px;
+  width: 38px;
   height: 50%;
   background: #111;
   color: #fff;
@@ -928,36 +928,56 @@
 
 .controls__buttons {
   position: absolute;
-  right: 14px;
-  bottom: 74px;
-  width: 340px;
-  height: 344px;
+  right: 6px;
+  bottom: 22px;
+  width: 420px;
+  height: 380px;
   pointer-events: none;
+  overflow: visible;
 }
 
 .ctrl-btn {
+  --ring: #c8c3a8;
   position: absolute;
   pointer-events: auto;
   touch-action: none;
   display: grid;
   place-items: center;
+  box-sizing: border-box;
+  overflow: visible;
   border-radius: 50%;
-  border: 2px solid rgba(255, 255, 255, 0.28);
-  background: rgba(7, 24, 37, 0.68);
-  color: #eaf6ff;
-  font-size: 10px;
-  font-weight: 800;
-  letter-spacing: 0.07em;
-  text-shadow: 0 2px 6px rgba(0, 0, 0, 0.65);
-  box-shadow: 0 10px 22px rgba(0, 0, 0, 0.5), inset 0 2px 6px rgba(255, 255, 255, 0.08);
-  transition: transform 90ms ease, box-shadow 140ms ease, background 140ms ease;
+  border: 3.5px solid var(--ring);
+  background: radial-gradient(circle at 50% 38%, #2a3126 0%, #121612 58%, #0b0d0b 100%);
+  color: #f4f6f2;
+  font-size: 13px;
+  font-weight: 700;
+  letter-spacing: 0.04em;
+  text-transform: uppercase;
+  text-shadow: 0 1px 2px #000a;
+  box-shadow: none;
+  transition: transform 90ms ease;
+}
+
+/* Anel cinza com tracinhos, igual ao FC Mobile. */
+.ctrl-btn::before {
+  content: '';
+  position: absolute;
+  inset: -12px;
+  border-radius: 50%;
+  pointer-events: none;
+  background: repeating-conic-gradient(
+    from -1deg,
+    rgba(236, 242, 230, 0.82) 0deg 2deg,
+    rgba(186, 196, 180, 0.28) 2.3deg 22.5deg
+  );
+  -webkit-mask: radial-gradient(farthest-side, transparent calc(100% - 9px), #000 calc(100% - 8.5px));
+  mask: radial-gradient(farthest-side, transparent calc(100% - 9px), #000 calc(100% - 8.5px));
 }
 
 .ctrl-btn:active,
 .ctrl-btn.is-active {
-  transform: scale(0.93);
-  background: rgba(255, 255, 255, 0.16);
-  box-shadow: 0 6px 14px rgba(0, 0, 0, 0.5), 0 0 22px rgba(46, 240, 168, 0.35);
+  transform: scale(0.94);
+  filter: brightness(1.12);
 }
 
 /* ---------------------------------------------------------- botões ---- */
@@ -968,75 +988,76 @@
    ~40 px reais num aparelho de 915 px de largura). Cada botão agora tem
    diâmetro suficiente para o dedo e uma margem clara dos vizinhos. */
 
-/* CHUTE — ação principal, o maior botão, no alto do grupo */
+/* Print FC Mobile: THROUGH ouro, CLEAR/SHOOT laranja, PASS azul, SPRINT verde maior. */
 .ctrl-btn--shoot {
-  right: 16px;
-  bottom: 232px;
+  --ring: #e07040;
+  right: 22px;
+  bottom: 228px;
   width: 104px;
   height: 104px;
-  font-size: 12px;
-  border-color: rgba(255, 159, 67, 0.95);
-  background: rgba(96, 48, 12, 0.86);
-  box-shadow: 0 10px 22px rgba(0, 0, 0, 0.5), 0 0 18px rgba(255, 159, 67, 0.35);
+  font-size: 15px;
+  z-index: 3;
 }
 
-/* ENFIADA — ao lado do CHUTE, no mesmo arco */
 .ctrl-btn--lob {
-  right: 142px;
-  bottom: 276px;
-  width: 82px;
-  height: 82px;
-  font-size: 10px;
-  border-color: rgba(245, 197, 24, 0.95);
-  background: rgba(82, 62, 6, 0.8);
-  box-shadow: 0 10px 22px rgba(0, 0, 0, 0.5), 0 0 16px rgba(245, 197, 24, 0.32);
-}
-
-/* PASSE — abaixo do CHUTE, no mesmo prumo (nunca debaixo de outro botão) */
-.ctrl-btn--pass {
-  right: 22px;
-  bottom: 122px;
-  width: 96px;
-  height: 96px;
+  --ring: #d4b43a;
+  right: 152px;
+  bottom: 208px;
+  width: 98px;
+  height: 98px;
   font-size: 12px;
-  border-color: rgba(63, 215, 255, 0.92);
-  background: rgba(10, 48, 84, 0.84);
-  box-shadow: 0 10px 22px rgba(0, 0, 0, 0.5), 0 0 18px rgba(63, 215, 255, 0.32);
+  z-index: 2;
 }
 
-/* CARRINHO — desarme, à esquerda do PASSE */
+.ctrl-btn--pass {
+  --ring: #4a9adf;
+  right: 168px;
+  bottom: 78px;
+  width: 102px;
+  height: 102px;
+  font-size: 14px;
+  z-index: 2;
+}
+
+.ctrl-btn--sprint {
+  --ring: #3dbe62;
+  right: 8px;
+  bottom: 52px;
+  width: 124px;
+  height: 124px;
+  font-size: 13px;
+  z-index: 4;
+}
+
 .ctrl-btn--tackle {
-  right: 146px;
-  bottom: 138px;
+  --ring: #c8c3a8;
+  right: 300px;
+  bottom: 150px;
   width: 76px;
   height: 76px;
-  font-size: 9px;
-  border-color: rgba(255, 159, 67, 0.82);
-  background: rgba(78, 38, 12, 0.72);
+  font-size: 10px;
 }
 
-/* TROCAR — utilitário, acima do desarme e longe do analógico */
 .ctrl-btn--switch {
-  right: 150px;
-  bottom: 40px;
-  width: 68px;
-  height: 68px;
-  font-size: 9px;
-  border-color: rgba(255, 255, 255, 0.42);
-  background: rgba(20, 32, 46, 0.78);
+  --ring: #c8c3a8;
+  right: 308px;
+  bottom: 42px;
+  width: 76px;
+  height: 76px;
+  font-size: 10px;
 }
 
-/* CORRER — segurar; fica abaixo do desarme, na coluna do meio */
-.ctrl-btn--sprint {
-  right: 250px;
-  bottom: 96px;
-  width: 74px;
-  height: 74px;
-  font-size: 9px;
-  border-color: rgba(63, 215, 255, 0.88);
-  background: rgba(10, 52, 76, 0.78);
-  box-shadow: 0 10px 22px rgba(0, 0, 0, 0.5), 0 0 14px rgba(63, 215, 255, 0.28);
+.ctrl-btn__stack {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  line-height: 1.05;
+  pointer-events: none;
+  font-weight: 700;
 }
+.ctrl-btn__stack b { font-weight: 700; font-style: normal; font-size: 13px; }
+.ctrl-btn__stack i { font-style: normal; font-size: 12px; font-weight: 700; }
 
 /* Rotulos secundários ("segure: superchute") não podem roubar a área do dedo. */
 .ctrl-btn__gesture { pointer-events: none; }
@@ -1686,34 +1707,8 @@
   box-shadow: 0 16px 36px rgba(0, 0, 0, 0.55), 0 0 26px rgba(63, 215, 255, 0.14);
 }
 
-/* Botões de ação: profundidade e brilho tátil */
 .ctrl-btn {
-  background: linear-gradient(165deg, rgba(22, 42, 60, 0.82) 0%, rgba(7, 20, 32, 0.82) 100%);
-  backdrop-filter: blur(4px);
-  border: 2px solid rgba(255, 255, 255, 0.3);
-  box-shadow: 0 12px 26px rgba(0, 0, 0, 0.55), inset 0 2px 2px rgba(255, 255, 255, 0.16), inset 0 -3px 6px rgba(0, 0, 0, 0.4);
-}
-
-.ctrl-btn:active,
-.ctrl-btn.is-active {
-  transform: scale(0.9);
-  box-shadow: 0 4px 12px rgba(0, 0, 0, 0.5), 0 0 26px rgba(46, 240, 168, 0.4), inset 0 2px 2px rgba(255, 255, 255, 0.2);
-}
-
-.ctrl-btn--shoot {
-  border-color: rgba(255, 255, 255, 0.9);
-  background: linear-gradient(165deg, rgba(66, 80, 98, 0.9) 0%, rgba(28, 36, 48, 0.9) 100%);
-  box-shadow: 0 12px 26px rgba(0, 0, 0, 0.55), 0 0 18px rgba(255, 90, 90, 0.35), inset 0 2px 2px rgba(255, 255, 255, 0.2);
-}
-
-.ctrl-btn--pass {
-  background: linear-gradient(165deg, rgba(18, 96, 66, 0.9) 0%, rgba(8, 46, 32, 0.9) 100%);
-  box-shadow: 0 12px 26px rgba(0, 0, 0, 0.55), 0 0 20px rgba(46, 240, 168, 0.32), inset 0 2px 2px rgba(255, 255, 255, 0.18);
-}
-
-.ctrl-btn--lob {
-  background: linear-gradient(165deg, rgba(96, 74, 10, 0.9) 0%, rgba(56, 42, 6, 0.9) 100%);
-  box-shadow: 0 12px 26px rgba(0, 0, 0, 0.55), 0 0 18px rgba(245, 197, 24, 0.35), inset 0 2px 2px rgba(255, 255, 255, 0.18);
+  border-color: var(--ring);
 }
 
 /* Gols e avisos centrais com mais impacto */
@@ -1729,7 +1724,9 @@
   --charge: 0;
 }
 
-.ctrl-btn--shoot.is-charging::after {
+.ctrl-btn--shoot.is-charging::after,
+.ctrl-btn--pass.is-charging::after,
+.ctrl-btn--lob.is-charging::after {
   content: '';
   position: absolute;
   inset: -7px;
@@ -1742,6 +1739,7 @@
   mask-composite: exclude;
   pointer-events: none;
   animation: ctrl-charge-pulse 0.9s ease-in-out infinite;
+  z-index: 2;
 }
 
 .ctrl-btn--shoot.is-placed::after {
@@ -1751,6 +1749,22 @@
 .ctrl-btn--shoot.is-charging {
   border-color: #ffd54a;
   box-shadow: 0 0 34px rgba(255, 213, 74, 0.45), inset 0 0 18px rgba(255, 213, 74, 0.3);
+}
+
+.ctrl-btn--pass.is-charging::after {
+  background: conic-gradient(#7ec8ff calc(var(--charge) * 1turn), rgba(255, 255, 255, 0.1) 0);
+}
+.ctrl-btn--pass.is-charging {
+  border-color: #7ec8ff;
+}
+.ctrl-btn--pass.is-lob {
+  border-color: #d4b43a;
+}
+.ctrl-btn--lob.is-charging::after {
+  background: conic-gradient(#e6c75a calc(var(--charge) * 1turn), rgba(255, 255, 255, 0.1) 0);
+}
+.ctrl-btn--lob.is-charging {
+  border-color: #e6c75a;
 }
 
 .ctrl-btn--shoot.is-placed {
@@ -1771,16 +1785,10 @@
 .ctrl-btn__gesture { grid-row: 2; }
 .ctrl-btn--shoot > span:first-child { grid-row: 1; }
 
-/* CARRINHO é uma ação defensiva clara, com área de toque maior e separada. */
 .ctrl-btn--tackle {
-  right: 120px;
-  bottom: 32px;
-  width: 76px;
-  height: 76px;
-  font-size: 8px;
-  border-color: rgba(255, 159, 67, .88);
-  background: linear-gradient(165deg, rgba(122, 61, 17, .92), rgba(63, 31, 10, .92));
-  box-shadow: 0 10px 22px rgba(0,0,0,.55), 0 0 18px rgba(255,159,67,.25);
+  border-color: rgba(196, 199, 190, 0.86);
+  background: radial-gradient(circle at 38% 28%, rgba(48, 52, 42, 0.9), rgba(12, 16, 14, 0.92));
+  box-shadow: 0 10px 22px rgba(0,0,0,.55), 0 0 14px rgba(196,199,190,.18);
 }
 .ctrl-btn:focus-visible { outline: 3px solid #fff; outline-offset: 3px; }
 
@@ -2180,9 +2188,10 @@
 .training__stage--team .ctrl-btn--pass,
 .training__stage--team .ctrl-btn--lob,
 .training__stage--team .ctrl-btn--switch { display: grid; }
-.training__stage--team .ctrl-btn--pass { right: 185px; bottom: 62px; }
-.training__stage--team .ctrl-btn--lob { right: 97px; bottom: 180px; }
-.training__stage--team .ctrl-btn--switch { right: 0; bottom: 7px; }
+.training__stage--team .ctrl-btn--dribble { display: none; }
+.training__stage--team .ctrl-btn--pass { right: 128px; bottom: 70px; }
+.training__stage--team .ctrl-btn--lob { right: 136px; bottom: 230px; }
+.training__stage--team .ctrl-btn--switch { right: 258px; bottom: 48px; }
 .training__stage--team .training__instructions { gap: 9px; }
 .training__stage .training__roster { position: absolute; z-index: 10; top: 183px; left: 50%; transform: translateX(-50%); color: rgba(230,247,255,.78); font-size: 7px; font-weight: 900; letter-spacing: .14em; text-shadow: 0 2px 5px #000; pointer-events: none; }
 
@@ -2583,6 +2592,145 @@
   outline-offset: 3px;
 }
 
+/* Imagens de controle fornecidas pelo usuário: os recortes continuam sendo
+   botões DOM reais, com os mesmos eventos de toque/ponteiro do motor. */
+.controls__stick-base {
+  overflow: hidden;
+  background: radial-gradient(circle, rgba(255, 255, 255, 0.1), rgba(0, 0, 0, 0.3));
+}
+
+.controls__stick-base::after {
+  content: '';
+  position: absolute;
+  inset: 0;
+  border-radius: inherit;
+  background: url('../assets/ui/controls/analog-reference.jpg') no-repeat;
+  background-size: 256px 136px;
+  background-position: calc(50% + 28px) 50%;
+  /* Remove da base a alavanca que aparece deslocada na captura original; a
+     alavanca móvel, recortada da mesma imagem, fica acima e segue o dedo. */
+  -webkit-mask-image: radial-gradient(circle 38px at 87% 50%, transparent 0 35px, #000 38px);
+  mask-image: radial-gradient(circle 38px at 87% 50%, transparent 0 35px, #000 38px);
+  pointer-events: none;
+}
+
+.controls__stick-knob {
+  transform: translate(-50%, -50%);
+  background: url('../assets/ui/controls/analog-reference.jpg') no-repeat;
+  background-size: 206px 109px;
+  background-position: calc(50% - 14px) 50%;
+  box-shadow: 0 4px 10px rgba(0, 0, 0, 0.42);
+}
+
+/* Medidas lidas do print 526×296 e normalizadas ao palco 1280×720:
+   base de ~64 px, alavanca de ~50 px, centro em x=12,9% e y=74,7%. */
+.play__stage:not(.training__stage) .controls__stick {
+  left: calc(12.9% - 78px);
+  bottom: 104px;
+  width: 156px;
+  height: 156px;
+}
+.play__stage:not(.training__stage) .controls__stick-base {
+  overflow: hidden;
+  border: 1px solid rgba(239, 249, 224, 0.16);
+  background: rgba(0, 0, 0, 0.28);
+  box-shadow: 0 5px 15px rgba(0, 0, 0, 0.22), inset 0 0 10px rgba(255, 255, 255, 0.04);
+}
+.play__stage:not(.training__stage) .controls__stick-base::before {
+  display: none;
+  content: none;
+}
+.play__stage:not(.training__stage) .controls__stick-base::after {
+  content: '';
+  position: absolute;
+  inset: 37px;
+  border: 1px solid rgba(255, 255, 255, 0.035);
+  border-radius: 50%;
+  background: rgba(4, 10, 7, 0.54);
+  box-shadow: inset 0 2px 5px rgba(0, 0, 0, 0.16);
+  -webkit-mask-image: none;
+  mask-image: none;
+  pointer-events: none;
+}
+.play__stage:not(.training__stage) .controls__stick-knob {
+  width: 122px;
+  height: 122px;
+  border: 0;
+  background: url('../assets/ui/controls/analog-reference.jpg') no-repeat;
+  background-size: 451px 239px;
+  background-position: calc(50% - 28px) calc(50% - 7px);
+  box-shadow: 0 4px 10px rgba(0, 0, 0, 0.42);
+}
+
+/* O atlas original tem quatro botões com os rótulos/ícones já impressos.
+   Cada botão recorta seu próprio círculo do JPEG — sem redesenhar os controles. */
+.ctrl-btn--pass,
+.ctrl-btn--shoot,
+.ctrl-btn--lob,
+.ctrl-btn--sprint {
+  border: 0;
+  border-radius: 50%;
+  background-color: transparent;
+  background-image: url('../assets/ui/controls/action-buttons-reference.jpg');
+  background-repeat: no-repeat;
+  background-size: 324px 275px;
+  box-shadow: 0 8px 18px rgba(0, 0, 0, 0.28);
+  color: transparent;
+  text-shadow: none;
+}
+
+.ctrl-btn--pass::before,
+.ctrl-btn--shoot::before,
+.ctrl-btn--lob::before,
+.ctrl-btn--sprint::before {
+  display: none;
+}
+
+.ctrl-btn--pass { background-position: calc(50% + 102px) calc(50% - 65px); }
+.ctrl-btn--lob { background-position: calc(50% + 55px) calc(50% + 45px); }
+.ctrl-btn--shoot { background-position: calc(50% - 62px) calc(50% + 71px); }
+.ctrl-btn--sprint { background-position: calc(50% - 38px) calc(50% - 52px); }
+
+.ctrl-btn--pass > span,
+.ctrl-btn--shoot > span,
+.ctrl-btn--lob > span,
+.ctrl-btn--sprint > span {
+  visibility: hidden;
+}
+
+/* A referência contém quatro ações. Carrinho e troca continuam com alvos
+   separados, ao lado do atlas, e conservam seus próprios rótulos acessíveis. */
+.play__stage:not(.training__stage) .controls__buttons {
+  right: 78px;
+  bottom: 90px;
+  width: 324px;
+  height: 275px;
+}
+.play__stage:not(.training__stage) .ctrl-btn--pass {
+  left: 10px; top: 152px; right: auto; bottom: auto;
+  width: 102px; height: 102px;
+}
+.play__stage:not(.training__stage) .ctrl-btn--lob {
+  left: 56px; top: 47px; right: auto; bottom: auto;
+  width: 98px; height: 98px;
+}
+.play__stage:not(.training__stage) .ctrl-btn--shoot {
+  left: 172px; top: 15px; right: auto; bottom: auto;
+  width: 104px; height: 104px;
+}
+.play__stage:not(.training__stage) .ctrl-btn--sprint {
+  left: 138px; top: 145px; right: auto; bottom: auto;
+  width: 124px; height: 124px;
+}
+.play__stage:not(.training__stage) .ctrl-btn--tackle {
+  left: -82px; top: 145px; right: auto; bottom: auto;
+  width: 76px; height: 76px;
+}
+.play__stage:not(.training__stage) .ctrl-btn--switch {
+  left: -82px; top: 229px; right: auto; bottom: auto;
+  width: 76px; height: 76px;
+}
+
 /* HUD minimalista no controle: placar e pause continuam; radar e cartão do
    jogador saem de cena (o controle já mostra tudo no aparelho). Os avisos de
    gol/falta e o banner continuam, que é o que interessa em campo. */
@@ -2592,4 +2740,225 @@
 .hud.hud--gamepad .hud__poss,
 .hud.hud--gamepad .hud__rating {
   display: none !important;
+}
+
+/* --------------------------- condições reais da partida ------------------ */
+.match-conditions__scrim {
+  position: absolute;
+  z-index: 90;
+  inset: 0;
+  display: grid;
+  place-items: center;
+  box-sizing: border-box;
+  padding: 18px;
+  background: rgba(2, 8, 17, .78);
+  backdrop-filter: blur(8px);
+  color: #f4f7fc;
+  font-family: Inter, Arial, sans-serif;
+  pointer-events: auto;
+}
+.match-conditions__panel {
+  position: relative;
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+  width: min(670px, 96%);
+  max-height: calc(100% - 8px);
+  overflow: auto;
+  box-sizing: border-box;
+  padding: 25px 27px 23px;
+  border: 1px solid rgba(157, 190, 235, .56);
+  border-radius: 14px;
+  background: linear-gradient(145deg, rgba(15, 30, 51, .99), rgba(5, 12, 25, .99));
+  box-shadow: 0 24px 80px rgba(0, 0, 0, .62);
+}
+.match-conditions__close {
+  position: absolute;
+  top: 10px;
+  right: 12px;
+  display: grid;
+  place-items: center;
+  width: 34px;
+  height: 34px;
+  border: 1px solid rgba(255,255,255,.24);
+  border-radius: 50%;
+  background: rgba(255,255,255,.06);
+  color: #fff;
+  font-size: 25px;
+  line-height: 1;
+  cursor: pointer;
+}
+.match-conditions__eyebrow {
+  color: #a6fb30;
+  font-size: 10px;
+  font-weight: 900;
+  letter-spacing: .18em;
+}
+.match-conditions__title {
+  margin: 0;
+  padding-right: 35px;
+  color: #fff;
+  font-size: clamp(23px, 2.6vw, 32px);
+  font-style: italic;
+  font-weight: 900;
+  letter-spacing: .03em;
+}
+.match-conditions__copy {
+  margin: -7px 0 1px;
+  color: rgba(226, 236, 250, .72);
+  font-size: 12px;
+  line-height: 1.45;
+}
+.match-conditions__section {
+  min-width: 0;
+  margin: 0;
+  padding: 0;
+  border: 0;
+}
+.match-conditions__section legend {
+  margin-bottom: 7px;
+  padding: 0;
+  color: #b6c9e3;
+  font-size: 9px;
+  font-weight: 900;
+  letter-spacing: .16em;
+}
+.match-conditions__weather-grid,
+.match-conditions__ball-grid {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 8px;
+}
+.match-conditions__weather,
+.match-conditions__ball {
+  min-width: 0;
+  min-height: 58px;
+  display: flex;
+  align-items: center;
+  gap: 9px;
+  padding: 8px 10px;
+  border: 1px solid rgba(145, 171, 208, .28);
+  border-radius: 8px;
+  background: rgba(255,255,255,.045);
+  color: #f5f7fc;
+  text-align: left;
+  cursor: pointer;
+  transition: background 120ms ease, border-color 120ms ease, transform 120ms ease;
+}
+.match-conditions__weather { align-items: flex-start; flex-direction: column; gap: 3px; }
+.match-conditions__weather:hover,
+.match-conditions__ball:hover { border-color: rgba(175, 255, 81, .72); background: rgba(166, 251, 48, .08); }
+.match-conditions__weather.is-selected,
+.match-conditions__ball.is-selected {
+  border-color: #a6fb30;
+  background: linear-gradient(135deg, rgba(166, 251, 48, .15), rgba(53, 106, 39, .12));
+  box-shadow: inset 0 0 0 1px rgba(166, 251, 48, .2), 0 0 15px rgba(130, 233, 42, .1);
+}
+.match-conditions__weather-icon { height: 25px; color: #baf56c; font-size: 21px; line-height: 1; }
+.match-conditions__weather b,
+.match-conditions__ball-copy b { font-size: 10px; font-weight: 900; letter-spacing: .08em; }
+.match-conditions__weather small,
+.match-conditions__ball-copy small { color: rgba(225, 235, 249, .62); font-size: 8px; line-height: 1.35; }
+.match-conditions__grass-heading {
+  display: flex;
+  justify-content: space-between;
+  gap: 10px;
+  margin-bottom: 4px;
+  color: #e7eef8;
+  font-size: 11px;
+}
+.match-conditions__grass-value { color: #baf56c; font-weight: 800; }
+.match-conditions__grass-control { padding: 0 3px; }
+.match-conditions__range { display: block; width: 100%; height: 18px; margin: 0; accent-color: #a6fb30; cursor: pointer; }
+.match-conditions__grass-labels { display: grid; grid-template-columns: repeat(3, 1fr); color: rgba(216,227,242,.5); font-size: 8px; font-weight: 800; letter-spacing: .08em; }
+.match-conditions__grass-labels span:nth-child(2) { text-align: center; }
+.match-conditions__grass-labels span:last-child { text-align: right; }
+.match-conditions__grass-labels .is-selected { color: #c4ff78; }
+.match-conditions__ball-preview {
+  position: relative;
+  flex: none;
+  width: 34px;
+  height: 34px;
+  overflow: hidden;
+  border: 1px solid rgba(255,255,255,.54);
+  border-radius: 50%;
+  background-color: #eee;
+  box-shadow: inset -5px -5px 8px rgba(0,0,0,.35), 0 2px 7px rgba(0,0,0,.4);
+}
+.match-conditions__ball-preview::before {
+  position: absolute;
+  inset: 8px 10px;
+  content: '';
+  border-radius: 42% 58% 55% 45%;
+  background: #17202c;
+  transform: rotate(26deg);
+  box-shadow: 8px -10px 0 -3px rgba(18,30,44,.9), -10px 10px 0 -4px rgba(18,30,44,.88);
+}
+.match-conditions__ball-preview--original { background: radial-gradient(circle at 30% 25%, #fff, #e5e4dc 72%, #b8b9b5); }
+.match-conditions__ball-preview--original::before { background: #112c4a; box-shadow: 8px -10px 0 -3px #17bdc4, -10px 10px 0 -4px #f05b68; }
+.match-conditions__ball-preview--orange { background: radial-gradient(circle at 30% 25%, #ffd378, #fa8716 70%, #a74308); }
+.match-conditions__ball-preview--orange::before { background: #712906; box-shadow: 8px -10px 0 -3px #ffdc48, -10px 10px 0 -4px #ef5d0c; }
+.match-conditions__ball-preview--red { background: radial-gradient(circle at 30% 25%, #ffabb3, #e62f49 70%, #811d32); }
+.match-conditions__ball-preview--red::before { background: #691a2b; box-shadow: 8px -10px 0 -3px #ffd1d6, -10px 10px 0 -4px #ff5265; }
+.match-conditions__ball-copy { min-width: 0; display: flex; flex-direction: column; gap: 3px; }
+.match-conditions__summary {
+  min-height: 16px;
+  margin: 0;
+  color: #baf56c;
+  font-size: 10px;
+  font-weight: 800;
+  letter-spacing: .04em;
+  text-transform: uppercase;
+}
+.match-conditions__apply {
+  min-height: 42px;
+  border: 1px solid rgba(190,255,115,.75);
+  border-radius: 7px;
+  background: linear-gradient(90deg, #99e52d, #c2ff6b);
+  color: #102114;
+  font-size: 11px;
+  font-weight: 1000;
+  letter-spacing: .16em;
+  cursor: pointer;
+}
+.match-conditions__close:focus-visible,
+.match-conditions__weather:focus-visible,
+.match-conditions__ball:focus-visible,
+.match-conditions__apply:focus-visible,
+.match-conditions__range:focus-visible { outline: 2px solid #fff; outline-offset: 2px; }
+.showcase__conditions-button {
+  position: absolute;
+  right: 24px;
+  bottom: 24px;
+  z-index: 2;
+  max-width: min(390px, 35%);
+  min-height: 42px;
+  overflow: hidden;
+  padding: 0 13px;
+  border: 1px solid rgba(255,255,255,.4);
+  border-radius: 999px;
+  background: rgba(2,10,18,.76);
+  color: #fff;
+  font-size: 9px;
+  font-weight: 900;
+  letter-spacing: .06em;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  cursor: pointer;
+  pointer-events: auto;
+}
+.showcase__conditions-button:hover,
+.showcase__conditions-button:focus-visible { border-color: #a6fb30; box-shadow: 0 0 18px rgba(166,251,48,.24); }
+@media (max-width: 760px) {
+  .match-conditions__scrim { padding: 9px; }
+  .match-conditions__panel { gap: 9px; padding: 18px 16px 15px; }
+  .match-conditions__copy { font-size: 10px; }
+  .match-conditions__weather-grid,
+  .match-conditions__ball-grid { gap: 5px; }
+  .match-conditions__weather,
+  .match-conditions__ball { min-height: 51px; padding: 6px; gap: 5px; }
+  .match-conditions__weather small,
+  .match-conditions__ball-copy small { font-size: 7px; }
+  .match-conditions__ball-preview { width: 28px; height: 28px; }
+  .showcase__conditions-button { right: 10px; bottom: 18px; max-width: 40%; min-height: 37px; font-size: 7px; }
 }
