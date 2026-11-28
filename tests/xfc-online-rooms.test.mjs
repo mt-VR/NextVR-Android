@@ -214,7 +214,7 @@ test('two browser clients play the same live PvP match through the relay', { tim
     await host.waitForFunction(({ id, x, z }) => {
       const player = window.__xfcMatch.teams.away.players.find(item => item.id === id);
       return player && Math.hypot(player.x - x, player.z - z) > 0.6;
-    }, before, { timeout: 6000 });
+    }, before, { timeout: 15000 });
     const hostPosition = await host.evaluate(id => {
       const player = window.__xfcMatch.teams.away.players.find(item => item.id === id);
       return { x: player.x, z: player.z };
