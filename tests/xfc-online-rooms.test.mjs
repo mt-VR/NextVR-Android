@@ -208,6 +208,9 @@ test('two browser clients play the same live PvP match through the relay', { tim
       const player = match.controlled.away;
       return { id: player.id, x: player.x, z: player.z };
     });
+    // O clique no anfitrião deixou a aba convidada em segundo plano; trazê-la
+    // para frente evita que o throttling de requestAnimationFrame esconda o input.
+    await guest.bringToFront();
     await guest.keyboard.down('KeyW');
     await guest.waitForTimeout(750);
     await guest.keyboard.up('KeyW');
