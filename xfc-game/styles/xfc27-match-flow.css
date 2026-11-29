@@ -90,7 +90,7 @@
 /* Foto da bola trocada conforme a seleção (Laranja/Vermelha); a bola da
    arte (Nike Flight) aparece quando a seleção é a original. */
 .screen--match-config .match-config__ball {
-  position: absolute; z-index: 1; object-fit: cover; object-position: center 30%;
+  position: absolute; z-index: 1; object-fit: fill;
   border-radius: 16px; pointer-events: none; display: none;
 }
 .screen--match-config .match-config__ball.is-visible { display: block; }

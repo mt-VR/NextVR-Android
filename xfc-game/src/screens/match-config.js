@@ -30,7 +30,7 @@ const ART = {
   arrowPrev: [452, 158, 52, 64],
   arrowNext: [636, 158, 46, 64],
   // Zona da foto da bola na arte (usada para trocar a bola conforme a seleção).
-  ball: [735, 132, 878, 320],
+  ball: [735, 132, 878, 340],
   cards: {
     sun: [733, 476, 283, 258],
     rain: [1027, 476, 288, 258],
