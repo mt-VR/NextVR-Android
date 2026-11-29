@@ -86,14 +86,18 @@ export function stadiumsScreen(ctx, params = {}) {
   const glow = el('div', { class: 'stadiums27__glow', 'aria-hidden': 'true' });
   node.append(preview, panel, glow);
 
-  // Linhas da lista (botões invisíveis sobre a arte).
+  // Linhas da lista (botões invisíveis sobre a arte). A fileira fica numa
+  // caixa própria para a primeira linha ser a primeira filha dela — os testes
+  // e a navegação por teclado dependem de `.stadiums__card:first-child`.
+  const rowsWrap = el('div', { class: 'stadiums27__rows' });
   const rows = MENU_STADIUMS.map((entry, i) =>
     xfc27Hotspot(`${entry.name} · ${entry.team}`, ART.rows[i], () => select(i), {
       class: 'ref-button stadiums__card',
       dataset: { stadium: String(entry.index), row: String(i) }
     })
   );
-  rows.forEach(row => node.append(row));
+  rows.forEach(row => rowsWrap.append(row));
+  node.append(rowsWrap);
 
   let selected = Math.max(0, MENU_STADIUMS.findIndex(entry => entry.index === params.stadium));
   function paint() {

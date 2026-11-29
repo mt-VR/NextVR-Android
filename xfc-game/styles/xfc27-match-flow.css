@@ -52,6 +52,10 @@
   width: 1px; height: 44px; background: rgba(255, 255, 255, .22);
 }
 
+/* Fileira das linhas: caixa invisível que cobre a tela para os botões
+   (posicionados em % absolutos) caírem exatamente sobre a arte. */
+.screen--stadiums .stadiums27__rows { position: absolute; z-index: 2; inset: 0; }
+
 /* Contorno da linha selecionada (a arte mostra a linha 1 em branco). */
 .screen--stadiums .stadiums27__glow {
   position: absolute; z-index: 3; border-radius: 8px; pointer-events: none;
