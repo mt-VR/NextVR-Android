@@ -21,7 +21,7 @@ const ART = {
   ],
   // Medido sobre a arte: a foto do Bernabéu e o painel escuro abaixo dela.
   preview: { x: 573, y: 128, w: 1039, h: 472 },
-  panel: { x: 568, y: 593, w: 854, h: 222 },
+  panel: { x: 568, y: 593, w: 1034, h: 228 },
   glowInset: [6, 6, 12, 12]
 };
 const SCREEN = { width: 1672, height: 941 };
