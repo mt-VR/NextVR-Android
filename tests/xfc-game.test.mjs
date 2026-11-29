@@ -1065,8 +1065,11 @@ test('fluxo do XFC: intro → menu → kick off → escolha de times → elenco'
     await page.getByLabel('Confirmar uniforme (visitante)',{exact:true}).click();
     await page.getByRole('button',{name:'Continuar →',exact:true}).click();
     await page.waitForSelector('.screen--stadiums', { timeout: 15000 });
-    assert.equal(await page.locator('.stadiums__card').count(), 6, 'a galeria mostra os seis estádios');
-    await page.click('.stadiums__card:first-child', { noWaitAfter: true });
+    assert.equal(await page.locator('.stadiums__card').count(), 8, 'o menu mostra os oito estádios');
+    await page.click('.stadiums__card:first-child');
+    await page.click('.stadiums__select');
+    await page.waitForSelector('.screen--match-config', { timeout: 15000 });
+    await page.click('.match-config__confirm');
 
     // Tocar no cartão do estádio leva ao jogo 3D de verdade — com o HUD de
     // transmissão, o analógico fixo e o cartão do jogador controlado.
@@ -1355,8 +1358,11 @@ test('partidas rápidas: escolha, pré-jogo, partida 3D e resultado', { timeout:
 
     await page.click('.quick__actions .continue-btn', { noWaitAfter: true });
     await page.waitForSelector('.screen--stadiums', { timeout: 15000 });
-    assert.equal(await page.locator('.stadiums__card').count(), 6, 'a galeria mostra os seis estádios');
-    await page.click('.stadiums__card:first-child', { noWaitAfter: true });
+    assert.equal(await page.locator('.stadiums__card').count(), 8, 'o menu mostra os oito estádios');
+    await page.click('.stadiums__card:first-child');
+    await page.click('.stadiums__select');
+    await page.waitForSelector('.screen--match-config', { timeout: 15000 });
+    await page.click('.match-config__confirm');
     try {
       await page.waitForSelector('.screen--play', { timeout: 30000 });
     } catch (error) {

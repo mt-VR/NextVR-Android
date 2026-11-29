@@ -37,6 +37,7 @@ import * as THREE from '../../vendor/three.module.min.js';
 import { cheer, whistle, kickSound, applause, boo } from '../audio.js';
 import { STADIUMS, attachStadiumDome } from '../match3d/stadiums.js';
 import { PREMATCH_BEATS } from '../match3d/prematch.js';
+import { buildLoadingCard } from './loading.js';
 
 const STAGE_WIDTH = 1280;
 const STAGE_HEIGHT = 720;
@@ -1223,10 +1224,8 @@ export function playScreen(ctx, params = {}) {
   // Primeiro publica uma tela estável. A criação do contexto WebGL, do estádio
   // e dos modelos pesa na CPU; ela acontece só depois que a tela anterior foi
   // retirada do host e o WebView já teve oportunidade de pintar este estado.
-  overlay.replaceChildren(el('div', { class: 'play__loading' },
-    el('b', { text: 'PREPARANDO O CAMPO' }),
-    el('span', { text: 'Aguarde um instante para a partida carregar.' })
-  ));
+  // A arte de carregamento (a mesma da tela "Carregando...") cobre a espera.
+  overlay.replaceChildren(buildLoadingCard(params), el('span', { class: 'ref-sr', text: 'Carregando a partida…' }));
   overlay.classList.add('is-visible');
 
   // Buffers reaproveitados pelo laço de HUD (ver `projectToStage`).

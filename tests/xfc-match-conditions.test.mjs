@@ -30,7 +30,7 @@ test('clima e altura da grama alteram tração, deslocamento e rolamento da bola
   });
 });
 
-test('tela de estádios transmite clima, grama e bola à partida; neve gera camada e rastro', { timeout: 120000 }, async t => {
+test('a configuração da partida transmite clima, grama e bola ao confronto; neve gera camada e rastro', { timeout: 120000 }, async t => {
   const { server, url } = await startXfcServer({ port: 0 });
   const browser = await launchOrSkip(t);
   if (!browser) { server.close(); return; }
@@ -38,10 +38,11 @@ test('tela de estádios transmite clima, grama e bola à partida; neve gera cama
     const page = await browser.newPage({ viewport: { width: 1280, height: 720 } });
     await page.goto(url, { waitUntil: 'domcontentloaded' });
     const result = await page.evaluate(async () => {
-      const { stadiumsScreen } = await import('/src/screens/stadiums.js');
+      const { matchConfigScreen } = await import('/src/screens/match-config.js');
       const state = {
         selection: { home: 'fc-barcelona', away: 'real-madrid' },
         matchOptions: { weather: 'sun', grassLevel: 'normal', ballStyle: 'original' },
+        settings: {},
         profile: { name: 'Teste', level: 1 }
       };
       let route = null, routeParams = null;
@@ -50,17 +51,13 @@ test('tela de estádios transmite clima, grama e bola à partida; neve gera cama
         go(name, params) { route = name; routeParams = params; },
         toast() {}
       };
-      const screen = stadiumsScreen(ctx, { home: 'fc-barcelona', away: 'real-madrid', returnTo: 'quick' });
+      const screen = matchConfigScreen(ctx, { home: 'fc-barcelona', away: 'real-madrid', returnTo: 'quick', stadium: 6 });
       document.body.append(screen.node);
       const fullScreen = screen.node.getBoundingClientRect();
-      screen.node.querySelector('.stadiums__conditions').click();
-      screen.node.querySelector('[data-match-weather="rain"]').click();
-      const grass = screen.node.querySelector('#match-grass-level');
-      grass.value = '3';
-      grass.dispatchEvent(new Event('input', { bubbles: true }));
-      screen.node.querySelector('[data-ball-style="orange"]').click();
-      screen.node.querySelector('.match-conditions__apply').click();
-      screen.node.querySelector('.stadiums__card').click();
+      screen.node.querySelector('[data-weather="rain"]').click();
+      screen.node.querySelector('[data-row="gramado"]').click();
+      screen.node.querySelector('[data-row="bola"]').click();
+      screen.node.querySelector('.match-config__confirm').click();
       const selected = { ...state.matchOptions };
       const passed = {
         weather: routeParams?.weather,
@@ -121,9 +118,9 @@ test('tela de estádios transmite clima, grama e bola à partida; neve gera cama
       };
     });
 
-    assert.equal(result.route, 'play');
+    assert.equal(result.route, 'loading');
     assert.deepEqual(result.selected, { weather: 'rain', grassLevel: 'long', ballStyle: 'orange' });
-    assert.deepEqual(result.passed, { weather: 'rain', grassLevel: 'long', ballStyle: 'orange', stadium: 11 });
+    assert.deepEqual(result.passed, { weather: 'rain', grassLevel: 'long', ballStyle: 'orange', stadium: 6 });
     assert.ok(result.fullScreen[0] >= 1280 && result.fullScreen[1] >= 720, 'the conditions screen fills the viewport');
     assert.ok(result.snowPoints > 100, 'neve cai sobre o campo');
     assert.equal(result.snowTracks, 1, 'carrinho grava marca na neve');

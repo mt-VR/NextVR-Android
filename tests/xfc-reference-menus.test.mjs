@@ -98,8 +98,7 @@ test('sete cartões abrem fundamentos distintos; goleiro é controlável, escant
     await p.keyboard.press('Escape');await p.waitForSelector('.screen--menu');
     await p.click('[data-menu-item="quick"]');await p.waitForSelector('.screen--quick');
     await p.locator('.quick__actions .continue-btn').click();await p.waitForSelector('.screen--stadiums');
-    await p.getByRole('button',{name:'Mais estádios',exact:true}).click();
-    assert.ok(await p.getByRole('button',{name:'MorumBis',exact:true}).isVisible(),'os estádios anteriores continuam na segunda página');
+    assert.equal(await p.locator('.stadiums__card').count(),8,'o menu mostra os oito estádios');
     await p.getByRole('button',{name:'Voltar',exact:true}).click();await p.waitForSelector('.screen--quick');
     await p.keyboard.press('Escape');await p.waitForSelector('.screen--menu');
     assert.deepEqual(errors,[]);

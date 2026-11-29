@@ -62,6 +62,9 @@ test('partida real: gol desviado no goleiro celebra o atacante, HUD e jogador co
     await page.click('.menu__item[data-menu-item="quick"]');
     await page.click('.quick__actions .continue-btn');
     await page.click('.stadiums__card:first-child');
+    await page.click('.stadiums__select');
+    await page.click('.match-config__confirm');
+    await page.waitForSelector('.showcase__enter', { timeout: 90000 });
     await page.click('.showcase__enter');
     await page.waitForSelector('.hud.is-visible');
     const result=await page.evaluate(async()=>{

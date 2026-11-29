@@ -10,6 +10,8 @@ import { el, clear } from './ui/dom.js';
 import { introScreen } from './screens/intro.js';
 import { launchScreen } from './screens/launch.js';
 import { menuScreen } from './screens/menu.js';
+import { matchConfigScreen } from './screens/match-config.js';
+import { loadingScreen } from './screens/loading.js';
 import { teamSelectionScreen } from './screens/team-selection.js';
 import { kickoffScreen } from './screens/kickoff.js';
 import { kitsScreen } from './screens/kits.js';
@@ -61,6 +63,8 @@ const registry = {
   quick: quickMatchScreen,
   play: playScreen,
   stadiums: stadiumsScreen,
+  'match-config': matchConfigScreen,
+  loading: loadingScreen,
   modes: modesScreen,
   pvp: pvpScreen,
   competitions: competitionsScreen,

@@ -54,7 +54,7 @@ test('toque: carga imóvel completa gera superchute; sprint distingue gestos e c
 test('pausa real: congela simulação/render; plano arrasta sem teleporte, persiste e retoma',{timeout:120000},async t=>{
  const {server,url}=await startXfcServer({port:0});const b=await launchOrSkip(t);if(!b){server.close();return;}
  try{
-   const p=await b.newPage({viewport:{width:1280,height:720}});await p.goto(url);await p.keyboard.press('Enter');await p.click('.launch__enter');await p.click('[data-menu-item="quick"]');await p.click('.quick__actions .continue-btn');await p.click('.stadiums__card:first-child');await p.click('.showcase__enter');await p.waitForSelector('.hud.is-visible',{timeout:60000});
+   const p=await b.newPage({viewport:{width:1280,height:720}});await p.goto(url);await p.keyboard.press('Enter');await p.click('.launch__enter');await p.click('[data-menu-item="quick"]');await p.click('.quick__actions .continue-btn');await p.click('.stadiums__card:first-child');await p.click('.stadiums__select');await p.waitForSelector('.screen--match-config',{timeout:15000});await p.click('.match-config__confirm');await p.waitForSelector('.showcase__enter',{timeout:90000});await p.click('.showcase__enter');await p.waitForSelector('.hud.is-visible',{timeout:60000});
    await p.evaluate(()=>{const m=__xfcMatch;m.phase.name='play';m.phase.restart=null;m.world.command('pass');});
    await p.click('.play__pause-button');
    const capture=()=>p.evaluate(()=>{const m=__xfcMatch;return{clock:{...m.clock},ball:m.ball.state.position.toArray(),velocity:m.ball.state.velocity.toArray(),players:[...m.teams.home.players,...m.teams.away.players].map(x=>[x.x,x.z,x.vx,x.vz]),frames:m.engine.state.frames,camera:m.engine.camera.position.toArray(),phase:m.phase.name};});

@@ -106,6 +106,9 @@ test(
       await page.evaluate(async()=>{(await import('/src/main.js')).go('quick',{home:'fc-barcelona',away:'real-madrid'});});
       await page.click('.quick__actions .continue-btn');
       await page.click('.stadiums__card:first-child');
+      await page.click('.stadiums__select');
+      await page.click('.match-config__confirm');
+      await page.waitForSelector('.showcase__enter', { timeout: 90000 });
       await page.click('.showcase__enter');
       await page.waitForSelector('.hud.is-visible');
       const pitchHalfLength = await page.evaluate(async () => {

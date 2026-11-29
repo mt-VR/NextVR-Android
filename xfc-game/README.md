@@ -53,8 +53,13 @@ jogo (as repetidas foram descartadas). O estádio escolhido veste o pré-jogo
 | 6 | Arena Vermelha | estadio-arena-vermelha.jpg |
 | 7 | Estádio Noturno | estadio-noturno.jpg |
 
-No confronto e nas Partidas Rápidas, o próprio estádio é o botão de entrar;
-no pré-jogo, as setas laterais trocam o palco antes de apitar.
+No confronto e nas Partidas Rápidas, o fluxo passa pela tela **ESTÁDIOS** do XFC 27
+(lista de oito praças reais — Bernabéu, Camp Nou, Allianz Arena, Signal Iduna Park,
+Emirates, Wembley, Maracanã e Estádio Nacional — com preview, capacidade,
+superfície e localização vivos), pelas **Configurações da Partida** (duração do
+tempo, bola, gramado, clima, hora do jogo e condições do campo, gravadas no
+perfil) e pela tela de **Carregando** (confronto, estádio e clima reais) antes
+do pré-jogo; as setas laterais trocam a praça no pré-jogo.
 
 Todos têm **escudo** e **três blusas** (principal, reserva e terceiro). As
 blusas continuam sendo desenhadas em SVG pelo próprio jogo a partir das cores
