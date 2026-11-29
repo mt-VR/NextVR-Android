@@ -18,21 +18,23 @@ const ART = {
     hora: [45, 460, 635, 68],
     campo: [45, 528, 635, 74]
   },
+  // Faixas horizontais de cada linha (o texto do valor fica à direita).
   values: {
-    tempo: [497, 164, 122, 58],
-    bola: [392, 240, 220, 52],
-    gramado: [392, 312, 220, 56],
-    clima: [392, 396, 220, 52],
-    hora: [392, 468, 220, 52],
-    campo: [392, 526, 220, 54]
+    tempo: [495, 160, 175, 80],
+    bola: [380, 261, 275, 44],
+    gramado: [380, 337, 275, 44],
+    clima: [380, 406, 275, 46],
+    hora: [380, 472, 275, 44],
+    campo: [380, 538, 275, 46]
   },
   arrowPrev: [452, 158, 52, 64],
   arrowNext: [636, 158, 46, 64],
-  desc: [48, 598, 620, 48],
+  // Zona da foto da bola na arte (usada para trocar a bola conforme a seleção).
+  ball: [735, 132, 878, 320],
   cards: {
-    sun: [730, 482, 285, 250],
-    rain: [1030, 482, 275, 250],
-    snow: [1302, 482, 333, 250]
+    sun: [733, 476, 283, 258],
+    rain: [1027, 476, 288, 258],
+    snow: [1325, 476, 285, 258]
   }
 };
 const SCREEN = { width: 1672, height: 941 };
@@ -45,12 +47,12 @@ const HOURS = ['12:00', '15:00', '17:00', '19:00', '20:00', '21:00', '22:00'];
 const FIELD_CONDITIONS = ['Normal', 'Pesado', 'Rápido'];
 const ROW_ORDER = ['tempo', 'bola', 'gramado', 'clima', 'hora', 'campo'];
 const ROW_META = {
-  tempo: { label: 'Duração do Tempo', help: 'Defina a duração de cada tempo da partida.' },
-  bola: { label: 'Bola', help: 'Escolha a bola oficial do confronto.' },
-  gramado: { label: 'Gramado', help: 'Altura do corte da grama no relvado.' },
-  clima: { label: 'Clima', help: 'Condição climática durante a partida.' },
-  hora: { label: 'Hora do Jogo', help: 'Horário de início da partida.' },
-  campo: { label: 'Condições do Campo', help: 'Condições físicas do piso do campo.' }
+  tempo: { label: 'Duração do Tempo' },
+  bola: { label: 'Bola' },
+  gramado: { label: 'Gramado' },
+  clima: { label: 'Clima' },
+  hora: { label: 'Hora do Jogo' },
+  campo: { label: 'Condições do Campo' }
 };
 
 const STYLE_ID = x => BALL_STYLES.find(option => option.id === x)?.id || 'original';
@@ -85,6 +87,10 @@ export function matchConfigScreen(ctx, params = {}) {
     : (FIELD_CONDITIONS.includes(ctx.state.settings?.fieldCondition) ? ctx.state.settings.fieldCondition : 'Normal');
   ctx.state.matchOptions = { ...conditions };
 
+  // Foto da bola (a da arte é a Nike Flight; Laranja/Vermelha trocam a foto).
+  const ball = el('img', { class: 'match-config__ball', style: pctRect({ x: ART.ball[0], y: ART.ball[1], w: ART.ball[2], h: ART.ball[3] }), alt: '', draggable: 'false' });
+  node.append(ball);
+
   const values = {};
   for (const key of ROW_ORDER) {
     values[key] = el('span', {
@@ -94,8 +100,6 @@ export function matchConfigScreen(ctx, params = {}) {
     });
     node.append(values[key]);
   }
-  const desc = el('p', { class: 'match-config__desc', style: pctRect(ART.desc), 'aria-live': 'polite' });
-  node.append(desc);
 
   const rows = {};
   for (const key of ROW_ORDER) {
@@ -130,6 +134,12 @@ export function matchConfigScreen(ctx, params = {}) {
   }
 
   let focused = 'tempo';
+  const BALL_PHOTO = { orange: 'assets/menus/xfc27/ball-orange.jpg', red: 'assets/menus/xfc27/ball-red.jpg' };
+  function paintBall() {
+    const photo = BALL_PHOTO[conditions.ballStyle];
+    ball.classList.toggle('is-visible', Boolean(photo));
+    if (photo) ball.src = photo;
+  }
   function cycle(key, delta) {
     switch (key) {
       case 'tempo': cycleMinute(delta); break;
@@ -161,9 +171,8 @@ export function matchConfigScreen(ctx, params = {}) {
     for (const key of ROW_ORDER) {
       values[key].textContent = valueOf(key);
       rows[key].setAttribute('aria-label', `${ROW_META[key].label}: ${valueOf(key)}. Toque para alterar.`);
-      rows[key].classList.toggle('is-focused', key === focused);
     }
-    desc.textContent = ROW_META[focused].help;
+    paintBall();
     const activeWeather = conditions.weather;
     cards.forEach(card => {
       const active = card.dataset.weather === activeWeather;
@@ -174,7 +183,6 @@ export function matchConfigScreen(ctx, params = {}) {
 
   function focusRow(key) {
     focused = key;
-    paint();
     rows[key]?.focus({ preventScroll: true });
   }
 
