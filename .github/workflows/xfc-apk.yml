@@ -6,7 +6,7 @@ name: XFC APK
 
 on:
   push:
-    branches: [ "main", "arena/c478325b-nextvr-android", "arena/1d5a221b-nextvr-android", "arena/5d087ee3-nextvr-android", "arena/79ef9c3b-nextvr-android", "arena/beee7429-nextvr-android" ]
+    branches: [ "main", "arena/c478325b-nextvr-android", "arena/1d5a221b-nextvr-android", "arena/5d087ee3-nextvr-android", "arena/79ef9c3b-nextvr-android", "arena/beee7429-nextvr-android", "arena/d7ff85fc-nextvr-android" ]
   workflow_dispatch:
     inputs:
       publish:
