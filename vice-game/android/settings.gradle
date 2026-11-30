@@ -1,0 +1,22 @@
+// Build isolado do aplicativo Android de VICE VI Mobile (GTA VI Mobile).
+//
+// Não interfere no build do NextVR nem no XFC:
+//   ./gradlew -p vice-game/android assembleRelease
+
+pluginManagement {
+    repositories {
+        google()
+        mavenCentral()
+        gradlePluginPortal()
+    }
+}
+
+dependencyResolutionManagement {
+    repositories {
+        google()
+        mavenCentral()
+    }
+}
+
+rootProject.name = 'vice6-android'
+include ':app'
