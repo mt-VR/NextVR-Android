@@ -1,6 +1,7 @@
 import {labHairGeometry,labHairMaterial,CAREER_HAIR_ALIAS} from './hair-lab.js';
 import {addPlayerAccessories} from './player-accessories.js';
 import {classicFaceProfile,classicFaceGeometry,classicHairGeometry,classicHairMaterial,classicMaterial} from './classic-player.js';
+import {bombapatchFaceEnabled,paintBombapatchFace} from './bombapatch-face.js';
 import {attachLowPolySilhouette} from './low-poly.js';
 import {anthemMouth,anthemSway} from './prematch.js';
 // Adaptação low poly clássica do Micah CC0; roupa/rig/UVs preservados.
@@ -309,7 +310,16 @@ export function createGltfPlayer(options = {}) {
           clone.color.set('#ffffff');clone.normalMap=null;ownedTextures.push(clone.map);
         }
       }
-      if(name === 'Micah | anatomical body.body' && skinTone) clone.map=recolorSurface(material.map,skinTone);
+      if(name === 'Micah | anatomical body.body'){
+        // Rosto Bomba Patch: pinta o diffuse no retângulo de UV do rosto e
+        // passa o resultado pela MESMA recoloração de tom de pele. Sem o portão
+        // (`bombapatchFaceEnabled`), nada muda — é o pipeline de sempre.
+        const paint = bombapatchFaceEnabled(options, identity);
+        const faceMap = paint
+          ? paintBombapatchFace(material.map, { identity, name: options.name, beard: options.beard, moustache: options.moustache, brows: options.brows })
+          : material.map;
+        clone.map = skinTone ? recolorSurface(faceMap, skinTone) : faceMap;
+      }
 
       if(name === 'Micah | anatomical body.low-poly') clone.map=paintEyelidShadow(material.map,skinTone);
       if(name === 'Micah | anatomical body.shoes06'){
@@ -324,7 +334,10 @@ export function createGltfPlayer(options = {}) {
       }
       if(name === 'Athletic socks | ribbed white knit' && kit.socks) clone.color.set(kit.socks);
       if (name === 'Micah | bottom') clone.color.set(kit.shorts || secondary);
-      applyCareerSurface(clone,options);
+      const careerLook = bombapatchFaceEnabled(options, identity)
+        ? { ...options, beard: 'none', moustache: 'none', brows: 'natural' }
+        : options;
+      applyCareerSurface(clone, careerLook);
       classicMaterial(clone);
       if(lowPoly){
         // Facetado de propósito: sem normal map, sem bump, rugosidade alta.

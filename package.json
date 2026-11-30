@@ -11,6 +11,7 @@
     "@gltf-transform/core": "4.2.1",
     "@gltf-transform/extensions": "4.2.1",
     "@gltf-transform/functions": "4.2.1",
+    "@napi-rs/canvas": "^0.1.100",
     "@playwright/test": "1.56.0",
     "@sparticuz/chromium": "^138.0.2",
     "esbuild": "0.25.10",

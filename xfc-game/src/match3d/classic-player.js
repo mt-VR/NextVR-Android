@@ -15,6 +15,7 @@ export function classicIdentity(name='XFC'){
 export function classicFaceProfile(name='XFC'){
  return VINICIUS_NAMES.has(normalizeName(name))?'vinicius-junior':classicIdentity(name);
 }
+export function classicFaceShape(identity=0){const shape=typeof identity==='string'?NAMED_FACE_SHAPES[identity]||FACE_SHAPES[0]:FACE_SHAPES[Math.abs(identity|0)%FACE_SHAPES.length];return {jaw:1,nose:1,chin:0,...shape};}
 const FACE_SHAPES=[
  {jaw:1,nose:1,chin:0}, {jaw:.88,nose:1.08,chin:-.003},
  {jaw:1.10,nose:.93,chin:.002}, {jaw:.95,nose:1.13,chin:.004},
@@ -27,7 +28,7 @@ const NAMED_FACE_SHAPES=Object.freeze({
 });
 export function classicFaceGeometry(mesh,identity=0){
  const key=mesh.geometry.uuid+':'+identity;if(faces.has(key))return faces.get(key);
- const g=mesh.geometry.clone(),p=g.attributes.position,shape=typeof identity==='string'?NAMED_FACE_SHAPES[identity]||FACE_SHAPES[0]:FACE_SHAPES[Math.abs(identity|0)%FACE_SHAPES.length];
+ const g=mesh.geometry.clone(),p=g.attributes.position,shape=classicFaceShape(identity);
  const cheek=shape.cheek??1,noseWidth=shape.noseWidth??1;
  for(let i=0;i<p.count;i++){
   const x=p.getX(i),y=p.getY(i),z=p.getZ(i);if(y<1.59||y>1.78||Math.abs(x)>.12)continue;

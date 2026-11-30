@@ -4,6 +4,16 @@ Tudo que entra no jogo precisa estar aqui: origem, licença e o arquivo. As
 pastas também têm créditos detalhados por tipo (`assets/crests/CREDITS.md`,
 `assets/players/CREDITS.md`).
 
+## Rostos Bomba Patch (protótipo)
+
+| Arquivo | Origem | Uso |
+| --- | --- | --- |
+| `src/match3d/bombapatch-face.js` | Arte 100% autoral do projeto (canvas procedural sobre o diffuse CC0 do Micah) | Rosto do protótipo Vinícius Jr; demais atletas seguem o pipeline clássico |
+| `tools/render-face-preview.mjs` | Código autoral para pré-visualizar o rosto fora do navegador | Ferramenta de desenvolvimento (não vai para o runtime) |
+
+Nenhum asset de PES/Bomba Patch (Konami/PES Productions) é usado; o estilo é
+homage visual feito com geometria e textura originais sobre o rig CC0 `footballer.glb`.
+
 ## Código e bibliotecas
 
 | Recurso | Versão | Licença | Onde |
