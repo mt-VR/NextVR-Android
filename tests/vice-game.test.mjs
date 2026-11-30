@@ -106,6 +106,16 @@ test('servidor HTTP de VICE VI Mobile serve index.html, módulos ES e three.js l
 
     const threeRes = await fetch(`${url}/vendor/three.module.min.js`);
     assert.equal(threeRes.status, 200);
+
+    const studioRes = await fetch(`${url}/upload-glb.html`);
+    assert.equal(studioRes.status, 200);
+    assert.match(await studioRes.text(), /ENVIAR \.GLB/);
+
+    const listRes = await fetch(`${url}/api/models`);
+    assert.equal(listRes.status, 200);
+    const listJson = await listRes.json();
+    assert.equal(listJson.ok, true);
+    assert.ok(Array.isArray(listJson.models));
   } finally {
     server.close();
   }

@@ -34,6 +34,12 @@ export function createMenuScreen({ profile, onPlay, toast }) {
         )
       ),
       el('div', { class: 'vc-profile-strip' },
+        el('a', {
+          href: './upload-glb.html',
+          class: 'vc-chip vc-chip--glb',
+          style: { textDecoration: 'none', color: '#ffd166', borderColor: 'rgba(255,209,102,0.55)' },
+          text: '📦 ENVIAR .GLB 3D'
+        }),
         el('span', { class: 'vc-chip', text: `👤 ${activeChar.name}` }),
         el('span', { class: 'vc-chip vc-chip--cash', text: `💵 $${profile.money.toLocaleString('pt-BR')}` }),
         el('span', { class: 'vc-chip', text: `★ ${completedCount}/${MISSIONS.length} Missões` })

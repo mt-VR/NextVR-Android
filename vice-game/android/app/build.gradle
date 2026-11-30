@@ -52,6 +52,7 @@ android {
 tasks.register('stageGameAssets', Copy) {
     from(gameRoot) {
         include 'index.html'
+        include 'upload-glb.html'
         include 'styles/**'
         include 'src/**'
         include 'assets/**'
