@@ -10,6 +10,7 @@
 import { THREE, createEngine } from './engine.js';
 import { buildCityScene } from './city-mesh.js';
 import { createCharacterMesh, createVehicleMesh } from './entities.js';
+import { preloadAllViceModels } from './glb-loader.js';
 import { createTouchAndKeyControls } from './controls.js';
 import { drawRadarMinimap, drawFullCityMap } from './minimap.js';
 import {
@@ -159,6 +160,7 @@ export function mountViceWorld({
   configureAudio(profile.settings);
   const engine = createEngine(canvas, profile.settings.quality);
   const city = buildCityScene(engine.scene, { shadows: engine.preset.shadows });
+  preloadAllViceModels();
 
   // ---------------- Estado Vivo da Sessão ----------------
   let protagonist = getCharacter(profile.characterId);
@@ -166,7 +168,8 @@ export function mountViceWorld({
     topColor: protagonist.outfitTop,
     bottomColor: protagonist.outfitBottom,
     skinColor: protagonist.skin,
-    hairColor: protagonist.hair
+    hairColor: protagonist.hair,
+    isProtagonist: true
   });
   engine.scene.add(playerMesh.root);
 

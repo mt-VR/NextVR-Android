@@ -60,15 +60,38 @@ jobs:
           unzip -Z1 "$APK" | grep -q '^assets/game/index\.html$'
           unzip -Z1 "$APK" | grep -q '^assets/game/src/main\.js$'
           unzip -Z1 "$APK" | grep -q '^assets/game/vendor/three\.module\.min\.js$'
+          unzip -Z1 "$APK" | grep -q '^assets/game/assets/brand/standing_man\.glb$'
+          unzip -Z1 "$APK" | grep -q '^assets/game/assets/brand/harlows_chevrolet_corvette_stingray_nfs_unbound\.glb$'
 
       - name: Build offline bundle & package zip
         run: |
           set -e
           node vice-game/tools/build-bundle.mjs
           cd vice-game
-          zip -r ../vice6-mobile.zip index.html styles src assets vendor serve.mjs README.md app.bundle.js -x '*.DS_Store'
+          zip -r ../vice6-mobile.zip index.html upload-glb.html styles src assets vendor serve.mjs README.md app.bundle.js -x '*.DS_Store'
           cd ..
           ls -lh vice6-mobile.zip
+
+      - name: Publish release with direct APK & ZIP download links
+        if: github.event_name == 'push' && (github.ref_name == 'main' || github.ref_name == 'arena/2261e308-nextvr-android')
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: |
+          set -e
+          APK=$(find "$GITHUB_WORKSPACE/vice-game/android/app/build/outputs/apk" -name '*.apk' -print -quit)
+          cp "$APK" "$GITHUB_WORKSPACE/vice6-mobile.apk"
+          TAG="vice6-mobile-v0.2.0"
+          NOTES="VICE VI Mobile (GTA 6 Mobile) v0.2.0 com os 8 modelos 3D .glb integrados (Corvette Stingray, Fiesta, Pontiac GTO, Cruze Police, Moto 004, Motorhome Triple E Commander, Standing Man + Citizen NPC Pack). Commit ${GITHUB_SHA}."
+          if ! gh release view "$TAG" > /dev/null 2>&1; then
+            gh release create "$TAG" --title "VICE VI Mobile (GTA 6 Mobile) v0.2.0 — Modelos 3D .GLB" \
+              --notes "$NOTES" --target "$GITHUB_SHA" --prerelease
+          else
+            gh release edit "$TAG" --title "VICE VI Mobile (GTA 6 Mobile) v0.2.0 — Modelos 3D .GLB" \
+              --notes "$NOTES" --target "$GITHUB_SHA" --prerelease
+            gh api --method PATCH "repos/$GITHUB_REPOSITORY/git/refs/tags/$TAG" \
+              -f sha="$GITHUB_SHA" -F force=true > /dev/null
+          fi
+          gh release upload "$TAG" "$GITHUB_WORKSPACE/vice6-mobile.apk" "$GITHUB_WORKSPACE/vice6-mobile.zip" --clobber
 
       - name: Upload APK and ZIP artifacts
         uses: actions/upload-artifact@v7

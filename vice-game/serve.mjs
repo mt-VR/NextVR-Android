@@ -45,17 +45,21 @@ function sanitizeGlbName(rawName, slot = '') {
 
 async function listModels() {
   await mkdir(MODELS_DIR, { recursive: true });
-  const entries = await readdir(MODELS_DIR);
+  const BRAND_DIR = join(ROOT, 'assets', 'brand');
   const items = [];
-  for (const name of entries) {
-    if (!name.toLowerCase().endsWith('.glb')) continue;
-    const info = await stat(join(MODELS_DIR, name));
-    items.push({
-      name,
-      path: `assets/models/${name}`,
-      size: info.size,
-      updatedAt: info.mtime.toISOString()
-    });
+  for (const [folder, relPrefix] of [[MODELS_DIR, 'assets/models'], [BRAND_DIR, 'assets/brand']]) {
+    let entries = [];
+    try { entries = await readdir(folder); } catch { entries = []; }
+    for (const name of entries) {
+      if (!name.toLowerCase().endsWith('.glb')) continue;
+      const info = await stat(join(folder, name));
+      items.push({
+        name,
+        path: `${relPrefix}/${name}`,
+        size: info.size,
+        updatedAt: info.mtime.toISOString()
+      });
+    }
   }
   return items.sort((a, b) => a.name.localeCompare(b.name));
 }

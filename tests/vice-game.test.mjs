@@ -138,3 +138,26 @@ test('projeto Android isolado (APK) e workflow de CI existem sem tocar no settin
   const threeStat = await stat('vice-game/vendor/three.module.min.js');
   assert.ok(threeStat.size > 500_000, 'three.js local está presente para rodar 100% offline no APK');
 });
+
+test('todos os 8 modelos .glb enviados existem, têm assinatura glTF válida e estão mapeados nos veículos/personagens', async () => {
+  const expectedGlbs = [
+    '2011_chevrolet_cruze_police.glb',
+    'citizen_npc_pack_1_character_lowpoly_mobile.glb',
+    'fiesta_2012.glb',
+    'harlows_chevrolet_corvette_stingray_nfs_unbound.glb',
+    'moto_004.glb',
+    'pontiac_gto_police_2005.glb',
+    'standing_man.glb',
+    'triple_e_commander.glb'
+  ];
+
+  for (const file of expectedGlbs) {
+    const buf = await readFile(`vice-game/assets/brand/${file}`);
+    assert.equal(buf.subarray(0, 4).toString('ascii'), 'glTF', `${file} é um binário glTF válido`);
+    assert.ok(buf.length > 50_000, `${file} tem geometria completa`);
+  }
+
+  for (const v of VEHICLE_MODELS) {
+    assert.ok(v.glbUrl && v.glbUrl.startsWith('assets/brand/'), `veículo ${v.id} aponta para um modelo .glb real`);
+  }
+});
