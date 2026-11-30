@@ -31,3 +31,10 @@ xfc-game/android/.gradle/
 xfc-game.zip
 xfc-game/app.bundle.js
 xfc-game/assets/crests/nations/.svg-source.json
+
+# VICE VI Mobile: artefatos locais de build Android e bundle offline
+vice-game/android/build/
+vice-game/android/app/build/
+vice-game/android/.gradle/
+vice6-mobile.zip
+vice-game/app.bundle.js

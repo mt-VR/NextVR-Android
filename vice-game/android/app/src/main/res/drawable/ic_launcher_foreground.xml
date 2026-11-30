@@ -1,0 +1,14 @@
+<?xml version="1.0" encoding="utf-8"?>
+<vector xmlns:android="http://schemas.android.com/apk/res/android"
+    android:width="108dp"
+    android:height="108dp"
+    android:viewportWidth="108"
+    android:viewportHeight="108">
+    <!-- Letra V e I estilizadas de VICE VI no safe-zone do ícone adaptativo -->
+    <path
+        android:fillColor="#FFFFFF"
+        android:pathData="M28,34 L38,34 L46,58 L54,34 L64,34 L50,74 L42,74 Z" />
+    <path
+        android:fillColor="#00F5D4"
+        android:pathData="M68,34 L78,34 L78,74 L68,74 Z" />
+</vector>

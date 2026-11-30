@@ -1,0 +1,39 @@
+<!doctype html>
+<html lang="pt-BR">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover, user-scalable=no" />
+    <meta name="theme-color" content="#0b0e1d" />
+    <meta name="mobile-web-app-capable" content="yes" />
+    <meta name="apple-mobile-web-app-capable" content="yes" />
+    <meta name="screen-orientation" content="landscape" />
+    <title>VICE VI Mobile — Estado de Leonida</title>
+    <meta name="description" content="Jogo mobile em mundo aberto 3D inspirado em GTA VI (Vice Beach & Leonida)." />
+    <link rel="icon" href="assets/brand/vice6-icon.svg" type="image/svg+xml" />
+    <link rel="stylesheet" href="styles/main.css" />
+  </head>
+  <body>
+    <div class="vc-app">
+      <div id="vice-screen" class="vc-host"></div>
+      <div id="vice-toasts" class="vc-toasts" aria-live="polite"></div>
+    </div>
+    <noscript>
+      <div style="padding:32px;color:#fff"><h1>VICE VI Mobile</h1><p>Ative o JavaScript para jogar.</p></div>
+    </noscript>
+    <script>
+      // Rede de segurança offline (file://): se o módulo ES não subir, injeta o app.bundle.js clássico.
+      window.__viceBooted = false;
+      window.__viceBootFallback = function () {
+        if (window.__viceBooted || window.__viceFallbackInjected) return;
+        window.__viceFallbackInjected = true;
+        var script = document.createElement('script');
+        script.src = 'app.bundle.js';
+        document.body.appendChild(script);
+      };
+      window.addEventListener('load', function () {
+        window.setTimeout(window.__viceBootFallback, 2500);
+      });
+    </script>
+    <script type="module" src="src/main.js" onerror="window.__viceBootFallback()"></script>
+  </body>
+</html>
