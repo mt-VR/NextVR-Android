@@ -5,7 +5,7 @@ name: VICE VI Mobile APK
 
 on:
   push:
-    branches: [ "main", "arena/2261e308-nextvr-android" ]
+    branches: [ "main", "arena/bb935b38-nextvr-android" ]
   pull_request:
     paths:
       - 'vice-game/**'
@@ -73,20 +73,20 @@ jobs:
           ls -lh vice6-mobile.zip
 
       - name: Publish release with direct APK & ZIP download links
-        if: github.event_name == 'push' && (github.ref_name == 'main' || github.ref_name == 'arena/2261e308-nextvr-android')
+        if: github.event_name == 'push' && (github.ref_name == 'main' || github.ref_name == 'arena/bb935b38-nextvr-android')
         env:
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
         run: |
           set -e
           APK=$(find "$GITHUB_WORKSPACE/vice-game/android/app/build/outputs/apk" -name '*.apk' -print -quit)
           cp "$APK" "$GITHUB_WORKSPACE/vice6-mobile.apk"
-          TAG="vice6-mobile-v0.2.0"
-          NOTES="VICE VI Mobile (GTA 6 Mobile) v0.2.0 com os 8 modelos 3D .glb integrados (Corvette Stingray, Fiesta, Pontiac GTO, Cruze Police, Moto 004, Motorhome Triple E Commander, Standing Man + Citizen NPC Pack). Commit ${GITHUB_SHA}."
+          TAG="vice6-mobile-v0.3.0"
+          NOTES="VICE VI Mobile (GTA 6 Mobile) v0.3.0 — Showroom 3D giratório na Garagem/Personagens, iluminação IBL/PBR para todos os 8 modelos .GLB, frota completa alinhada na Ocean Drive e botão CARROS 3D no HUD. Commit ${GITHUB_SHA}."
           if ! gh release view "$TAG" > /dev/null 2>&1; then
-            gh release create "$TAG" --title "VICE VI Mobile (GTA 6 Mobile) v0.2.0 — Modelos 3D .GLB" \
+            gh release create "$TAG" --title "VICE VI Mobile (GTA 6 Mobile) v0.3.0 — Showroom & Frota 3D .GLB" \
               --notes "$NOTES" --target "$GITHUB_SHA" --prerelease
           else
-            gh release edit "$TAG" --title "VICE VI Mobile (GTA 6 Mobile) v0.2.0 — Modelos 3D .GLB" \
+            gh release edit "$TAG" --title "VICE VI Mobile (GTA 6 Mobile) v0.3.0 — Showroom & Frota 3D .GLB" \
               --notes "$NOTES" --target "$GITHUB_SHA" --prerelease
             gh api --method PATCH "repos/$GITHUB_REPOSITORY/git/refs/tags/$TAG" \
               -f sha="$GITHUB_SHA" -F force=true > /dev/null

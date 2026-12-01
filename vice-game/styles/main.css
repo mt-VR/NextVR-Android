@@ -1056,9 +1056,89 @@ button {
   transform: translateY(-8px);
 }
 
+/* Showroom 3D giratório (.GLB) na Garagem e Personagens */
+.vc-garage-showcase {
+  display: grid;
+  grid-template-columns: 1.1fr 1fr;
+  gap: 16px;
+  align-items: stretch;
+}
+
+.vc-turntable {
+  position: relative;
+  min-height: 290px;
+  border-radius: 20px;
+  border: 1px solid rgba(0, 245, 212, 0.45);
+  background:
+    radial-gradient(circle at 50% 35%, rgba(255, 42, 133, 0.25) 0%, rgba(11, 14, 29, 0.92) 72%);
+  overflow: hidden;
+  box-shadow: 0 14px 36px rgba(0, 0, 0, 0.45);
+}
+
+.vc-turntable__canvas {
+  width: 100%;
+  height: 100%;
+  display: block;
+  cursor: grab;
+}
+
+.vc-turntable__canvas:active {
+  cursor: grabbing;
+}
+
+.vc-turntable__hint {
+  position: absolute;
+  left: 12px;
+  bottom: 10px;
+  padding: 5px 10px;
+  border-radius: 999px;
+  background: rgba(9, 12, 26, 0.8);
+  border: 1px solid rgba(255, 255, 255, 0.18);
+  font-size: 11px;
+  font-weight: 700;
+  color: var(--vc-cyan);
+  pointer-events: none;
+}
+
+.vc-garage-detail {
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+}
+
+.vc-garage-selector {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+}
+
+.vc-garage-pill {
+  padding: 8px 12px;
+  border-radius: 12px;
+  border: 1px solid rgba(255, 255, 255, 0.2);
+  background: rgba(14, 18, 38, 0.85);
+  color: #fff;
+  font-size: 12px;
+  font-weight: 800;
+}
+
+.vc-garage-pill.is-active {
+  background: linear-gradient(90deg, var(--vc-pink), var(--vc-orange));
+  border-color: transparent;
+}
+
+.vc-pill--garage {
+  border-color: rgba(0, 245, 212, 0.65) !important;
+  color: var(--vc-cyan) !important;
+}
+
 @media (max-width: 760px) {
-  .vc-home-layout {
+  .vc-home-layout,
+  .vc-garage-showcase {
     grid-template-columns: 1fr;
+  }
+  .vc-turntable {
+    min-height: 220px;
   }
   .vc-radar {
     width: 108px;

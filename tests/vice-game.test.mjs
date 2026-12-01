@@ -16,6 +16,8 @@ import {
 import { VEHICLE_MODELS, RADIO_STATIONS, getVehicleModel } from '../vice-game/src/data/vehicles.js';
 import { CHARACTERS, WEAPONS, MISSIONS, nextAvailableMission } from '../vice-game/src/data/missions.js';
 import { defaultProfile, loadProfile, saveProfile, STORAGE_KEY } from '../vice-game/src/state.js';
+import { sanitizePbrMaterial, instantiateNormalizedVehicle, instantiateRiggedProtagonist } from '../vice-game/src/world/glb-loader.js';
+import { GLTFLoader } from '../vice-game/vendor/GLTFLoader.js';
 import { startViceServer } from '../vice-game/serve.mjs';
 
 test('mapa de Vice Leonida: bairros, pontes sobre o canal, praia, oceano e prédios sem invadir avenidas', () => {
@@ -161,3 +163,60 @@ test('todos os 8 modelos .glb enviados existem, têm assinatura glTF válida e e
     assert.ok(v.glbUrl && v.glbUrl.startsWith('assets/brand/'), `veículo ${v.id} aponta para um modelo .glb real`);
   }
 });
+
+test('higienização PBR corrige materiais escuros (moto_004 e triple_e_commander) e normaliza rigging/escala 3D', async () => {
+  // Simula material exportado do Redshift/FBX com metalness=1 e roughness=1 sobre mapa difuso
+  const brokenMat = {
+    name: 'rsMaterial1SG',
+    map: { colorSpace: '' },
+    metalness: 1,
+    roughness: 1,
+    envMapIntensity: 1
+  };
+  sanitizePbrMaterial(brokenMat);
+  assert.ok(brokenMat.metalness < 0.4, 'metalness excessivo sem metalnessMap é corrigido para exibir a textura');
+  assert.ok(brokenMat.roughness < 0.6, 'roughness recebe acabamento automotivo brilhante');
+  assert.ok(brokenMat.envMapIntensity >= 1.35, 'envMapIntensity reforçado para reflexo IBL de Leonida');
+
+  // Faz parse real em memória de moto_004.glb e standing_man.glb para validar escala, chão (minY=0) e esqueleto
+  const prevBitmap = globalThis.createImageBitmap;
+  const prevSelf = globalThis.self;
+  globalThis.self = globalThis;
+  globalThis.createImageBitmap = async () => ({ width: 2, height: 2, close() {} });
+  try {
+    const loader = new GLTFLoader();
+    const parseGlb = async relPath => {
+      const buf = await readFile(relPath);
+      const ab = buf.buffer.slice(buf.byteOffset, buf.byteOffset + buf.byteLength);
+      return new Promise((res, rej) => loader.parse(ab, '', res, rej));
+    };
+
+    const commanderGltf = await parseGlb('vice-game/assets/brand/triple_e_commander.glb');
+    const commanderInst = instantiateNormalizedVehicle(commanderGltf, { targetLength: 8.2, yawOffset: Math.PI });
+    assert.ok(commanderInst?.node, 'triple_e_commander instanciado com sucesso');
+    let camperMat = null;
+    commanderInst.node.traverse(o => {
+      if (o.isMesh && o.material && /camper/.test(o.material.name || '')) camperMat = o.material;
+    });
+    assert.ok(camperMat && camperMat.metalness < 0.4, 'material de triple_e_commander foi higienizado contra preto PBR');
+
+    const motoGltf = await parseGlb('vice-game/assets/brand/moto_004.glb');
+    const motoInst = instantiateNormalizedVehicle(motoGltf, { targetLength: 2.28, yawOffset: -Math.PI / 2 });
+    assert.ok(motoInst?.node, 'moto_004 instanciada com sucesso');
+    let motoMat = null;
+    motoInst.node.traverse(o => {
+      if (o.isMesh && o.material) motoMat = o.material;
+    });
+    assert.ok(motoMat && motoMat.envMapIntensity >= 1.35, 'material ORM da moto_004 recebe reforço de IBL');
+
+    const manGltf = await parseGlb('vice-game/assets/brand/standing_man.glb');
+    const manInst = instantiateRiggedProtagonist(manGltf, { outfitTint: '#ff2a85' });
+    assert.ok(manInst?.node, 'protagonista Mixamo instanciado com sucesso');
+    manInst.animateRig(0.016, 6.0, false);
+    manInst.animateRig(0.016, 0.0, true);
+  } finally {
+    globalThis.createImageBitmap = prevBitmap;
+    globalThis.self = prevSelf;
+  }
+});
+

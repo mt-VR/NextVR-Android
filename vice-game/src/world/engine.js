@@ -144,6 +144,57 @@ export function createRoadTexture() {
   }, { repeatX: 1, repeatY: 42 });
 }
 
+export function createLeonidaEnvironmentMap(renderer) {
+  if (!renderer || typeof THREE.PMREMGenerator !== 'function') return null;
+  const envScene = new THREE.Scene();
+  envScene.background = new THREE.Color('#2a1d44');
+
+  // Cúpula celeste tropical pôr do sol (rosa/dourado no topo, turquesa na linha d'água, asfalto escuro abaixo)
+  const skyDome = new THREE.Mesh(
+    new THREE.SphereGeometry(28, 24, 16),
+    new THREE.MeshBasicMaterial({ color: '#ff758f', side: THREE.BackSide })
+  );
+  envScene.add(skyDome);
+
+  const horizonBand = new THREE.Mesh(
+    new THREE.CylinderGeometry(26, 26, 9, 24, 1, true),
+    new THREE.MeshBasicMaterial({ color: '#ffb482', side: THREE.BackSide })
+  );
+  horizonBand.position.y = 3.5;
+  envScene.add(horizonBand);
+
+  const groundDisc = new THREE.Mesh(
+    new THREE.CircleGeometry(27, 24),
+    new THREE.MeshBasicMaterial({ color: '#1b2236', side: THREE.DoubleSide })
+  );
+  groundDisc.rotation.x = -Math.PI / 2;
+  groundDisc.position.y = -4;
+  envScene.add(groundDisc);
+
+  // Painéis luminosos estúdio/neon para reflexos vivos na lataria, cromados e vidros dos carros .GLB
+  const studioPanels = [
+    { pos: [0, 16, 8], rot: [Math.PI / 2.3, 0, 0], size: [18, 9], color: '#fff6e0' },
+    { pos: [-14, 7, 6], rot: [0, Math.PI / 2.4, 0], size: [12, 5], color: '#00f5d4' },
+    { pos: [14, 7, -4], rot: [0, -Math.PI / 2.4, 0], size: [12, 5], color: '#ff2a85' },
+    { pos: [0, 9, -15], rot: [0, 0, 0], size: [16, 6], color: '#ffd166' }
+  ];
+  for (const p of studioPanels) {
+    const panel = new THREE.Mesh(
+      new THREE.PlaneGeometry(p.size[0], p.size[1]),
+      new THREE.MeshBasicMaterial({ color: p.color, side: THREE.DoubleSide })
+    );
+    panel.position.set(p.pos[0], p.pos[1], p.pos[2]);
+    panel.rotation.set(p.rot[0], p.rot[1], p.rot[2]);
+    envScene.add(panel);
+  }
+
+  const pmrem = new THREE.PMREMGenerator(renderer);
+  pmrem.compileCubemapShader();
+  const envRT = pmrem.fromScene(envScene, 0.035);
+  pmrem.dispose();
+  return envRT;
+}
+
 export function createEngine(canvas, qualityId = 'high') {
   const preset = getQualityPreset(qualityId);
   const renderer = new THREE.WebGLRenderer({
@@ -157,13 +208,18 @@ export function createEngine(canvas, qualityId = 'high') {
   renderer.setSize(window.innerWidth || 1280, window.innerHeight || 720, false);
   renderer.outputColorSpace = THREE.SRGBColorSpace;
   renderer.toneMapping = THREE.ACESFilmicToneMapping;
-  renderer.toneMappingExposure = 1.08;
+  renderer.toneMappingExposure = 1.15;
   renderer.shadowMap.enabled = preset.shadows;
   renderer.shadowMap.type = THREE.PCFSoftShadowMap;
 
   const scene = new THREE.Scene();
   scene.background = new THREE.Color('#ff8566');
   scene.fog = new THREE.FogExp2('#ff8566', 0.0022);
+
+  const envRT = createLeonidaEnvironmentMap(renderer);
+  if (envRT) {
+    scene.environment = envRT.texture;
+  }
 
   const camera = new THREE.PerspectiveCamera(
     60,
@@ -255,6 +311,7 @@ export function createEngine(canvas, qualityId = 'high') {
   }
 
   function dispose() {
+    envRT?.dispose?.();
     renderer.dispose();
   }
 

@@ -10,12 +10,15 @@ import {
   loadGlbOnce,
   loadCitizenTemplates,
   instantiateNormalizedVehicle,
-  instantiateRiggedProtagonist
+  instantiateRiggedProtagonist,
+  resolveVehicleGlbUrl,
+  resolveCharacterGlbUrl
 } from './glb-loader.js';
 
 let citizenVariantCursor = 0;
 
 export function createCharacterMesh({
+  characterId = 'lucia',
   topColor = '#ff2a85',
   bottomColor = '#2b4570',
   skinColor = '#c98a63',
@@ -101,7 +104,7 @@ export function createCharacterMesh({
   let citizenNode = null;
 
   if (isProtagonist) {
-    loadGlbOnce(GLB_ASSETS.protagonist).then(gltf => {
+    resolveCharacterGlbUrl(characterId, GLB_ASSETS.protagonist).then(url => loadGlbOnce(url)).then(gltf => {
       if (!gltf) return;
       const inst = instantiateRiggedProtagonist(gltf, { outfitTint: topColor });
       if (!inst) return;
@@ -110,7 +113,18 @@ export function createCharacterMesh({
       root.add(inst.node);
       root.userData.glbLoaded = 'standing_man.glb';
     });
-  } else if (!isPolice) {
+  } else if (isPolice) {
+    // Policiais VCPD também utilizam o modelo humano 3D real em uniforme tático azul-marinho!
+    loadGlbOnce(GLB_ASSETS.protagonist).then(gltf => {
+      if (!gltf) return;
+      const inst = instantiateRiggedProtagonist(gltf, { outfitTint: '#1d3557' });
+      if (!inst) return;
+      riggedInstance = inst;
+      fallbackGroup.visible = false;
+      root.add(inst.node);
+      root.userData.glbLoaded = 'standing_man.glb';
+    });
+  } else {
     const variantIdx = citizenVariantCursor++;
     loadCitizenTemplates().then(templates => {
       if (!templates || !templates.length) return;
@@ -297,7 +311,7 @@ export function createVehicleMesh(modelId, customColor = null) {
 
   let glbVehicle = null;
   if (spec.glbUrl) {
-    loadGlbOnce(spec.glbUrl).then(gltf => {
+    resolveVehicleGlbUrl(spec.id, spec.glbUrl).then(url => loadGlbOnce(url)).then(gltf => {
       if (!gltf) return;
       const inst = instantiateNormalizedVehicle(gltf, {
         targetLength: spec.length,

@@ -203,6 +203,7 @@ export function createTouchAndKeyControls({
       onAction?.('cycle-weapon');
     } else if (code === 'KeyC') onAction?.('switch-character');
     else if (code === 'KeyH') onAction?.('horn');
+    else if (code === 'KeyG') onAction?.('open-garage');
     else if (code === 'KeyM') onAction?.('open-map');
     else if (code === 'Escape' || code === 'KeyP') onAction?.('pause');
     else if (code === 'Space' && !state.drivingMode) onAction?.('jump');

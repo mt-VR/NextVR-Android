@@ -37,7 +37,10 @@ export function go(screenName, params = {}) {
     activeWorld.dispose();
     activeWorld = null;
   }
-  activeMenu = null;
+  if (activeMenu) {
+    activeMenu.dispose?.();
+    activeMenu = null;
+  }
   clear(host);
   document.body.dataset.screen = screenName;
 
@@ -46,6 +49,8 @@ export function go(screenName, params = {}) {
       host,
       profile,
       initialMissionId: params.missionId || null,
+      initialVehicleId: params.vehicleId || null,
+      initialVehicleColor: params.vehicleColor || null,
       toast,
       onExitToMenu: () => go('menu')
     });
@@ -55,7 +60,8 @@ export function go(screenName, params = {}) {
   activeMenu = createMenuScreen({
     profile,
     toast,
-    onPlay: ({ missionId = null } = {}) => go('world', { missionId })
+    onPlay: ({ missionId = null, vehicleId = null, vehicleColor = null } = {}) =>
+      go('world', { missionId, vehicleId, vehicleColor })
   });
   host.appendChild(activeMenu.node);
   return activeMenu;

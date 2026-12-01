@@ -50,6 +50,8 @@ export function mountViceWorld({
   host,
   profile,
   initialMissionId = null,
+  initialVehicleId = null,
+  initialVehicleColor = null,
   onExitToMenu,
   toast
 }) {
@@ -85,6 +87,12 @@ export function mountViceWorld({
     type: 'button',
     class: 'vc-pill vc-pill--radio',
     title: 'Estação de Rádio FM (R)'
+  });
+  const garageBtn = el('button', {
+    type: 'button',
+    class: 'vc-pill vc-pill--garage',
+    text: '🚗 CARROS 3D',
+    title: 'Chamar qualquer modelo 3D (.GLB) na hora (G)'
   });
   const mapBtn = el('button', {
     type: 'button',
@@ -136,7 +144,7 @@ export function mountViceWorld({
   const topRightHud = el('div', { class: 'vc-hud-tr' },
     el('div', { class: 'vc-hud-tr__row' }, clockLabel, moneyLabel),
     wantedRow,
-    el('div', { class: 'vc-hud-tr__pills' }, charBtn, weaponBtn, radioBtn, mapBtn, pauseBtn)
+    el('div', { class: 'vc-hud-tr__pills' }, charBtn, weaponBtn, radioBtn, garageBtn, mapBtn, pauseBtn)
   );
 
   const topLeftHud = el('div', { class: 'vc-hud-tl' },
@@ -165,6 +173,7 @@ export function mountViceWorld({
   // ---------------- Estado Vivo da Sessão ----------------
   let protagonist = getCharacter(profile.characterId);
   const playerMesh = createCharacterMesh({
+    characterId: protagonist.id,
     topColor: protagonist.outfitTop,
     bottomColor: protagonist.outfitBottom,
     skinColor: protagonist.skin,
@@ -237,16 +246,24 @@ export function mountViceWorld({
     return v;
   }
 
-  // Carros icônicos estacionados na Ocean Drive, Hotel, Clube e Concessionária
-  spawnVehicle({ modelId: 'cheetah-vice', x: 294, z: 20, yaw: 0, color: '#ff2a85' });
-  spawnVehicle({ modelId: 'banshee-cabrio', x: 294, z: 42, yaw: 0, color: '#00e5ff' });
-  spawnVehicle({ modelId: 'pcj-moto', x: 287, z: 30, yaw: 0.35, color: '#ffbe0b' });
+  // Showroom completo de todos os 7 veículos .GLB estacionados logo em frente ao jogador na Ocean Drive!
+  const showroomVehicles = [
+    spawnVehicle({ modelId: 'cheetah-vice', x: 294, z: 26, yaw: -0.22, color: '#ff2a85' }),
+    spawnVehicle({ modelId: 'pcj-moto', x: 286.5, z: 31, yaw: 0.35, color: '#ff2a85' }),
+    spawnVehicle({ modelId: 'banshee-cabrio', x: 294, z: 36, yaw: -0.18, color: '#00e5ff' }),
+    spawnVehicle({ modelId: 'sabre-muscle', x: 294, z: 46, yaw: -0.15, color: '#ff5400' }),
+    spawnVehicle({ modelId: 'vcpd-cruiser', x: 294, z: 16, yaw: 0.18, color: '#1b4332' }),
+    spawnVehicle({ modelId: 'vice-taxi', x: 294, z: 6, yaw: 0.22, color: '#ffd166' }),
+    spawnVehicle({ modelId: 'cavalcade-suv', x: 306, z: 30, yaw: Math.PI, color: '#f1faee' })
+  ];
+
+  // Carros adicionais estacionados nos pontos icônicos da cidade (Clube, Banco e Concessionária)
   spawnVehicle({ modelId: 'sabre-muscle', x: 164, z: -185, yaw: Math.PI, color: '#ff5400' });
   spawnVehicle({ modelId: 'cavalcade-suv', x: -234, z: -58, yaw: 0, color: '#1d2d44' });
   spawnVehicle({ modelId: 'cheetah-vice', x: -414, z: 205, yaw: Math.PI * 0.5, color: '#00f5d4' });
 
-  // Tráfego civil circulando pelas avenidas
-  const trafficPool = ['banshee-cabrio', 'sabre-muscle', 'cavalcade-suv', 'vice-taxi', 'pcj-moto', 'cheetah-vice'];
+  // Tráfego civil circulando pelas avenidas com todos os modelos 3D .GLB
+  const trafficPool = ['banshee-cabrio', 'sabre-muscle', 'cavalcade-suv', 'vice-taxi', 'pcj-moto', 'cheetah-vice', 'vcpd-cruiser'];
   for (let i = 0; i < engine.preset.trafficCount; i += 1) {
     const av = AVENUES_X[i % AVENUES_X.length];
     const dir = i % 2 === 0 ? 1 : -1;
@@ -293,6 +310,14 @@ export function mountViceWorld({
     };
     npcs.push(npc);
     return npc;
+  }
+
+  // Pedestres .GLB (Citizen Pack) caminhando já na calçada de Ocean Drive ao redor do spawn!
+  const oceanPromenadeSpots = [
+    [280, 18], [283, 38], [288, 12], [312, 22], [314, 34], [312, 46], [279, 48], [315, 10]
+  ];
+  for (const [px, pz] of oceanPromenadeSpots) {
+    spawnNpc({ x: px, z: pz, isPolice: false });
   }
 
   for (let i = 0; i < engine.preset.pedCount; i += 1) {
@@ -727,8 +752,14 @@ export function mountViceWorld({
       }),
       el('button', {
         type: 'button',
+        class: `vc-tab ${tab === 'garage3d' ? 'is-active' : ''}`,
+        text: '🚗 CARROS 3D',
+        onclick: () => openOverlay('garage3d')
+      }),
+      el('button', {
+        type: 'button',
         class: `vc-tab ${tab === 'shop' ? 'is-active' : ''}`,
-        text: 'AMMU & GARAGEM',
+        text: 'AMMU-NATION',
         onclick: () => openOverlay('shop')
       }),
       el('button', {
@@ -790,6 +821,53 @@ export function mountViceWorld({
         })
       );
       body.appendChild(list);
+    } else if (tab === 'garage3d') {
+      const fleetCards = VEHICLE_MODELS.map(v => {
+        const glbFile = (v.glbUrl || '').split('/').pop();
+        return el('div', { class: 'vc-item-card' },
+          el('div', { class: 'vc-item-card__badge', text: `MODELO 3D · ${glbFile}` }),
+          el('h4', { text: v.name }),
+          el('p', {
+            text: `${v.brand} · ${Math.round(v.maxSpeed * 3.6)} km/h · ${v.maxHp} HP`
+          }),
+          el('div', { class: 'vc-color-dots', style: { marginBottom: '6px' } },
+            ...v.colors.map(c => el('span', { class: 'vc-dot', style: { background: c } }))
+          ),
+          el('div', { class: 'vc-item-card__footer', style: { gap: '8px', flexWrap: 'wrap' } },
+            el('button', {
+              type: 'button',
+              class: 'vc-action-btn',
+              text: 'ENTREGAR AO LADO',
+              onclick: () => {
+                summonVehicle(v.id, { enterImmediately: false });
+                closeOverlay();
+              }
+            }),
+            el('button', {
+              type: 'button',
+              class: 'vc-action-btn is-active',
+              text: '▶ DIRIGIR AGORA',
+              onclick: () => {
+                summonVehicle(v.id, { enterImmediately: true });
+                closeOverlay();
+              }
+            })
+          )
+        );
+      });
+
+      body.append(
+        el('div', { class: 'vc-shop-bar' },
+          el('strong', { text: 'FROTA COMPLETA .GLB — Entrega instantânea gratuita na sua rua' }),
+          el('a', {
+            href: './upload-glb.html',
+            class: 'vc-action-btn',
+            style: { textDecoration: 'none' },
+            text: '📦 ENVIAR NOVO .GLB'
+          })
+        ),
+        el('div', { class: 'vc-card-grid' }, ...fleetCards)
+      );
     } else if (tab === 'shop') {
       const armorBtn = el('button', {
         type: 'button',
@@ -918,10 +996,66 @@ export function mountViceWorld({
     modalBackdrop.appendChild(panel);
   }
 
+  function enterSpecificVehicle(candidate) {
+    if (!candidate) return;
+    if (player.inVehicle && player.inVehicle !== candidate) {
+      player.inVehicle.isPlayerDriving = false;
+    }
+    player.inVehicle = candidate;
+    candidate.isPlayerDriving = true;
+    playerMesh.root.visible = false;
+    camYaw = candidate.yaw;
+    controls.setDrivingMode(true);
+    speedoBox.removeAttribute('hidden');
+    carHpWrap.removeAttribute('hidden');
+    speedoBox.querySelector('.vc-speedo__car').textContent = candidate.spec.name;
+    crosshair.style.display = 'none';
+    setRadioStation(profile.radioStation);
+    updateHudPills();
+  }
+
+  function summonVehicle(modelId, { color = null, enterImmediately = true } = {}) {
+    const baseYaw = player.inVehicle ? player.inVehicle.yaw : camYaw;
+    const refX = player.inVehicle ? player.inVehicle.x : player.x;
+    const refZ = player.inVehicle ? player.inVehicle.z : player.z;
+    const spawnDist = enterImmediately ? 0.5 : 4.6;
+    const rawX = refX + Math.sin(baseYaw) * spawnDist;
+    const rawZ = refZ + Math.cos(baseYaw) * spawnDist;
+    const safe = resolveBuildingCollisions(rawX, rawZ, 1.4);
+
+    if (enterImmediately && player.inVehicle) {
+      player.inVehicle.isPlayerDriving = false;
+      player.inVehicle = null;
+    }
+
+    const v = spawnVehicle({
+      modelId,
+      x: safe.x,
+      z: safe.z,
+      yaw: baseYaw,
+      color,
+      aiTraffic: false,
+      isCopUnit: false
+    });
+
+    if (enterImmediately) {
+      player.x = v.x;
+      player.z = v.z;
+      enterSpecificVehicle(v);
+      uiClick();
+      toast?.(`Dirigindo modelo 3D: ${v.spec.name}`);
+    } else {
+      uiClick();
+      toast?.(`${v.spec.name} entregue na sua frente!`);
+    }
+    return v;
+  }
+
   // Liga cliques dos botões de topo do HUD
   weaponBtn.addEventListener('click', cycleWeapon);
   charBtn.addEventListener('click', switchProtagonist);
   radioBtn.addEventListener('click', cycleRadio);
+  garageBtn.addEventListener('click', () => openOverlay('garage3d'));
   mapBtn.addEventListener('click', () => openOverlay('map'));
   pauseBtn.addEventListener('click', () => openOverlay('pause'));
   updateHudPills();
@@ -935,6 +1069,7 @@ export function mountViceWorld({
       else if (action === 'cycle-radio') cycleRadio();
       else if (action === 'cycle-weapon') cycleWeapon();
       else if (action === 'switch-character') switchProtagonist();
+      else if (action === 'open-garage') openOverlay('garage3d');
       else if (action === 'open-map') openOverlay('map');
       else if (action === 'pause') {
         if (paused) closeOverlay();
@@ -1406,6 +1541,22 @@ export function mountViceWorld({
     engine.renderer.render(engine.scene, engine.camera);
   }
 
+  // Se o jogador escolheu "DIRIGIR AGORA" na Garagem 3D do Menu Principal, inicia já ao volante!
+  if (initialVehicleId) {
+    const existing = showroomVehicles.find(v => v.modelId === initialVehicleId);
+    if (existing) {
+      if (initialVehicleColor) {
+        existing.color = initialVehicleColor;
+        existing.mesh.setBodyColor(initialVehicleColor);
+      }
+      player.x = existing.x;
+      player.z = existing.z;
+      enterSpecificVehicle(existing);
+    } else {
+      summonVehicle(initialVehicleId, { color: initialVehicleColor, enterImmediately: true });
+    }
+  }
+
   // ---------------- Animation Frame Loop ----------------
   let rafId = 0;
   let lastNow = performance.now();
@@ -1434,10 +1585,12 @@ export function mountViceWorld({
   const api = {
     player,
     vehicles,
+    showroomVehicles,
     copCars,
     npcs,
     tick,
     toggleVehicle,
+    summonVehicle,
     fireWeapon,
     setWantedLevel,
     switchProtagonist,
