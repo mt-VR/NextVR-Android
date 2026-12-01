@@ -12,11 +12,17 @@ import { buildCityScene } from './city-mesh.js';
 import { createCharacterMesh, createVehicleMesh } from './entities.js';
 import { preloadAllViceModels } from './glb-loader.js';
 import { createTouchAndKeyControls } from './controls.js';
-import { drawRadarMinimap, drawFullCityMap } from './minimap.js';
+import { renderMinimap, renderFullCityMap } from './minimap.js';
 import {
+  MAP_HALF,
   AVENUES_X,
   STREETS_Z,
   ROAD_WIDTH,
+  BEACH_SAND_X,
+  OCEAN_WATER_X,
+  BANK_INTERIOR,
+  CORVETTE_CONTAINER,
+  FERRIS_WHEEL,
   POINTS_OF_INTEREST,
   districtAt,
   isWaterAt,
@@ -62,11 +68,12 @@ export function mountViceWorld({
   const radarCanvas = el('canvas', { class: 'vc-radar__canvas', width: 170, height: 170 });
 
   const districtBadge = el('div', { class: 'vc-district', text: 'Ocean Drive · Vice Beach' });
-  const wantedStarsNodes = Array.from({ length: 5 }, () => el('span', { class: 'vc-star', text: '★' }));
+  // 6 estrelas máximas de procurado (o assalto ao Cofre do Banco dispara 6 estrelas na hora!)
+  const wantedStarsNodes = Array.from({ length: 6 }, () => el('span', { class: 'vc-star', text: '★' }));
   const wantedRow = el('div', { class: 'vc-wanted', 'aria-label': 'Nível de procurado' }, ...wantedStarsNodes);
 
   const moneyLabel = el('div', { class: 'vc-money', text: `$${profile.money.toLocaleString('pt-BR')}` });
-  const clockLabel = el('div', { class: 'vc-clock', text: '17:30' });
+  const clockLabel = el('div', { class: 'vc-clock', text: '17:36' });
 
   const hpFill = el('div', { class: 'vc-bar__fill vc-bar__fill--hp' });
   const armorFill = el('div', { class: 'vc-bar__fill vc-bar__fill--armor' });
@@ -80,10 +87,40 @@ export function mountViceWorld({
     class: 'vc-pill vc-pill--weapon',
     title: 'Trocar arma (Q)'
   });
-  const charBtn = el('button', {
-    type: 'button',
+  const charBtn = el('span', {
     class: 'vc-pill vc-pill--char',
-    title: 'Alternar Lucia / Jason (C)'
+    text: 'RAFAEL',
+    title: 'Protagonista Único: Rafael'
+  });
+  const surrenderBtn = el('button', {
+    type: 'button',
+    class: 'vc-pill vc-pill--surrender',
+    hidden: 'hidden',
+    style: { background: 'linear-gradient(90deg, #ff1e56, #ff9f1c)', color: '#fff', fontWeight: '800' },
+    text: '🙌 SE RENDER',
+    title: 'Levantar as mãos e se render à Polícia VCPD (X)'
+  });
+  // Botão contextual na tela para embarcar na Roda-Gigante ($70) ou Roubar o Cofre do Banco!
+  const contextActionBtn = el('button', {
+    type: 'button',
+    class: 'vc-pill vc-pill--context',
+    hidden: 'hidden',
+    style: {
+      position: 'fixed',
+      left: '50%',
+      bottom: '112px',
+      transform: 'translateX(-50%)',
+      zIndex: '45',
+      padding: '12px 22px',
+      fontSize: '14px',
+      fontWeight: '900',
+      borderRadius: '999px',
+      border: '2px solid #ffd166',
+      background: 'linear-gradient(90deg, #ff2a85, #7209b7)',
+      color: '#fff',
+      boxShadow: '0 8px 24px rgba(0,0,0,0.55)'
+    },
+    text: ''
   });
   const radioBtn = el('button', {
     type: 'button',
@@ -146,7 +183,7 @@ export function mountViceWorld({
   const topRightHud = el('div', { class: 'vc-hud-tr' },
     el('div', { class: 'vc-hud-tr__row' }, clockLabel, moneyLabel),
     wantedRow,
-    el('div', { class: 'vc-hud-tr__pills' }, charBtn, weaponBtn, radioBtn, garageBtn, mapBtn, pauseBtn)
+    el('div', { class: 'vc-hud-tr__pills' }, surrenderBtn, charBtn, weaponBtn, radioBtn, garageBtn, mapBtn, pauseBtn)
   );
 
   const topLeftHud = el('div', { class: 'vc-hud-tl' },
@@ -161,6 +198,7 @@ export function mountViceWorld({
     topRightHud,
     radarWrap,
     speedoBox,
+    contextActionBtn,
     splashOverlay,
     modalBackdrop
   );
@@ -196,8 +234,13 @@ export function mountViceWorld({
     maxArmor: protagonist.maxArmor,
     weaponIndex: 1, // Pistola por padrão
     fireCooldown: 0,
+    muzzleFlashTimer: 0,
     inVehicle: null,
-    doorTransition: null, // { type: 'enter'|'exit', vehicle, timer, duration, doorX, doorZ, seatX, seatZ, doorYaw }
+    doorTransition: null,
+    ferrisRide: null, // { cabinIdx, timer, duration } — volta panorâmica 3D real na cabine da Roda-Gigante!
+    surrenderTimer: 0,
+    footprintDistAcc: 0,
+    lastFootLeft: false,
     onGround: true,
     ragdollTimer: 0,
     ragdollDuration: 0,
@@ -206,11 +249,12 @@ export function mountViceWorld({
   };
 
   let gameHour = profile.settings.timeMode === 'night' ? 23.0
-    : profile.settings.timeMode === 'sunset' ? 17.6
-      : 11.5; // Dia ensolarado com céu azul, Sol e nuvens (e ciclo Dia<->Noite de 10 min no modo dinâmico!)
+    : profile.settings.timeMode === 'day' ? 11.5
+      : 17.65; // Céu meio rosa de fim de tarde de Vice por padrão!
 
   let wanted = 0;
   let wantedDecayTimer = 0;
+  let bankVaultCooldown = 0;
   let paused = false;
   let elapsed = 0;
   let garageCooldown = 0;
@@ -328,25 +372,37 @@ export function mountViceWorld({
     return v;
   }
 
-  // Showroom completo dos 7 veículos .GLB estacionados em vagas espaçadas nas laterais da Ocean Drive
-  // (totalmente fora das faixas ativas x = 295.8 e x = 304.2, com o Motorhome isolado na baia leste x = 311.5!)
+  // Showroom de carros comuns na Ocean Drive + CORVETTE STINGRAY EXCLUSIVO ESCONDIDO NO CONTAINER DO PORTO!
+  const containerCorvette = spawnVehicle({
+    modelId: 'cheetah-vice',
+    x: CORVETTE_CONTAINER.x,
+    z: CORVETTE_CONTAINER.z,
+    yaw: CORVETTE_CONTAINER.yaw,
+    color: '#ff2a85',
+    isCopUnit: true // preserva coordenada exata dentro do container sem deslocar!
+  });
+  containerCorvette.isCopUnit = false;
+  containerCorvette.isSpecialContainerCar = true;
+
   const showroomVehicles = [
-    spawnVehicle({ modelId: 'cheetah-vice', x: 291.2, z: 26, yaw: 0, color: '#ff2a85' }),
+    spawnVehicle({ modelId: 'leonida-gt-custom', x: 291.2, z: 26, yaw: 0, color: '#00bbf9' }),
     spawnVehicle({ modelId: 'pcj-moto', x: 286.2, z: 30, yaw: 0.28, color: '#ff2a85' }),
     spawnVehicle({ modelId: 'banshee-cabrio', x: 291.2, z: 40, yaw: 0, color: '#00e5ff' }),
     spawnVehicle({ modelId: 'sabre-muscle', x: 291.2, z: 54, yaw: 0, color: '#ff5400' }),
     spawnVehicle({ modelId: 'vcpd-cruiser', x: 291.2, z: 12, yaw: 0, color: '#1b4332' }),
     spawnVehicle({ modelId: 'vice-taxi', x: 308.8, z: 12, yaw: Math.PI, color: '#ffd166' }),
-    spawnVehicle({ modelId: 'cavalcade-suv', x: 311.5, z: 34, yaw: Math.PI, color: '#f1faee' })
+    spawnVehicle({ modelId: 'cavalcade-suv', x: 311.5, z: 34, yaw: Math.PI, color: '#f1faee' }),
+    containerCorvette
   ];
 
-  // Carros adicionais estacionados fora das faixas de rolamento nos pontos icônicos da cidade
+  // Carros estacionados em Palm Bay City (Norte), Banco Nacional e Ilha de Vice Keys (Sul)
   spawnVehicle({ modelId: 'sabre-muscle', x: 161.2, z: -185, yaw: Math.PI, color: '#ff5400' });
-  spawnVehicle({ modelId: 'cavalcade-suv', x: -230.8, z: -58, yaw: 0, color: '#1d2d44' });
-  spawnVehicle({ modelId: 'cheetah-vice', x: -411.2, z: 205, yaw: Math.PI * 0.5, color: '#00f5d4' });
+  spawnVehicle({ modelId: 'leonida-gt-custom', x: -238.5, z: -58, yaw: 0, color: '#ff2a85' }); // Carro de fuga na porta do Banco!
+  spawnVehicle({ modelId: 'banshee-cabrio', x: 40, z: -690, yaw: 0, color: '#06d6a0' }); // Palm Bay City (Norte)
+  spawnVehicle({ modelId: 'pcj-moto', x: 235, z: 685, yaw: -0.6, color: '#ffd166' }); // Ilha de Vice Keys (Sul)
 
-  // Tráfego civil circulando pelas avenidas com distância segura garantida (sem motos/ônibus grudados!)
-  const trafficPool = ['banshee-cabrio', 'sabre-muscle', 'vice-taxi', 'cheetah-vice', 'vcpd-cruiser', 'cavalcade-suv'];
+  // Tráfego civil circulando pelas avenidas (SEM o Corvette `cheetah-vice`, que agora é raridade exclusiva do Container!)
+  const trafficPool = ['banshee-cabrio', 'sabre-muscle', 'vice-taxi', 'leonida-gt-custom', 'vcpd-cruiser', 'cavalcade-suv'];
   for (let i = 0; i < engine.preset.trafficCount; i += 1) {
     const av = AVENUES_X[i % AVENUES_X.length];
     const dir = i % 2 === 0 ? 1 : -1;
@@ -387,8 +443,9 @@ export function mountViceWorld({
     return { x: col.x, z: col.z };
   }
 
-  function spawnNpc({ x, z, isPolice = false }) {
-    const safePos = isPolice ? { x, z } : snapToSidewalk(x, z);
+  function spawnNpc({ x, z, isPolice = false, activity = 'walk', fixedYaw = null, parentCar = null }) {
+    const isStaticBeach = activity === 'sunbathe' || activity === 'volleyball' || activity === 'altinha';
+    const safePos = (isPolice || isStaticBeach || x > BEACH_SAND_X) ? { x, z } : snapToSidewalk(x, z);
     const charMesh = createCharacterMesh({
       topColor: pedTopColors[npcs.length % pedTopColors.length],
       bottomColor: pedBotColors[npcs.length % pedBotColors.length],
@@ -396,11 +453,12 @@ export function mountViceWorld({
       isPolice,
       hasWeapon: isPolice
     });
-    charMesh.root.position.set(safePos.x, 0, safePos.z);
+    charMesh.root.position.set(safePos.x, activity === 'sunbathe' ? 0.24 : 0, safePos.z);
     engine.scene.add(charMesh.root);
 
-    // Pedestres caminham alinhados norte/sul ao longo da calçada (yaw 0 ou PI)
-    const sidewalkYaw = isPolice ? (Math.random() * Math.PI * 2) : (npcs.length % 2 === 0 ? 0 : Math.PI);
+    const sidewalkYaw = fixedYaw !== null
+      ? fixedYaw
+      : isPolice ? (Math.random() * Math.PI * 2) : (npcs.length % 2 === 0 ? 0 : Math.PI);
 
     const npc = {
       mesh: charMesh,
@@ -408,35 +466,62 @@ export function mountViceWorld({
       z: safePos.z,
       sidewalkX: safePos.x,
       yaw: sidewalkYaw,
-      hp: isPolice ? 90 : 50,
+      hp: isPolice ? 105 : 50,
       alive: true,
       isPolice,
+      activity,
+      parentCar,
+      weaponId: isPolice ? (wanted >= 4 ? 'rifle' : 'pistol') : 'pistol',
       panicTimer: 0,
-      shootTimer: 0.8 + Math.random() * 0.8,
+      shootTimer: 0.7 + Math.random() * 0.7,
+      muzzleTimer: 0,
       respawnTimer: 0
     };
     npcs.push(npc);
     return npc;
   }
 
-  // Pedestres .GLB (Citizen Pack) caminhando nas calçadas laterais de Ocean Drive (X <= 288 ou X >= 312, fora do asfalto!)
+  // Pedestres .GLB (Citizen Pack) caminhando nas calçadas laterais de Ocean Drive + caminhantes na beira da areia!
   const oceanPromenadeSpots = [
-    [280, 18], [283, 38], [286, 16], [313, 22], [315, 34], [313, 46], [279, 48], [316, 16]
+    [280, 18], [283, 38], [313, 22], [315, 34],
+    [438, -25], [442, 45], [436, 115], [440, -95] // Pessoas caminhando descalças na beira do mar!
   ];
   for (const [px, pz] of oceanPromenadeSpots) {
     spawnNpc({ x: px, z: pz, isPolice: false });
   }
 
+  // Vida na Praia: Banhistas deitados nas cadeiras de sol, Jogadores de Vôlei de Praia e Roda de Altinha!
+  for (let i = 0; i < Math.min(8, city.layout.beachSets.length); i += 1) {
+    const bs = city.layout.beachSets[i * 2 % city.layout.beachSets.length];
+    spawnNpc({ x: bs.x + 0.35, z: bs.z - 1.45, activity: 'sunbathe', fixedYaw: Math.PI * 0.5 });
+  }
+  for (const court of city.layout.beachCourts) {
+    if (court.kind === 'volleyball') {
+      spawnNpc({ x: court.x - 3.6, z: court.z - 1.2, activity: 'volleyball', fixedYaw: Math.PI * 0.5 });
+      spawnNpc({ x: court.x + 3.6, z: court.z + 1.2, activity: 'volleyball', fixedYaw: -Math.PI * 0.5 });
+    } else {
+      for (let a = 0; a < 3; a += 1) {
+        const ang = (a / 3) * Math.PI * 2;
+        spawnNpc({
+          x: court.x + Math.cos(ang) * 2.4,
+          z: court.z + Math.sin(ang) * 2.4,
+          activity: 'altinha',
+          fixedYaw: wrapAngle(ang + Math.PI)
+        });
+      }
+    }
+  }
+
   for (let i = 0; i < engine.preset.pedCount; i += 1) {
     const onBoardwalk = i % 3 === 0;
-    const x = onBoardwalk ? (322 + (i % 5) * 3.5) : (AVENUES_X[i % AVENUES_X.length] + (i % 2 ? 11.8 : -11.8));
+    const x = onBoardwalk ? (324 + (i % 4) * 3.5) : (AVENUES_X[i % AVENUES_X.length] + (i % 2 ? 11.8 : -11.8));
     const z = -380 + ((i * 53) % 760);
     spawnNpc({ x, z, isPolice: false });
   }
 
-  // Unidades policiais dedicadas (ativadas conforme estrelas de procurado)
+  // 5 Unidades policiais VCPD dedicadas (suportam até 6 estrelas + policiais que saem da viatura para trocar tiro a pé!)
   const copCars = [];
-  for (let i = 0; i < 4; i += 1) {
+  for (let i = 0; i < 5; i += 1) {
     const cv = spawnVehicle({
       modelId: 'vcpd-cruiser',
       x: -90 + i * 6,
@@ -444,6 +529,8 @@ export function mountViceWorld({
       yaw: 0,
       isCopUnit: true
     });
+    cv.hasDeployedOfficer = false;
+    cv.ramCooldown = 0;
     cv.mesh.root.visible = false;
     copCars.push(cv);
   }
@@ -547,7 +634,7 @@ export function mountViceWorld({
 
   function setWantedLevel(level) {
     const prev = wanted;
-    wanted = clamp(Math.round(level), 0, 5);
+    wanted = clamp(Math.round(level), 0, 6);
     wantedDecayTimer = 0;
     if (wanted > profile.stats.maxWantedSurvived) {
       profile.stats.maxWantedSurvived = wanted;
@@ -555,29 +642,138 @@ export function mountViceWorld({
     wantedStarsNodes.forEach((node, idx) => {
       node.classList.toggle('is-active', idx < wanted);
     });
-    if (wanted > 0 && prev === 0) {
-      toast?.('Polícia VCPD alertada! Fuja ou entre numa Oficina Neon Customs.');
+    if (wanted > 0) {
+      surrenderBtn.removeAttribute('hidden');
+      if (prev === 0) {
+        toast?.('Polícia VCPD em perseguição! Meta fuga, enfrente ou toque em SE RENDER.');
+      }
+    } else {
+      surrenderBtn.setAttribute('hidden', 'hidden');
+      // Recolhe policiais desembarcados quando a perseguição termina
+      for (let i = npcs.length - 1; i >= 0; i -= 1) {
+        if (npcs[i].isPolice) {
+          engine.scene.remove(npcs[i].mesh.root);
+          npcs.splice(i, 1);
+        }
+      }
     }
-    // Posiciona viaturas ativas nas redondezas quando estrelas sobem
+
     const activeUnits = Math.min(copCars.length, wanted);
     for (let i = 0; i < copCars.length; i += 1) {
       const cc = copCars[i];
       if (i < activeUnits) {
         if (!cc.mesh.root.visible) {
-          const angle = Math.random() * Math.PI * 2;
-          cc.x = clamp(player.x + Math.cos(angle) * 78, -440, 320);
-          cc.z = clamp(player.z + Math.sin(angle) * 78, -430, 420);
+          const angle = (i / Math.max(1, activeUnits)) * Math.PI * 2 + Math.random() * 0.5;
+          cc.x = clamp(player.x + Math.cos(angle) * 72, -520, 330);
+          cc.z = clamp(player.z + Math.sin(angle) * 72, -760, 760);
           cc.hp = cc.maxHp;
           cc.speed = 18;
+          cc.hasDeployedOfficer = false;
+          cc.mesh.setDoorAngle?.(0);
           cc.mesh.root.visible = true;
         }
       } else if (!cc.isPlayerDriving) {
+        cc.hasDeployedOfficer = false;
+        cc.mesh.setDoorAngle?.(0);
         cc.mesh.root.visible = false;
       }
     }
   }
 
-  // ---------------- Armas, Personagens e Rádio ----------------
+  // ---------------- Rendição Voluntária (`SE RENDER`) ----------------
+  function surrenderToPolice() {
+    if (wanted <= 0 || player.surrenderTimer > 0 || player.ferrisRide) return;
+    if (player.inVehicle) {
+      toggleVehicle({ instant: true });
+    }
+    player.surrenderTimer = 2.1;
+    uiClick();
+    toast?.('🙌 Rafael levantou as mãos e se rendeu à Polícia VCPD...');
+  }
+
+  // ---------------- Roubo do Cofre do Banco Nacional -> 6 ESTRELAS IMEDIATAS! ----------------
+  function robBankVault() {
+    if (bankVaultCooldown > 0) {
+      toast?.(`Cofre em bloqueio térmico! Aguarde ${Math.ceil(bankVaultCooldown)}s.`);
+      return false;
+    }
+    bankVaultCooldown = 75;
+    const lootAmount = 50000;
+    profile.money += lootAmount;
+    profile.stats.banksRobbed = (profile.stats.banksRobbed || 0) + 1;
+    saveProfile(profile);
+    city.lootGroup.visible = false;
+    playMissionFanfare();
+    setWantedLevel(6); // 6 ESTRELAS MÁXIMAS NA HORA!
+    updateHudPills();
+    showSplash(
+      '★★★★★★ COFRE ARROMBADO!',
+      `+$${lootAmount.toLocaleString('pt-BR')} roubados! Alerta Máximo 6 Estrelas VCPD — META FUGA!`,
+      '#ffd166',
+      4200
+    );
+    return true;
+  }
+
+  // ---------------- Roda-Gigante 3D Real ($70 — embarca na cabine e gira de verdade sem tela preta!) ----------------
+  function boardFerrisWheel() {
+    if (player.ferrisRide) {
+      // Permite desembarcar de volta no píer quando quiser
+      if (playerMesh.root.parent !== engine.scene) engine.scene.add(playerMesh.root);
+      player.ferrisRide = null;
+      player.x = FERRIS_WHEEL.boardX;
+      player.y = FERRIS_WHEEL.baseY;
+      player.z = FERRIS_WHEEL.boardZ;
+      playerMesh.root.position.set(player.x, player.y, player.z);
+      playerMesh.root.rotation.set(0, Math.PI, 0);
+      crosshair.style.display = '';
+      toast?.('Você desembarcou no Píer de Vice Beach!');
+      return true;
+    }
+    if (player.inVehicle) {
+      toast?.('Saia do veículo antes de embarcar na Roda-Gigante!');
+      return false;
+    }
+    if (profile.money < FERRIS_WHEEL.ticketPrice) {
+      toast?.(`Você precisa de $${FERRIS_WHEEL.ticketPrice} para o ingresso da Roda-Gigante!`);
+      return false;
+    }
+
+    profile.money -= FERRIS_WHEEL.ticketPrice;
+    profile.stats.ferrisRides = (profile.stats.ferrisRides || 0) + 1;
+    saveProfile(profile);
+    updateHudPills();
+    uiClick();
+
+    // Escolhe a cabine que está mais baixa (próxima à plataforma de embarque no Píer!)
+    let bestIdx = 0;
+    let lowestY = Infinity;
+    const tmpWorld = new THREE.Vector3();
+    city.ferrisCabins.forEach((cab, idx) => {
+      cab.seatAnchor.getWorldPosition(tmpWorld);
+      if (tmpWorld.y < lowestY) {
+        lowestY = tmpWorld.y;
+        bestIdx = idx;
+      }
+    });
+
+    const chosenCabin = city.ferrisCabins[bestIdx];
+    chosenCabin.seatAnchor.add(playerMesh.root);
+    playerMesh.root.position.set(0, 0.05, 0);
+    playerMesh.root.rotation.set(0, 0, 0);
+    playerMesh.root.visible = true;
+    crosshair.style.display = 'none';
+
+    player.ferrisRide = {
+      cabinIdx: bestIdx,
+      timer: 0,
+      duration: 26.5 // Uma volta panorâmica completa real de ~26s (arraste a tela para olhar 360°!)
+    };
+    toast?.(`🎡 Ingresso pago (-$${FERRIS_WHEEL.ticketPrice})! Rafael embarcou na cabine — gire a câmera para curtir a vista!`);
+    return true;
+  }
+
+  // ---------------- Armas, Protagonista Rafael e Rádio ----------------
   function ownedWeaponList() {
     return WEAPONS.filter(w => profile.ownedWeapons.includes(w.id));
   }
@@ -591,7 +787,7 @@ export function mountViceWorld({
     const w = currentWeapon();
     const ammoTxt = w.ammoCost ? ` · ${profile.ammo[w.id] ?? 0}` : '';
     weaponBtn.textContent = `${w.name}${ammoTxt}`;
-    charBtn.textContent = protagonist.name.split(' ')[0].toUpperCase();
+    charBtn.textContent = 'RAFAEL';
 
     const st = RADIO_STATIONS.find(r => r.id === profile.radioStation) || RADIO_STATIONS[0];
     radioBtn.textContent = player.inVehicle ? `📻 ${st.name.split(' ')[0]}` : '📻 RÁDIO';
@@ -602,24 +798,6 @@ export function mountViceWorld({
     const list = ownedWeaponList();
     player.weaponIndex = (player.weaponIndex + 1) % list.length;
     uiClick();
-    updateHudPills();
-  }
-
-  function switchProtagonist() {
-    const nextId = protagonist.id === 'lucia' ? 'jason' : 'lucia';
-    protagonist = getCharacter(nextId);
-    profile.characterId = nextId;
-    player.maxHealth = protagonist.maxHealth;
-    player.health = Math.min(player.maxHealth, player.health + 20);
-    playerMesh.setColors({
-      top: protagonist.outfitTop,
-      bottom: protagonist.outfitBottom,
-      skin: protagonist.skin,
-      hair: protagonist.hair
-    });
-    saveProfile(profile);
-    uiClick();
-    toast?.(`Protagonista ativo: ${protagonist.name}`);
     updateHudPills();
   }
 
@@ -824,6 +1002,7 @@ export function mountViceWorld({
     }
 
     player.fireCooldown = w.fireRate;
+    player.muzzleFlashTimer = 0.065;
     playGunshot(w.id);
     updateHudPills();
 
@@ -980,11 +1159,16 @@ export function mountViceWorld({
       );
       body.append(fullMapCanvas, legend);
       requestAnimationFrame(() => {
-        drawFullCityMap(fullMapCanvas, {
-          playerX: activeX,
-          playerZ: activeZ,
-          target: currentBeaconTarget()
-        });
+        const ctxMap = fullMapCanvas.getContext('2d');
+        if (ctxMap) {
+          renderFullCityMap(ctxMap, {
+            width: fullMapCanvas.width,
+            height: fullMapCanvas.height,
+            playerX: activeX,
+            playerZ: activeZ,
+            target: currentBeaconTarget()
+          });
+        }
       });
     } else if (tab === 'missions') {
       const list = el('div', { class: 'vc-card-grid' },
@@ -1260,9 +1444,14 @@ export function mountViceWorld({
     return v;
   }
 
-  // Liga cliques dos botões de topo do HUD
+  // Liga cliques dos botões de topo e ações contextuais do HUD
+  let activeContextCallback = null;
+  contextActionBtn.addEventListener('click', () => {
+    if (activeContextCallback) activeContextCallback();
+  });
+
   weaponBtn.addEventListener('click', cycleWeapon);
-  charBtn.addEventListener('click', switchProtagonist);
+  surrenderBtn.addEventListener('click', surrenderToPolice);
   radioBtn.addEventListener('click', cycleRadio);
   garageBtn.addEventListener('click', () => openOverlay('garage3d'));
   mapBtn.addEventListener('click', () => openOverlay('map'));
@@ -1274,10 +1463,13 @@ export function mountViceWorld({
     host: worldRoot,
     sensitivity: profile.settings.touchSensitivity || 1.0,
     onAction: action => {
-      if (action === 'toggle-vehicle') toggleVehicle();
-      else if (action === 'cycle-radio') cycleRadio();
+      if (action === 'toggle-vehicle') {
+        if (player.ferrisRide) boardFerrisWheel();
+        else if (activeContextCallback && !player.inVehicle && !nearestEnterableVehicle(5.8)) activeContextCallback();
+        else toggleVehicle();
+      } else if (action === 'cycle-radio') cycleRadio();
       else if (action === 'cycle-weapon') cycleWeapon();
-      else if (action === 'switch-character') switchProtagonist();
+      else if (action === 'surrender') surrenderToPolice();
       else if (action === 'open-garage') openOverlay('garage3d');
       else if (action === 'open-map') openOverlay('map');
       else if (action === 'pause') {
@@ -1286,7 +1478,7 @@ export function mountViceWorld({
       } else if (action === 'horn') {
         if (player.inVehicle) playHorn(player.inVehicle.spec.isPolice);
       } else if (action === 'jump') {
-        if (!player.inVehicle && player.onGround) {
+        if (!player.inVehicle && !player.ferrisRide && player.onGround) {
           player.vy = 6.8;
           player.onGround = false;
         }
@@ -1298,6 +1490,12 @@ export function mountViceWorld({
 
   // ---------------- Respawn no Hospital / Delegacia ----------------
   function respawnPlayer(reason = 'WASTED · HOSPITALIZADO') {
+    if (player.ferrisRide) {
+      if (playerMesh.root.parent !== engine.scene) engine.scene.add(playerMesh.root);
+      player.ferrisRide = null;
+      crosshair.style.display = '';
+    }
+    player.surrenderTimer = 0;
     if (player.doorTransition) {
       player.doorTransition.vehicle?.mesh.setDoorAngle?.(0);
       player.doorTransition = null;
@@ -1312,7 +1510,7 @@ export function mountViceWorld({
     player.y = 0;
     player.health = player.maxHealth;
     player.armor = Math.max(25, player.armor);
-    const fee = Math.min(profile.money, 250);
+    const fee = Math.min(profile.money, reason.includes('RENDIÇÃO') ? 150 : 250);
     profile.money -= fee;
     setWantedLevel(0);
     if (missionStageIndex >= 0) {
@@ -1325,6 +1523,7 @@ export function mountViceWorld({
 
   // ---------------- Loop Físico Principal (`tick`) ----------------
   let lastDistrictId = '';
+  const ferrisSeatWorldPos = new THREE.Vector3();
 
   function tick(dt) {
     if (paused) return;
@@ -1332,6 +1531,11 @@ export function mountViceWorld({
     elapsed += step;
     if (garageCooldown > 0) garageCooldown -= step;
     if (player.fireCooldown > 0) player.fireCooldown -= step;
+    if (player.muzzleFlashTimer > 0) player.muzzleFlashTimer = Math.max(0, player.muzzleFlashTimer - step);
+    if (bankVaultCooldown > 0) {
+      bankVaultCooldown = Math.max(0, bankVaultCooldown - step);
+      if (bankVaultCooldown <= 0) city.lootGroup.visible = true;
+    }
 
     // Relógio de Vice Leonida: Dia -> Noite em exatos 10 minutos (600s) e Noite -> Dia em 10 minutos!
     if (profile.settings.timeMode === 'dynamic') {
@@ -1383,8 +1587,8 @@ export function mountViceWorld({
       let crashedBike = false;
       if (col.collided) {
         if (preImpactSpeed > 11) v.hp = Math.max(0, v.hp - preImpactSpeed * 0.85);
-        v.x = clamp(col.x, -545, 452);
-        v.z = clamp(col.z, -505, 505);
+        v.x = clamp(col.x, -MAP_HALF + 20, MAP_HALF - 20);
+        v.z = clamp(col.z, -MAP_HALF + 20, MAP_HALF - 20);
         v.mesh.root.position.set(v.x, 0, v.z);
         // Se estiver de moto e bater forte na parede/prédio/casa, o personagem voa e cai no chão!
         if (spec.isBike && preImpactSpeed >= 10.5) {
@@ -1394,8 +1598,8 @@ export function mountViceWorld({
           v.speed *= -0.28;
         }
       } else {
-        v.x = clamp(col.x, -545, 452);
-        v.z = clamp(col.z, -505, 505);
+        v.x = clamp(col.x, -MAP_HALF + 20, MAP_HALF - 20);
+        v.z = clamp(col.z, -MAP_HALF + 20, MAP_HALF - 20);
       }
 
       // Colisão contra carros estacionados na rua/calçada (também derruba a moto ou empurra o carro!)
@@ -1537,6 +1741,37 @@ export function mountViceWorld({
           player.doorTransition = null;
         }
       }
+    } else if (player.surrenderTimer > 0) {
+      // Estado de Rendição Voluntária (`SE RENDER`): Rafael com as mãos levantadas acima da cabeça!
+      player.surrenderTimer -= step;
+      playerMesh.root.position.set(player.x, 0, player.z);
+      playerMesh.root.rotation.y = player.yaw;
+      playerMesh.animate(step, 0, false, false, { mode: 'surrender' });
+      contextActionBtn.setAttribute('hidden', 'hidden');
+      activeContextCallback = null;
+      if (player.surrenderTimer <= 0) {
+        respawnPlayer('DETIDO · RENDIÇÃO À VCPD');
+      }
+    } else if (player.ferrisRide) {
+      // Roda-Gigante 3D Real ($70): Rafael sentado dentro da cabine enquanto ela gira em tempo real lá no alto!
+      player.ferrisRide.timer += step;
+      const cab = city.ferrisCabins[player.ferrisRide.cabinIdx];
+      cab.seatAnchor.getWorldPosition(ferrisSeatWorldPos);
+      player.x = ferrisSeatWorldPos.x;
+      player.y = ferrisSeatWorldPos.y;
+      player.z = ferrisSeatWorldPos.z;
+      playerMesh.root.position.set(0, 0.05, 0);
+      playerMesh.root.rotation.set(0, 0, 0);
+      playerMesh.animate(step, 0, false, false, { mode: 'ferrisSit' });
+
+      contextActionBtn.removeAttribute('hidden');
+      contextActionBtn.textContent = '🎡 SAIR DA RODA-GIGANTE (F)';
+      activeContextCallback = boardFerrisWheel;
+      controls.setCarButtonPrompt('SAIR CABINE');
+
+      if (player.ferrisRide.timer >= player.ferrisRide.duration && ferrisSeatWorldPos.y < FERRIS_WHEEL.baseY + 5.8) {
+        boardFerrisWheel();
+      }
     } else if (player.ragdollTimer > 0) {
       // Estado de Queda / Ragdoll após batida de moto ou atropelamento!
       player.ragdollTimer = Math.max(0, player.ragdollTimer - step);
@@ -1546,8 +1781,8 @@ export function mountViceWorld({
         0.52
       );
       if (!isWaterAt(slideCol.x, slideCol.z)) {
-        player.x = clamp(slideCol.x, -545, 452);
-        player.z = clamp(slideCol.z, -505, 505);
+        player.x = clamp(slideCol.x, -MAP_HALF + 20, MAP_HALF - 20);
+        player.z = clamp(slideCol.z, -MAP_HALF + 20, MAP_HALF - 20);
       }
       if (slideCol.collided) {
         player.ragdollVx *= -0.35;
@@ -1570,7 +1805,7 @@ export function mountViceWorld({
       playerMesh.root.rotation.y = player.yaw;
       playerMesh.animate(step, 0, false, false, { mode: 'ragdoll', ragdollTime: ragElapsed });
     } else {
-      // A Pé (com caminhada/corrida biomecânica + pulo + colisão contra prédios, casas e carros!)
+      // A Pé (com caminhada/corrida biomecânica + pegadas na areia + armas 3D realistas!)
       const mag = Math.min(1, Math.hypot(input.moveX, input.moveY));
       const baseSpeed = (input.sprint ? 8.8 : 5.2) * protagonist.speedBonus;
       let actualSpeed = 0;
@@ -1580,6 +1815,8 @@ export function mountViceWorld({
         const worldAngle = wrapAngle(camYaw + localAngle);
         player.yaw = worldAngle;
         actualSpeed = baseSpeed * mag;
+        const prevX = player.x;
+        const prevZ = player.z;
         let nx = player.x + Math.sin(worldAngle) * actualSpeed * step;
         let nz = player.z + Math.cos(worldAngle) * actualSpeed * step;
 
@@ -1595,21 +1832,43 @@ export function mountViceWorld({
         }
 
         const col = resolveBuildingCollisions(nx, nz, 0.52);
-        if (!isWaterAt(col.x, col.z)) {
-          player.x = clamp(col.x, -545, 452);
-          player.z = clamp(col.z, -505, 505);
+        // No Píer da Roda-Gigante (X = 342..512, |Z - (-140)| < 14), Rafael caminha sobre o deck de madeira acima do mar!
+        const onPierDeck = col.x >= 342 && col.x <= 512 && Math.abs(col.z - FERRIS_WHEEL.z) < 13.5;
+        if (onPierDeck || !isWaterAt(col.x, col.z)) {
+          player.x = clamp(col.x, -MAP_HALF + 20, MAP_HALF - 20);
+          player.z = clamp(col.z, -MAP_HALF + 20, MAP_HALF - 20);
+        }
+
+        // Pegadas na areia quando Rafael caminha/corre na faixa de areia de Vice Beach (fora do Píer)!
+        const movedStep = Math.hypot(player.x - prevX, player.z - prevZ);
+        const onBeachSand = !onPierDeck && player.onGround
+          && player.x >= BEACH_SAND_X + 1.5 && player.x <= OCEAN_WATER_X - 0.5
+          && Math.abs(player.z) < 480;
+        if (onBeachSand && movedStep > 0.01) {
+          player.footprintDistAcc += movedStep;
+          if (player.footprintDistAcc >= 0.85) {
+            player.footprintDistAcc = 0;
+            player.lastFootLeft = !player.lastFootLeft;
+            city.addSandFootprint(player.x, player.z, player.yaw, player.lastFootLeft);
+          }
         }
       }
 
+      // Altura do piso (sobe suavemente no deck do Píer da Roda-Gigante!)
+      const onPierNow = player.x >= 342 && player.x <= 512 && Math.abs(player.z - FERRIS_WHEEL.z) < 13.5;
+      const groundLevelY = onPierNow ? FERRIS_WHEEL.baseY : 0;
+
       // Gravidade e pulo
-      if (!player.onGround || player.y > 0) {
+      if (!player.onGround || player.y > groundLevelY) {
         player.y += player.vy * step;
         player.vy -= 18.5 * step;
-        if (player.y <= 0) {
-          player.y = 0;
+        if (player.y <= groundLevelY) {
+          player.y = groundLevelY;
           player.vy = 0;
           player.onGround = true;
         }
+      } else {
+        player.y = groundLevelY;
       }
 
       if (input.firing) fireWeapon();
@@ -1622,11 +1881,39 @@ export function mountViceWorld({
         actualSpeed,
         input.firing || player.fireCooldown > 0,
         w.id !== 'fist',
-        { mode: player.onGround ? 'foot' : 'jump', steer: input.moveX }
+        {
+          mode: player.onGround ? 'foot' : 'jump',
+          steer: input.moveX,
+          weaponId: w.id,
+          weaponGrip: w.grip || 'none',
+          muzzleFlash: player.muzzleFlashTimer > 0
+        }
       );
+
+      // Interações contextuais a pé: Cofre do Banco (6 estrelas!) e Roda-Gigante ($70)!
+      const dVault = Math.hypot(player.x - BANK_INTERIOR.vaultX, player.z - BANK_INTERIOR.vaultZ);
+      const dFerris = Math.hypot(player.x - FERRIS_WHEEL.boardX, player.z - FERRIS_WHEEL.boardZ);
+
+      if (dVault < BANK_INTERIOR.vaultRadius + 1.4 && bankVaultCooldown <= 0) {
+        contextActionBtn.removeAttribute('hidden');
+        contextActionBtn.textContent = '💰 ROUBAR COFRE (+$50.000 · 6 ESTRELAS!) [F]';
+        activeContextCallback = robBankVault;
+      } else if (dFerris < 8.5) {
+        contextActionBtn.removeAttribute('hidden');
+        contextActionBtn.textContent = `🎡 ANDAR NA RODA-GIGANTE ($${FERRIS_WHEEL.ticketPrice}) [F]`;
+        activeContextCallback = boardFerrisWheel;
+      } else {
+        contextActionBtn.setAttribute('hidden', 'hidden');
+        activeContextCallback = null;
+      }
 
       const nearCar = nearestEnterableVehicle(6.5);
       controls.setCarButtonPrompt(nearCar ? `ENTRAR (${nearCar.spec.name.split(' ')[0].toUpperCase()})` : 'ENTRAR');
+    }
+
+    if (player.inVehicle || player.doorTransition) {
+      contextActionBtn.setAttribute('hidden', 'hidden');
+      activeContextCallback = null;
     }
 
     // 2. Tráfego Civil Inteligente (freia atrás de outros carros/ônibus e NUNCA gruda um no outro!)
@@ -1765,53 +2052,162 @@ export function mountViceWorld({
       v.mesh.updateVisuals(step, v.speed, elapsed, false, v.hp / v.maxHp, 0);
     }
 
-    // 3. Perseguição Policial VCPD (Viaturas)
+    // 3. Perseguição Policial VCPD Reformulada:
+    //    - Distância tática de perseguição (~13m a ~18m, sem empilhar no para-choque!);
+    //    - Colisão elástica real sem grudar nunca no carro do jogador (dá para meter fuga livremente!);
+    //    - Quando Rafael está a pé, os policiais estacionam a viatura, abrem a porta, descem armados e trocam tiros a pé!
     const activeCopsForRadar = [];
+    const activeFootCopsForRadar = [];
     if (wanted > 0) {
       let seenByCop = false;
-      for (const cc of copCars) {
+      for (let cIdx = 0; cIdx < copCars.length; cIdx += 1) {
+        const cc = copCars[cIdx];
         if (!cc.mesh.root.visible || cc.isPlayerDriving || cc.hp <= 0) continue;
         activeCopsForRadar.push(cc);
+        if (cc.ramCooldown > 0) cc.ramCooldown = Math.max(0, cc.ramCooldown - step);
+
         const dx = player.x - cc.x;
         const dz = player.z - cc.z;
         const dist = Math.hypot(dx, dz);
-        if (dist < 95) seenByCop = true;
+        if (dist < 115) seenByCop = true;
 
-        if (dist > 175) {
-          // Reposiciona mais perto para manter perseguição emocionante
-          const ang = Math.random() * Math.PI * 2;
-          cc.x = clamp(player.x + Math.cos(ang) * 90, -430, 320);
-          cc.z = clamp(player.z + Math.sin(ang) * 90, -420, 420);
+        if (dist > 210 && !cc.hasDeployedOfficer) {
+          const ang = (cIdx / copCars.length) * Math.PI * 2 + Math.random() * 0.4;
+          cc.x = clamp(player.x + Math.cos(ang) * 95, -520, 330);
+          cc.z = clamp(player.z + Math.sin(ang) * 95, -760, 760);
         }
 
-        const desiredYaw = Math.atan2(dx, dz);
-        const diff = wrapAngle(desiredYaw - cc.yaw);
-        cc.yaw = wrapAngle(cc.yaw + clamp(diff, -2.2 * step, 2.2 * step));
-        const targetSpeed = dist > 9 ? (21 + wanted * 3.2) : 6;
-        cc.speed += (targetSpeed - cc.speed) * Math.min(1, step * 2.5);
+        // Se o policial desta viatura já desembarcou e Rafael voltou para um carro longe (>32m), reembarca!
+        if (cc.hasDeployedOfficer) {
+          cc.speed *= Math.max(0, 1 - 4.5 * step);
+          if (player.inVehicle && dist > 32) {
+            cc.hasDeployedOfficer = false;
+            cc.mesh.setDoorAngle?.(0);
+            for (let k = npcs.length - 1; k >= 0; k -= 1) {
+              if (npcs[k].parentCar === cc) {
+                engine.scene.remove(npcs[k].mesh.root);
+                npcs.splice(k, 1);
+              }
+            }
+          }
+          cc.mesh.root.position.set(cc.x, 0, cc.z);
+          cc.mesh.root.rotation.y = cc.yaw;
+          cc.mesh.updateVisuals(step, cc.speed, elapsed, true, cc.hp / cc.maxHp);
+          continue;
+        }
+
+        // Se Rafael está A PÉ (ex.: saindo do carro para trocar tiro ou fugindo do Banco!) e a viatura chegou a < 24m:
+        // a viatura freia, abre a porta e os policiais saem armados para trocar tiro!
+        if (!player.inVehicle && !player.ferrisRide && dist < 24 && dist > 7.5) {
+          cc.speed = 0;
+          cc.hasDeployedOfficer = true;
+          cc.mesh.setDoorAngle?.(0.92);
+          const geom = computeVehicleDoorGeometry(cc);
+          const safeDoor = resolveBuildingCollisions(geom.doorX, geom.doorZ, 0.6);
+          spawnNpc({
+            x: safeDoor.x,
+            z: safeDoor.z,
+            isPolice: true,
+            fixedYaw: Math.atan2(dx, dz),
+            parentCar: cc
+          });
+          // Em 5 ou 6 estrelas, sai também o parceiro tático pelo lado direito da viatura!
+          if (wanted >= 5) {
+            const rightX = cc.x - Math.cos(cc.yaw) * 1.9;
+            const rightZ = cc.z + Math.sin(cc.yaw) * 1.9;
+            const safeRight = resolveBuildingCollisions(rightX, rightZ, 0.6);
+            spawnNpc({
+              x: safeRight.x,
+              z: safeRight.z,
+              isPolice: true,
+              fixedYaw: Math.atan2(dx, dz),
+              parentCar: cc
+            });
+          }
+          cc.mesh.root.position.set(cc.x, 0, cc.z);
+          cc.mesh.root.rotation.y = cc.yaw;
+          cc.mesh.updateVisuals(step, 0, elapsed, true, cc.hp / cc.maxHp);
+          continue;
+        }
+
+        // Mirar num ponto de escolta tática desplazado lateralmente por viatura para manter distância e NÃO grudar!
+        const flankSign = (cIdx % 2 === 0 ? 1 : -1);
+        const standoffDist = player.inVehicle ? (13.5 + (cIdx % 3) * 3.5) : 15.0;
+        const pYaw = player.inVehicle ? player.inVehicle.yaw : player.yaw;
+        const targetX = player.x - Math.sin(pYaw) * standoffDist + Math.cos(pYaw) * flankSign * (3.2 + cIdx * 1.1);
+        const targetZ = player.z - Math.cos(pYaw) * standoffDist - Math.sin(pYaw) * flankSign * (3.2 + cIdx * 1.1);
+
+        const tdx = targetX - cc.x;
+        const tdz = targetZ - cc.z;
+        const distToSlot = Math.hypot(tdx, tdz);
+
+        if (cc.ramCooldown <= 0) {
+          const desiredYaw = dist > standoffDist + 4 ? Math.atan2(tdx, tdz) : Math.atan2(dx, dz);
+          const diff = wrapAngle(desiredYaw - cc.yaw);
+          cc.yaw = wrapAngle(cc.yaw + clamp(diff, -2.35 * step, 2.35 * step));
+        }
+
+        const playerSpd = player.inVehicle ? Math.abs(player.inVehicle.speed) : 5.5;
+        let targetSpeed = 0;
+        if (dist < 8.8) {
+          // Muito perto: desacelera / recua levemente para manter distância de perseguição sem colar!
+          targetSpeed = Math.max(0, playerSpd * 0.65 - 4);
+        } else if (distToSlot > 8) {
+          targetSpeed = Math.min(39 + wanted * 1.2, Math.max(20, playerSpd + 6 + wanted * 1.4));
+        } else {
+          targetSpeed = Math.max(8, playerSpd * 0.96);
+        }
+
+        cc.speed += (targetSpeed - cc.speed) * Math.min(1, step * 3.2);
 
         const nx = cc.x + Math.sin(cc.yaw) * cc.speed * step;
         const nz = cc.z + Math.cos(cc.yaw) * cc.speed * step;
-        const col = resolveBuildingCollisions(nx, nz, 1.2);
-        if (col.collided) cc.yaw = wrapAngle(cc.yaw + 0.9);
+        const col = resolveBuildingCollisions(nx, nz, 1.25);
+        if (col.collided) {
+          cc.yaw = wrapAngle(cc.yaw + 0.95);
+          cc.speed *= 0.45;
+        }
         cc.x = col.x;
         cc.z = col.z;
 
-        // Colisão tática contra o jogador (derruba se estiver de moto em velocidade!)
-        if (dist < 3.8) {
-          if (player.inVehicle) {
-            if (player.inVehicle.spec.isBike && (Math.abs(cc.speed) > 9 || Math.abs(player.inVehicle.speed) > 9)) {
-              const pushX = (player.x - cc.x) / Math.max(0.1, dist);
-              const pushZ = (player.z - cc.z) / Math.max(0.1, dist);
-              ejectFromBikeCrash(player.inVehicle, Math.max(12, Math.abs(cc.speed)), pushX, pushZ);
+        // Separação entre as próprias viaturas policiais para nunca empilharem umas nas outras!
+        for (let j = 0; j < copCars.length; j += 1) {
+          if (j === cIdx || !copCars[j].mesh.root.visible) continue;
+          const o = copCars[j];
+          const cdx = cc.x - o.x;
+          const cdz = cc.z - o.z;
+          const cDist = Math.hypot(cdx, cdz);
+          if (cDist < 5.6) {
+            const cnx = cdx / Math.max(0.1, cDist);
+            const cnz = cdz / Math.max(0.1, cDist);
+            cc.x += cnx * (5.6 - cDist) * 0.55;
+            cc.z += cnz * (5.6 - cDist) * 0.55;
+          }
+        }
+
+        // Colisão Física Limpa e Anti-Grude contra o veículo do jogador (permite meter fuga sem travar!)
+        if (player.inVehicle) {
+          const pv = player.inVehicle;
+          const pDist = Math.hypot(pv.x - cc.x, pv.z - cc.z);
+          const minSep = (pv.spec.width + cc.spec.width) * 0.56 + 1.35;
+          if (pDist < minSep) {
+            const pushX = (pv.x - cc.x) / Math.max(0.1, pDist);
+            const pushZ = (pv.z - cc.z) / Math.max(0.1, pDist);
+            const overlap = minSep - pDist + 0.45;
+            // Empurra a viatura para trás com impulso firme e libera o carro do jogador imediatamente!
+            pv.x += pushX * overlap * 0.35;
+            pv.z += pushZ * overlap * 0.35;
+            cc.x -= pushX * overlap * 0.85;
+            cc.z -= pushZ * overlap * 0.85;
+            cc.speed = -5.5;
+            cc.ramCooldown = 1.15; // Impede a viatura de acelerar contra o carro por 1.15s após o toque!
+
+            if (pv.spec.isBike && (Math.abs(cc.speed) > 12 || Math.abs(pv.speed) > 12)) {
+              ejectFromBikeCrash(pv, 13, pushX, pushZ);
             } else {
-              player.inVehicle.hp = Math.max(0, player.inVehicle.hp - 14 * step);
-              player.inVehicle.speed *= 0.92;
+              pv.hp = Math.max(0, pv.hp - 4.5);
+              pv.speed *= 0.94;
             }
-          } else {
-            const dmg = (8 + wanted * 2.5) * step;
-            if (player.armor > 0) player.armor = Math.max(0, player.armor - dmg);
-            else player.health -= dmg;
           }
         }
 
@@ -1830,33 +2226,119 @@ export function mountViceWorld({
       }
     }
 
-    // 4. Pedestres Civis (sempre nas calçadas e calçadão, nunca andando no meio da pista!)
+    // 4. Pedestres Civis, Banhistas/Vôlei na Praia + Policiais VCPD Táticos Trocando Tiros a Pé!
     for (const npc of npcs) {
       if (!npc.alive) {
         npc.respawnTimer -= step;
-        if (npc.respawnTimer <= 0) {
+        if (npc.respawnTimer <= 0 && !npc.isPolice) {
           npc.alive = true;
-          npc.hp = npc.isPolice ? 90 : 50;
+          npc.hp = 50;
           npc.mesh.root.rotation.x = 0;
-          npc.mesh.root.position.y = 0;
-          const nextPos = snapToSidewalk(npc.sidewalkX ?? npc.x, clamp(player.z + (Math.random() > 0.5 ? 85 : -85), -410, 410));
-          npc.x = nextPos.x;
-          npc.z = nextPos.z;
+          npc.mesh.root.position.y = npc.activity === 'sunbathe' ? 0.24 : 0;
         }
         continue;
       }
 
-      // Atropelamento caso o jogador suba na calçada em alta velocidade
+      // Atropelamento caso o jogador suba na calçada/areia ou atinja policial em alta velocidade
       if (player.inVehicle && Math.abs(player.inVehicle.speed) > 9) {
         const dCar = Math.hypot(npc.x - player.inVehicle.x, npc.z - player.inVehicle.z);
-        if (dCar < 2.1) {
+        if (dCar < 2.15) {
           npc.alive = false;
-          npc.respawnTimer = 14;
+          npc.respawnTimer = 16;
           npc.mesh.root.rotation.x = -Math.PI / 2;
           npc.mesh.root.position.y = 0.2;
-          if (wanted < 1) setWantedLevel(1);
+          if (npc.isPolice && wanted < 3) setWantedLevel(3);
+          else if (wanted < 1) setWantedLevel(1);
           continue;
         }
+      }
+
+      // 4a. Policiais VCPD desembarcados a pé: avançam taticamente até distância de tiro e trocam tiros com Rafael!
+      if (npc.isPolice) {
+        activeFootCopsForRadar.push(npc);
+        if (npc.muzzleTimer > 0) npc.muzzleTimer = Math.max(0, npc.muzzleTimer - step);
+
+        const dx = player.x - npc.x;
+        const dz = player.z - npc.z;
+        const dist = Math.hypot(dx, dz);
+        npc.yaw = Math.atan2(dx, dz);
+
+        let moveSpd = 0;
+        if (dist > 14.5) {
+          moveSpd = 4.4;
+          const col = resolveBuildingCollisions(
+            npc.x + Math.sin(npc.yaw) * moveSpd * step,
+            npc.z + Math.cos(npc.yaw) * moveSpd * step,
+            0.55
+          );
+          if (!isWaterAt(col.x, col.z)) {
+            npc.x = col.x;
+            npc.z = col.z;
+          }
+        } else if (dist < 7.0) {
+          moveSpd = 2.2;
+          const col = resolveBuildingCollisions(
+            npc.x - Math.sin(npc.yaw) * moveSpd * step,
+            npc.z - Math.cos(npc.yaw) * moveSpd * step,
+            0.55
+          );
+          npc.x = col.x;
+          npc.z = col.z;
+        }
+
+        // Disparo policial real com traçante luminoso contra Rafael ou contra o carro de fuga!
+        npc.shootTimer -= step;
+        if (npc.shootTimer <= 0 && dist < 38 && player.surrenderTimer <= 0 && !player.ferrisRide) {
+          npc.shootTimer = Math.max(0.55, 1.35 - wanted * 0.12) + Math.random() * 0.35;
+          npc.muzzleTimer = 0.07;
+          const spread = (Math.random() - 0.5) * 0.16;
+          const shotYaw = npc.yaw + spread;
+          const sx = Math.sin(shotYaw);
+          const sz = Math.cos(shotYaw);
+          addTracer(
+            npc.x + sx * 0.5,
+            1.32,
+            npc.z + sz * 0.5,
+            npc.x + sx * Math.min(dist + 2, 34),
+            1.22,
+            npc.z + sz * Math.min(dist + 2, 34),
+            '#ff9f1c'
+          );
+          playGunshot(npc.weaponId === 'rifle' ? 'rifle' : 'pistol');
+
+          // Probabilidade realista de acerto (permite esquivar correndo/pulando ou meter fuga!)
+          if (Math.random() < 0.48) {
+            const shotDmg = npc.weaponId === 'rifle' ? 7 : 4.5;
+            if (player.inVehicle) {
+              player.inVehicle.hp = Math.max(0, player.inVehicle.hp - shotDmg * 1.4);
+            } else if (player.armor > 0) {
+              player.armor = Math.max(0, player.armor - shotDmg);
+            } else {
+              player.health -= shotDmg;
+            }
+          }
+        }
+
+        npc.mesh.root.position.set(npc.x, 0, npc.z);
+        npc.mesh.root.rotation.y = npc.yaw;
+        npc.mesh.animate(step, moveSpd, true, true, {
+          weaponId: npc.weaponId,
+          weaponGrip: npc.weaponId === 'rifle' ? 'rifle' : 'pistol',
+          muzzleFlash: npc.muzzleTimer > 0
+        });
+        continue;
+      }
+
+      // 4b. Banhistas nas cadeiras de sol, Vôlei de Praia e Roda de Altinha!
+      if (npc.activity === 'sunbathe' || npc.activity === 'volleyball' || npc.activity === 'altinha') {
+        if (npc.panicTimer <= 0) {
+          npc.mesh.root.position.set(npc.x, npc.activity === 'sunbathe' ? 0.24 : 0, npc.z);
+          npc.mesh.root.rotation.y = npc.yaw;
+          npc.mesh.animate(step, 0, false, false, { activity: npc.activity });
+          continue;
+        }
+        // Se houver tiroteio perto, levantam e correm!
+        npc.mesh.root.position.y = 0;
       }
 
       const spd = npc.panicTimer > 0 ? 5.2 : 1.45;
@@ -1865,9 +2347,8 @@ export function mountViceWorld({
       const nz = npc.z + Math.cos(npc.yaw) * spd * step;
       const col = resolveBuildingCollisions(nx, nz, 0.55);
 
-      // Civis respeitam a guia da calçada: se o próximo passo cair no asfalto, na água ou num prédio, dão meia-volta na calçada!
-      const steppedIntoRoad = !npc.isPolice && isRoadAt(col.x, col.z);
-      if (steppedIntoRoad || col.collided || isWaterAt(col.x, col.z) || Math.abs(col.z) > 440) {
+      const steppedIntoRoad = isRoadAt(col.x, col.z);
+      if (steppedIntoRoad || col.collided || isWaterAt(col.x, col.z) || Math.abs(col.z) > 450) {
         npc.yaw = wrapAngle(npc.yaw + Math.PI);
       } else {
         npc.x = col.x;
@@ -1875,7 +2356,7 @@ export function mountViceWorld({
       }
       npc.mesh.root.position.set(npc.x, 0, npc.z);
       npc.mesh.root.rotation.y = npc.yaw;
-      npc.mesh.animate(step, spd, npc.isPolice, npc.isPolice);
+      npc.mesh.animate(step, spd, false, false, { activity: 'walk' });
     }
 
     // 5. Traçantes de tiro
@@ -1913,6 +2394,11 @@ export function mountViceWorld({
           let satisfied = false;
           if (st.type === 'enter-vehicle') {
             satisfied = Boolean(player.inVehicle);
+          } else if (st.type === 'rob-vault') {
+            if (dist < (st.radius || 5.2) && !player.inVehicle) {
+              robBankVault();
+              satisfied = true;
+            }
           } else if (st.type === 'escape-wanted') {
             satisfied = wanted === 0 || dist < (st.radius || 14);
             if (satisfied && wanted > 0) setWantedLevel(0);
@@ -1971,12 +2457,13 @@ export function mountViceWorld({
       districtBadge.style.borderColor = district.color;
     }
 
-    // 9. Câmera 3ª pessoa (mais afastada e baixa em alta velocidade no carro)
+    // 9. Câmera 3ª pessoa (com vista panorâmica dedicada quando sentado na cabine da Roda-Gigante!)
     const driving = Boolean(player.inVehicle);
     const inDoorAnim = Boolean(player.doorTransition);
+    const inFerris = Boolean(player.ferrisRide);
     const speedBoost = driving ? Math.min(4.2, Math.abs(player.inVehicle.speed) * 0.09) : 0;
-    const distBack = (driving ? 8.6 : inDoorAnim ? 6.4 : 5.2) + speedBoost;
-    const heightUp = (driving ? 3.2 : inDoorAnim ? 2.55 : 2.35) + input.pitchOffset * 4.2 + speedBoost * 0.2;
+    const distBack = (inFerris ? 7.2 : driving ? 8.6 : inDoorAnim ? 6.4 : 5.2) + speedBoost;
+    const heightUp = (inFerris ? 2.15 : driving ? 3.2 : inDoorAnim ? 2.55 : 2.35) + input.pitchOffset * 4.2 + speedBoost * 0.2;
 
     const desiredCamX = player.x - Math.sin(camYaw) * distBack;
     const desiredCamZ = player.z - Math.cos(camYaw) * distBack;
@@ -1989,14 +2476,22 @@ export function mountViceWorld({
 
     engine.camera.position.set(camX, camY, camZ);
     engine.camera.lookAt(
-      player.x + Math.sin(camYaw) * 3.2,
-      (driving ? 1.0 : player.y + 1.35),
-      player.z + Math.cos(camYaw) * 3.2
+      player.x + Math.sin(camYaw) * (inFerris ? 4.5 : 3.2),
+      (driving ? 1.0 : player.y + (inFerris ? 1.0 : 1.35)),
+      player.z + Math.cos(camYaw) * (inFerris ? 4.5 : 3.2)
     );
 
-    // 10. Atmosfera (Sol, Lua, Estrelas, Nuvens e ciclo de 10 min), Áudio e Minimapa
+    // 10. Atmosfera (Céu rosa fim de tarde / Sol / Lua / Postes acesos à noite!) e Minimapa
     engine.updateAtmosphere(gameHour, player.x, player.z, step);
-    city.tickCity(elapsed);
+    const nightFactor = (gameHour >= 19.2 || gameHour < 5.3)
+      ? 1
+      : (gameHour >= 17.5 && gameHour < 19.2)
+        ? ((gameHour - 17.5) / 1.7)
+        : (gameHour >= 5.3 && gameHour < 6.4)
+          ? (1 - (gameHour - 5.3) / 1.1)
+          : 0;
+    city.tickCity(elapsed, { nightFactor, focusX: player.x, focusZ: player.z });
+
     updateVehicleLoop({
       inVehicle: driving,
       speed: driving ? player.inVehicle.speed : 0,
@@ -2006,15 +2501,20 @@ export function mountViceWorld({
       dt: step
     });
 
-    drawRadarMinimap(radarCanvas, {
-      playerX: player.x,
-      playerZ: player.z,
-      playerYaw: driving ? player.inVehicle.yaw : camYaw,
-      vehicles,
-      cops: activeCopsForRadar,
-      target: currentBeaconTarget(),
-      wanted
-    });
+    const radarCtx = radarCanvas.getContext('2d');
+    if (radarCtx) {
+      renderMinimap(radarCtx, {
+        width: radarCanvas.width,
+        height: radarCanvas.height,
+        playerX: player.x,
+        playerZ: player.z,
+        playerYaw: driving ? player.inVehicle.yaw : camYaw,
+        vehicles,
+        cops: activeCopsForRadar,
+        copFootUnits: activeFootCopsForRadar,
+        target: currentBeaconTarget()
+      });
+    }
 
     engine.renderer.render(engine.scene, engine.camera);
   }
@@ -2063,18 +2563,23 @@ export function mountViceWorld({
   const api = {
     player,
     vehicles,
+    containerCorvette,
     showroomVehicles,
     copCars,
     npcs,
+    city,
     tick,
     toggleVehicle,
     summonVehicle,
     fireWeapon,
     setWantedLevel,
-    switchProtagonist,
+    surrenderToPolice,
+    robBankVault,
+    boardFerrisWheel,
     cycleRadio,
     cycleWeapon,
     getWanted: () => wanted,
+    getFootprintCount: () => city.getFootprintCount(),
     getActiveMission: () => activeMission,
     getMissionStage: () => missionStageIndex,
     setPaused: v => { paused = Boolean(v); },

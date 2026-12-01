@@ -1,218 +1,231 @@
-// Minimapa circular/retangular estilo GTA VI no canto inferior esquerdo (acima do analógico)
-// e mapa completo interativo de Vice Leonida com GPS até o objetivo da missão.
+// Radar estilo GTA VI (circular com rotação pelo olhar do jogador) + Mapa GPS completo das 3 cidades (Palm Bay, Vice Leonida e Vice Keys!)
 
 import {
   AVENUES_X,
   STREETS_Z,
-  BEACH_SAND_X,
-  OCEAN_WATER_X,
+  ROAD_WIDTH,
   CANAL_MIN_X,
   CANAL_MAX_X,
+  BEACH_SAND_X,
+  OCEAN_WATER_X,
   BRIDGE_ZS,
-  POINTS_OF_INTEREST,
-  generateCityLayout
+  INTERCITY_BRIDGES,
+  SCENIC_ROADS,
+  POINTS_OF_INTEREST
 } from '../data/city.js';
 
-export function drawRadarMinimap(canvas, {
+export function renderMinimap(ctx, {
+  width = 160,
+  height = 160,
   playerX = 0,
   playerZ = 0,
   playerYaw = 0,
   vehicles = [],
   cops = [],
-  target = null,
-  wanted = 0
+  copFootUnits = [],
+  target = null
 } = {}) {
-  if (!canvas) return;
-  const ctx = canvas.getContext('2d');
-  const w = canvas.width;
-  const h = canvas.height;
-  const cx = w * 0.5;
-  const cy = h * 0.5;
-  const scale = 0.52; // 1 metro = 0.52 px no radar
+  const cx = width * 0.5;
+  const cy = height * 0.5;
+  const radius = Math.min(cx, cy) - 4;
+  const scale = 0.52; // px por metro no mundo
+
+  ctx.clearRect(0, 0, width, height);
+  ctx.save();
+
+  ctx.beginPath();
+  ctx.arc(cx, cy, radius, 0, Math.PI * 2);
+  ctx.clip();
+
+  // Fundo oceano
+  ctx.fillStyle = '#073b5c';
+  ctx.fillRect(0, 0, width, height);
 
   ctx.save();
-  ctx.clearRect(0, 0, w, h);
-
-  // Fundo escuro da terra/água
-  ctx.fillStyle = '#14213d';
-  ctx.fillRect(0, 0, w, h);
-
-  // Rotaciona o mapa de acordo com a orientação do jogador (frente sempre aponta para o topo)
   ctx.translate(cx, cy);
   ctx.rotate(playerYaw - Math.PI);
+  ctx.scale(scale, scale);
+  ctx.translate(-playerX, -playerZ);
 
-  const toScreen = (wx, wz) => [
-    (wx - playerX) * scale,
-    (wz - playerZ) * scale
-  ];
+  // Terra: Leste + Oeste + Palm Bay (Norte) + Vice Keys (Sul)
+  ctx.fillStyle = '#1f2d3d';
+  ctx.fillRect(-128, -485, 474, 970);
+  ctx.fillRect(-556, -485, 378, 970);
+  ctx.fillRect(-330, -795, 565, 214);
+  ctx.fillRect(25, 582, 290, 214);
 
-  // Areia e Oceano a Leste
-  const [sandSx] = toScreen(BEACH_SAND_X, playerZ);
-  const [oceanSx] = toScreen(OCEAN_WATER_X, playerZ);
-  ctx.fillStyle = '#244b3c';
-  ctx.fillRect(-600, -600, 1200, 1200);
-
+  // Areia de Vice Beach e Vice Keys
   ctx.fillStyle = '#e9c46a';
-  ctx.fillRect(sandSx, -600, oceanSx - sandSx, 1200);
+  ctx.fillRect(BEACH_SAND_X, -485, OCEAN_WATER_X - BEACH_SAND_X, 970);
 
-  ctx.fillStyle = '#0077b6';
-  ctx.fillRect(oceanSx, -600, 900, 1200);
+  // Pontes do Canal e Pontes Intermunicipais
+  ctx.fillStyle = '#6c757d';
+  for (const bz of BRIDGE_ZS) {
+    ctx.fillRect(CANAL_MIN_X - 6, bz - ROAD_WIDTH * 0.6, CANAL_MAX_X - CANAL_MIN_X + 12, ROAD_WIDTH * 1.2);
+  }
+  for (const br of INTERCITY_BRIDGES) {
+    ctx.fillRect(br.x - br.width * 0.6, br.zMin - 4, br.width * 1.2, br.zMax - br.zMin + 8);
+  }
 
-  // Canal de Biscayne
-  const [cMinX] = toScreen(CANAL_MIN_X, playerZ);
-  const [cMaxX] = toScreen(CANAL_MAX_X, playerZ);
-  ctx.fillStyle = '#0096c7';
-  ctx.fillRect(cMinX, -600, cMaxX - cMinX, 1200);
+  // Rodovias Curvas (`SCENIC_ROADS`)
+  ctx.strokeStyle = '#6c7a89';
+  ctx.lineWidth = 16;
+  ctx.lineJoin = 'round';
+  ctx.lineCap = 'round';
+  for (const sr of SCENIC_ROADS) {
+    ctx.beginPath();
+    sr.points.forEach(([px, pz], idx) => {
+      if (idx === 0) ctx.moveTo(px, pz);
+      else ctx.lineTo(px, pz);
+    });
+    ctx.stroke();
+  }
 
   // Avenidas e Ruas
   ctx.fillStyle = '#5c677d';
   for (const ax of AVENUES_X) {
-    const [rx, rz] = toScreen(ax, 0);
-    ctx.fillRect(rx - 5, rz - 480 * scale, 10, 960 * scale);
+    ctx.fillRect(ax - ROAD_WIDTH * 0.5, -472, ROAD_WIDTH, 944);
   }
   for (const sz of STREETS_Z) {
-    const [, rz] = toScreen(0, sz);
-    const [x0] = toScreen(-455, sz);
-    const [x1] = toScreen(335, sz);
-    ctx.fillRect(x0, rz - 5, x1 - x0, 10);
-  }
-
-  // Prédios próximos
-  const { buildings } = generateCityLayout();
-  ctx.fillStyle = 'rgba(255, 255, 255, 0.2)';
-  for (const b of buildings) {
-    if (Math.abs(b.x - playerX) > 220 || Math.abs(b.z - playerZ) > 220) continue;
-    const [bx, bz] = toScreen(b.x - b.w * 0.5, b.z - b.d * 0.5);
-    ctx.fillRect(bx, bz, b.w * scale, b.d * scale);
-  }
-
-  // Linha de rota GPS estilo GTA até o objetivo ativo
-  if (target) {
-    const [tx, tz] = toScreen(target.x, target.z);
-    ctx.strokeStyle = target.color || '#ff2a85';
-    ctx.lineWidth = 3;
-    ctx.setLineDash([5, 4]);
-    ctx.beginPath();
-    ctx.moveTo(0, 0);
-    ctx.lineTo(tx, tz);
-    ctx.stroke();
-    ctx.setLineDash([]);
-
-    // Ponto do objetivo (limitado à borda se estiver longe)
-    const dist = Math.hypot(tx, tz);
-    const maxR = Math.min(cx, cy) - 10;
-    const px = dist > maxR ? (tx / dist) * maxR : tx;
-    const pz = dist > maxR ? (tz / dist) * maxR : tz;
-    ctx.fillStyle = '#ffd166';
-    ctx.beginPath();
-    ctx.arc(px, pz, 5.5, 0, Math.PI * 2);
-    ctx.fill();
-    ctx.strokeStyle = '#111';
-    ctx.lineWidth = 1.5;
-    ctx.stroke();
-  }
-
-  // Ícones de Oficinas Customs próximas
-  for (const poi of POINTS_OF_INTEREST) {
-    if (poi.kind !== 'garage') continue;
-    const [gx, gz] = toScreen(poi.x, poi.z);
-    if (Math.hypot(gx, gz) < w * 0.46) {
-      ctx.fillStyle = '#2ee59d';
-      ctx.fillRect(gx - 3.5, gz - 3.5, 7, 7);
+    if (BRIDGE_ZS.includes(sz)) {
+      ctx.fillRect(-455, sz - ROAD_WIDTH * 0.5, 790, ROAD_WIDTH);
+    } else {
+      ctx.fillRect(-116, sz - ROAD_WIDTH * 0.5, 451, ROAD_WIDTH);
+      ctx.fillRect(-455, sz - ROAD_WIDTH * 0.5, 265, ROAD_WIDTH);
     }
+  }
+
+  // Pontos de interesse
+  for (const poi of POINTS_OF_INTEREST) {
+    ctx.fillStyle = poi.color || '#00f5d4';
+    ctx.beginPath();
+    ctx.arc(poi.x, poi.z, 7.5, 0, Math.PI * 2);
+    ctx.fill();
+  }
+
+  // Rota GPS rosa até o objetivo ativo
+  if (target) {
+    ctx.strokeStyle = '#ff2a85';
+    ctx.lineWidth = 5.5;
+    ctx.beginPath();
+    ctx.moveTo(playerX, playerZ);
+    ctx.lineTo(target.x, playerZ);
+    ctx.lineTo(target.x, target.z);
+    ctx.stroke();
+
+    ctx.fillStyle = '#ffd166';
+    ctx.strokeStyle = '#11131a';
+    ctx.lineWidth = 2.5;
+    ctx.beginPath();
+    ctx.arc(target.x, target.z, 10, 0, Math.PI * 2);
+    ctx.fill();
+    ctx.stroke();
   }
 
   // Veículos civis próximos
-  ctx.fillStyle = 'rgba(255,255,255,0.6)';
+  ctx.fillStyle = 'rgba(255,255,255,0.68)';
   for (const v of vehicles) {
-    if (v.isPlayerDriving) continue;
-    const [vx, vz] = toScreen(v.x, v.z);
-    if (Math.hypot(vx, vz) < w * 0.45) {
-      ctx.fillRect(vx - 2, vz - 2, 4, 4);
-    }
+    if (v.isPolice) continue;
+    ctx.fillRect(v.x - 2.2, v.z - 2.2, 4.4, 4.4);
   }
 
-  // Viaturas / policiais perseguindo (piscam vermelho/azul)
-  const flashBlue = Math.floor(Date.now() / 180) % 2 === 0;
-  for (const cop of cops) {
-    const [px, pz] = toScreen(cop.x, cop.z);
-    if (Math.hypot(px, pz) < w * 0.47) {
-      ctx.fillStyle = flashBlue ? '#00bbf9' : '#ff1e56';
-      ctx.beginPath();
-      ctx.arc(px, pz, 4.2, 0, Math.PI * 2);
-      ctx.fill();
-    }
+  // Viaturas policiais + Policiais a pé piscando vermelho/azul
+  const blinkRed = (Date.now() % 420) < 210;
+  for (const c of cops) {
+    ctx.fillStyle = blinkRed ? '#ff2a55' : '#2ea8ff';
+    ctx.beginPath();
+    ctx.arc(c.x, c.z, 6.2, 0, Math.PI * 2);
+    ctx.fill();
+  }
+  for (const cf of copFootUnits) {
+    if (cf.dead) continue;
+    ctx.fillStyle = blinkRed ? '#2ea8ff' : '#ff2a55';
+    ctx.beginPath();
+    ctx.arc(cf.x, cf.z, 4.8, 0, Math.PI * 2);
+    ctx.fill();
   }
 
   ctx.restore();
 
-  // Seta central do jogador
-  ctx.save();
-  ctx.translate(cx, cy);
+  // Seta central do jogador (Rafael)
   ctx.fillStyle = '#ffffff';
   ctx.strokeStyle = '#ff2a85';
   ctx.lineWidth = 2;
   ctx.beginPath();
-  ctx.moveTo(0, -7);
-  ctx.lineTo(5.5, 6);
-  ctx.lineTo(0, 3.2);
-  ctx.lineTo(-5.5, 6);
+  ctx.moveTo(cx, cy - 8);
+  ctx.lineTo(cx + 6, cy + 7);
+  ctx.lineTo(cx, cy + 4);
+  ctx.lineTo(cx - 6, cy + 7);
   ctx.closePath();
   ctx.fill();
   ctx.stroke();
-  ctx.restore();
 
-  // Moldura piscante policial quando há estrelas de procurado
-  if (wanted > 0) {
-    ctx.strokeStyle = flashBlue ? 'rgba(0,187,249,0.85)' : 'rgba(255,30,86,0.85)';
-    ctx.lineWidth = 3;
-    ctx.strokeRect(1.5, 1.5, w - 3, h - 3);
-  }
+  ctx.strokeStyle = 'rgba(255, 42, 133, 0.72)';
+  ctx.lineWidth = 3;
+  ctx.beginPath();
+  ctx.arc(cx, cy, radius - 1.5, 0, Math.PI * 2);
+  ctx.stroke();
+
+  ctx.restore();
 }
 
-export function drawFullCityMap(canvas, { playerX = 0, playerZ = 0, target = null } = {}) {
-  if (!canvas) return;
-  const ctx = canvas.getContext('2d');
-  const w = canvas.width;
-  const h = canvas.height;
-  ctx.clearRect(0, 0, w, h);
+// Mapa GPS expandido no celular / menu de pausa (mostrando Palm Bay ao Norte, Vice Leonida e Vice Keys ao Sul!)
+export function renderFullCityMap(ctx, {
+  width = 520,
+  height = 520,
+  playerX = 0,
+  playerZ = 0,
+  target = null
+} = {}) {
+  ctx.clearRect(0, 0, width, height);
+  ctx.fillStyle = '#072a44';
+  ctx.fillRect(0, 0, width, height);
 
-  // Mundo de -560..+520 mapeado no canvas
-  const mapSpan = 1120;
+  const worldMin = -830;
+  const worldSpan = 1660;
   const toMap = (wx, wz) => [
-    ((wx + 560) / mapSpan) * w,
-    ((wz + 560) / mapSpan) * h
+    ((wx - worldMin) / worldSpan) * width,
+    ((wz - worldMin) / worldSpan) * height
   ];
 
-  ctx.fillStyle = '#073b4c';
-  ctx.fillRect(0, 0, w, h);
+  const drawRectWorld = (x0, z0, x1, z1, color) => {
+    const [px0, py0] = toMap(x0, z0);
+    const [px1, py1] = toMap(x1, z1);
+    ctx.fillStyle = color;
+    ctx.fillRect(px0, py0, px1 - px0, py1 - py0);
+  };
 
-  // Terra Oeste & Leste
-  const [w0, zTop] = toMap(-540, -510);
-  const [w1, zBot] = toMap(CANAL_MIN_X, 510);
-  ctx.fillStyle = '#264653';
-  ctx.fillRect(w0, zTop, w1 - w0, zBot - zTop);
+  // Massas terrestres das 3 regiões
+  drawRectWorld(-128, -485, 346, 485, '#223346'); // Vice Leonida Leste
+  drawRectWorld(-556, -485, CANAL_MIN_X, 485, '#223346'); // Vice Leonida Oeste & Porto
+  drawRectWorld(-330, -795, 235, -582, '#253b4e'); // Palm Bay City (Norte)
+  drawRectWorld(25, 582, 315, 795, '#2a4448'); // Ilha de Vice Keys (Sul)
+  drawRectWorld(BEACH_SAND_X, -485, OCEAN_WATER_X, 485, '#e9c46a'); // Praia de Vice Beach
 
-  const [e0] = toMap(CANAL_MAX_X, -510);
-  const [e1] = toMap(BEACH_SAND_X, 510);
-  ctx.fillStyle = '#2a6f57';
-  ctx.fillRect(e0, zTop, e1 - e0, zBot - zTop);
-
-  const [s1] = toMap(OCEAN_WATER_X, 510);
-  ctx.fillStyle = '#e9c46a';
-  ctx.fillRect(e1, zTop, s1 - e1, zBot - zTop);
-
-  // Pontes
-  ctx.fillStyle = '#adb5bd';
+  // Pontes do Canal e Pontes Estaiadas Intermunicipais
   for (const bz of BRIDGE_ZS) {
-    const [bx0, by] = toMap(CANAL_MIN_X - 6, bz - 10);
-    const [bx1, by1] = toMap(CANAL_MAX_X + 6, bz + 10);
-    ctx.fillRect(bx0, by, bx1 - bx0, by1 - by);
+    drawRectWorld(CANAL_MIN_X - 6, bz - 10, CANAL_MAX_X + 6, bz + 10, '#adb5bd');
+  }
+  for (const br of INTERCITY_BRIDGES) {
+    drawRectWorld(br.x - 10, br.zMin - 6, br.x + 10, br.zMax + 6, br.color);
   }
 
-  // Vias
+  // Estradas Curvas (`SCENIC_ROADS`)
+  ctx.strokeStyle = '#a8dadc';
+  ctx.lineWidth = 3;
+  for (const sr of SCENIC_ROADS) {
+    ctx.beginPath();
+    sr.points.forEach(([wx, wz], idx) => {
+      const [mx, my] = toMap(wx, wz);
+      if (idx === 0) ctx.moveTo(mx, my);
+      else ctx.lineTo(mx, my);
+    });
+    ctx.stroke();
+  }
+
+  // Vias Urbanas
   ctx.strokeStyle = '#ced4da';
-  ctx.lineWidth = 4;
+  ctx.lineWidth = 2.5;
   for (const ax of AVENUES_X) {
     const [rx, ry0] = toMap(ax, -460);
     const [, ry1] = toMap(ax, 460);
@@ -230,16 +243,24 @@ export function drawFullCityMap(canvas, { playerX = 0, playerZ = 0, target = nul
     ctx.stroke();
   }
 
-  // Pontos de Interesse
+  // Nomes das Regiões
   ctx.font = 'bold 11px system-ui, sans-serif';
+  ctx.fillStyle = 'rgba(0, 245, 212, 0.85)';
+  const [nbx, nby] = toMap(-110, -760);
+  ctx.fillText('PALM BAY CITY (NORTE)', nbx, nby);
+  const [skx, sky] = toMap(80, 778);
+  ctx.fillText('VICE KEYS ISLAND (SUL)', skx, sky);
+
+  // Pontos de Interesse
+  ctx.font = 'bold 10px system-ui, sans-serif';
   for (const poi of POINTS_OF_INTEREST) {
     const [px, py] = toMap(poi.x, poi.z);
     ctx.fillStyle = poi.color;
     ctx.beginPath();
-    ctx.arc(px, py, 6, 0, Math.PI * 2);
+    ctx.arc(px, py, 5, 0, Math.PI * 2);
     ctx.fill();
     ctx.fillStyle = '#ffffff';
-    ctx.fillText(poi.name.split('(')[0].trim(), px + 9, py + 4);
+    ctx.fillText(poi.name.split('(')[0].trim(), px + 7, py + 3);
   }
 
   // Objetivo
@@ -247,7 +268,7 @@ export function drawFullCityMap(canvas, { playerX = 0, playerZ = 0, target = nul
     const [tx, ty] = toMap(target.x, target.z);
     const [ux, uy] = toMap(playerX, playerZ);
     ctx.strokeStyle = '#ff2a85';
-    ctx.lineWidth = 3;
+    ctx.lineWidth = 2.5;
     ctx.setLineDash([6, 5]);
     ctx.beginPath();
     ctx.moveTo(ux, uy);
@@ -257,17 +278,17 @@ export function drawFullCityMap(canvas, { playerX = 0, playerZ = 0, target = nul
 
     ctx.fillStyle = '#ffd166';
     ctx.beginPath();
-    ctx.arc(tx, ty, 8, 0, Math.PI * 2);
+    ctx.arc(tx, ty, 7, 0, Math.PI * 2);
     ctx.fill();
   }
 
-  // Jogador
+  // Rafael
   const [ux, uy] = toMap(playerX, playerZ);
   ctx.fillStyle = '#ff2a85';
   ctx.strokeStyle = '#ffffff';
-  ctx.lineWidth = 2.5;
+  ctx.lineWidth = 2.2;
   ctx.beginPath();
-  ctx.arc(ux, uy, 7, 0, Math.PI * 2);
+  ctx.arc(ux, uy, 6.5, 0, Math.PI * 2);
   ctx.fill();
   ctx.stroke();
 }

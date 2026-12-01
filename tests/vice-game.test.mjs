@@ -3,8 +3,14 @@ import assert from 'node:assert/strict';
 import { readFile, stat } from 'node:fs/promises';
 
 import {
+  MAP_HALF,
   AVENUES_X,
   STREETS_Z,
+  INTERCITY_BRIDGES,
+  SCENIC_ROADS,
+  BANK_INTERIOR,
+  CORVETTE_CONTAINER,
+  FERRIS_WHEEL,
   DISTRICTS,
   POINTS_OF_INTEREST,
   districtAt,
@@ -24,6 +30,8 @@ import {
   instantiateArticulatedCitizen,
   retargetMixamoClip
 } from '../vice-game/src/world/glb-loader.js';
+import { buildRealisticWeaponRig } from '../vice-game/src/world/entities.js';
+import { buildCityScene } from '../vice-game/src/world/city-mesh.js';
 import { DAY_TO_NIGHT_SECONDS, GAME_HOURS_PER_SECOND, createCelestialRig, THREE } from '../vice-game/src/world/engine.js';
 import { GLTFLoader } from '../vice-game/vendor/GLTFLoader.js';
 import { startViceServer } from '../vice-game/serve.mjs';
@@ -62,24 +70,30 @@ test('mapa de Vice Leonida: bairros, pontes sobre o canal, praia, oceano e préd
   }
 });
 
-test('catálogo de protagonistas (Lucia & Jason), veículos, estações FM e campanha de missões', () => {
-  assert.deepEqual(CHARACTERS.map(c => c.id), ['lucia', 'jason']);
-  assert.ok(VEHICLE_MODELS.length >= 7);
+test('catálogo: protagonista único Rafael, Corvette raro no Container, armas com grip realista e campanha v0.6.0', () => {
+  assert.deepEqual(CHARACTERS.map(c => c.id), ['rafael']);
+  assert.equal(CHARACTERS[0].name, 'Rafael');
+
+  assert.ok(VEHICLE_MODELS.length >= 8);
   assert.ok(VEHICLE_MODELS.some(v => v.isBike), 'inclui moto esportiva');
   assert.ok(VEHICLE_MODELS.some(v => v.isPolice), 'inclui viatura policial VCPD');
-  assert.equal(getVehicleModel('cheetah-vice').category, 'super');
+  const corvette = getVehicleModel('cheetah-vice');
+  assert.equal(corvette.category, 'super');
+  assert.equal(corvette.specialContainerOnly, true, 'Corvette Stingray é carro raro exclusivo do container');
 
   assert.ok(RADIO_STATIONS.length >= 5);
   assert.ok(WEAPONS.length >= 5);
+  assert.equal(WEAPONS.find(w => w.id === 'pistol')?.grip, 'pistol');
+  assert.equal(WEAPONS.find(w => w.id === 'rifle')?.grip, 'rifle');
   assert.ok(MISSIONS.length >= 4);
 
   const first = nextAvailableMission([]);
   assert.equal(first.id, 'welcome-vice');
   const second = nextAvailableMission(['welcome-vice']);
-  assert.equal(second.id, 'neon-sprint');
+  assert.equal(second.id, 'corvette-container');
 });
 
-test('persistência de perfil em localStorage (dinheiro, protagonista, armas e missões)', () => {
+test('persistência de perfil em localStorage (protagonista único Rafael, céu rosa de fim de tarde e missões)', () => {
   const mem = new Map();
   const fakeStorage = {
     getItem: k => (mem.has(k) ? mem.get(k) : null),
@@ -87,15 +101,15 @@ test('persistência de perfil em localStorage (dinheiro, protagonista, armas e m
   };
 
   const p = defaultProfile();
-  assert.equal(p.characterId, 'lucia');
-  p.characterId = 'jason';
+  assert.equal(p.characterId, 'rafael');
+  assert.equal(p.settings.timeMode, 'sunset', 'fim de tarde rosa é o padrão');
   p.money = 19500;
   p.completedMissions.push('welcome-vice');
   assert.equal(saveProfile(p, fakeStorage), true);
   assert.ok(mem.has(STORAGE_KEY));
 
   const loaded = loadProfile(fakeStorage);
-  assert.equal(loaded.characterId, 'jason');
+  assert.equal(loaded.characterId, 'rafael');
   assert.equal(loaded.money, 19500);
   assert.deepEqual(loaded.completedMissions, ['welcome-vice']);
   assert.ok(loaded.ownedWeapons.includes('fist'));
@@ -119,7 +133,7 @@ test('servidor HTTP de VICE VI Mobile serve index.html, módulos ES e three.js l
 
     const studioRes = await fetch(`${url}/upload-glb.html`);
     assert.equal(studioRes.status, 200);
-    assert.match(await studioRes.text(), /ENVIAR \.GLB/);
+    assert.match(await studioRes.text(), /palm\.glb/);
 
     const listRes = await fetch(`${url}/api/models`);
     assert.equal(listRes.status, 200);
@@ -360,11 +374,81 @@ test('rodas giram em todos os 7 veículos .glb, porta do motorista abre/fecha, �
       if (o.isBone && o.name === 'armL' && Math.abs(o.rotation.x) > 0.02) movedArm = true;
     });
     assert.equal(movedArm, true, 'cidadão balança os braços e pernas ao caminhar');
+
+    // 4. Verifica poses dedicadas de Pistola, Fuzil, Rendição (`surrender`) e Cabine da Roda-Gigante (`ferrisSit`) em Rafael!
+    for (const opts of [
+      { mode: 'foot', weaponGrip: 'pistol' },
+      { mode: 'foot', weaponGrip: 'rifle' },
+      { mode: 'surrender' },
+      { mode: 'ferrisSit' }
+    ]) {
+      manInst.animateRig(0.05, 0, true, opts);
+      manInst.node.traverse(o => {
+        if (o.isBone) assert.ok(!Number.isNaN(o.quaternion.x), `osso ${o.name} válido em ${opts.mode}/${opts.weaponGrip || ''}`);
+      });
+    }
+
+    // 5. Verifica poses de praia (banhista na cadeira de sol, vôlei de praia e altinha) no Citizen Pack!
+    for (const act of ['sunbathe', 'volleyball', 'altinha']) {
+      citInst.animateCitizen(0.1, 0, act);
+      citInst.node.traverse(o => {
+        if (o.isBone) assert.ok(!Number.isNaN(o.rotation.x), `osso cidadão válido na atividade ${act}`);
+      });
+    }
   } finally {
     globalThis.createImageBitmap = prevBitmap;
     globalThis.self = prevSelf;
   }
 });
+
+test('v0.6.0: 3 cidades conectadas por pontes, estradas curvas, Roda-Gigante 3D ($70), Banco com Cofre, pegadas na areia, postes noturnos e armas 3D', () => {
+  assert.equal(MAP_HALF, 840);
+  assert.equal(districtAt(0, -680).id, 'palm-bay', 'Palm Bay City ao norte');
+  assert.equal(districtAt(180, 680).id, 'vice-keys', 'Vice Keys Island ao sul');
+  assert.ok(INTERCITY_BRIDGES.length >= 3, 'pontes estaiadas intermunicipais conectam as ilhas');
+  assert.equal(isWaterAt(40, -530), false, 'ponte norte leste é seca e dirigível sobre o mar');
+  assert.equal(isWaterAt(170, 530), false, 'ponte sul Overseas para Vice Keys é seca e dirigível');
+  assert.ok(SCENIC_ROADS.length >= 5, 'possui rodovias curvas e diagonais');
+  assert.equal(FERRIS_WHEEL.ticketPrice, 70, 'Roda-Gigante custa exatamente $70');
+  assert.equal(FERRIS_WHEEL.cabins, 10, 'Roda-Gigante possui 10 cabines reais');
+
+  const layout = generateCityLayout();
+  assert.ok(layout.streetlights.length >= 40, 'possui dezenas de postes de luz nas calçadas');
+  assert.ok(layout.trees.length >= 30, 'possui árvores copadas além das palmeiras');
+  assert.ok(layout.beachAccesses.length >= 4, 'possui passarelas abertas para a areia');
+  assert.ok(layout.beachCourts.length >= 3, 'possui quadras de vôlei de praia e rodas de altinha');
+
+  // Cena 3D completa: Roda-Gigante gira cabines verticalmente, pegadas na areia incrementam e postes acendem à noite!
+  const scene = new THREE.Scene();
+  const city = buildCityScene(scene, { shadows: false });
+  assert.equal(city.ferrisCabins.length, 10);
+  assert.ok(city.lootGroup.visible, 'Cofre do Banco Nacional possui barras de ouro e notas visíveis');
+
+  // Verifica que a entrada leste do Banco (X = -252, Z = -65) está ABERTA sem parede bloqueando!
+  const doorBlocked = city.colliders.some(c => (-252 > c.minX && -252 < c.maxX && -65 > c.minZ && -65 < c.maxZ));
+  assert.equal(doorBlocked, false, 'porta principal do Banco Nacional permite entrada a pé até o cofre');
+
+  // Testa pegadas na areia e rotação real da Roda-Gigante + iluminação noturna dos postes
+  assert.equal(city.getFootprintCount(), 0);
+  city.addSandFootprint(390, 10, 0, true);
+  city.addSandFootprint(390, 10.85, 0, false);
+  assert.equal(city.getFootprintCount(), 2, 'pegadas esquerda/direita registradas na areia');
+
+  city.tickCity(5.0, { nightFactor: 1.0, focusX: 300, focusZ: 28 });
+  assert.ok(Math.abs(city.ferrisCabins[0].pivot.rotation.z) > 0.1, 'cabine compensa a rotação da roda para ficar sempre em pé');
+
+  // Testa modelos 3D detalhados de pistola, submetralhadora, escopeta e fuzil (zero bloco preto simples!)
+  const wRig = buildRealisticWeaponRig();
+  for (const wid of ['pistol', 'smg', 'shotgun', 'rifle']) {
+    wRig.setActiveWeapon(wid, true);
+    let meshParts = 0;
+    wRig.holder.traverse(o => {
+      if (o.isMesh && o.visible) meshParts += 1;
+    });
+    assert.ok(meshParts >= 5, `arma ${wid} possui múltiplas peças 3D metálicas detalhadas (${meshParts} partes)`);
+  }
+});
+
 
 
 

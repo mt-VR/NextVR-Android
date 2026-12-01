@@ -24,15 +24,28 @@ export const GLB_ASSETS = Object.freeze({
   commander: 'assets/brand/triple_e_commander.glb'
 });
 
-// Mapeia slots enviados em /upload-glb.html (`assets/models/*.glb`) para os veículos/protagonistas
+// Mapeia slots enviados em /upload-glb.html (`assets/models/*.glb` ou `assets/brand/*.glb`) para veículos, Rafael, árvores, palmeiras e prédios!
 export const CUSTOM_SLOT_OVERRIDES = Object.freeze({
+  rafael: 'assets/models/rafael.glb',
   lucia: 'assets/models/lucia.glb',
   jason: 'assets/models/jason.glb',
   'cheetah-vice': 'assets/models/supercar.glb',
   'banshee-cabrio': 'assets/models/cabrio.glb',
   'sabre-muscle': 'assets/models/muscle.glb',
   'pcj-moto': 'assets/models/bike.glb',
-  'vcpd-cruiser': 'assets/models/police.glb'
+  'vcpd-cruiser': 'assets/models/police.glb',
+  palm: 'assets/models/palm.glb',
+  tree: 'assets/models/tree.glb',
+  building: 'assets/models/building.glb',
+  carExtra: 'assets/models/car-extra.glb'
+});
+
+// Padrões automáticos para detectar novos .GLBs de palmeira, árvore, prédio e carros extras colocados em `assets/brand/` ou `assets/models/`!
+export const PROP_GLB_PATTERNS = Object.freeze({
+  palm: /(palm|palmeira|coconut)/i,
+  tree: /(tree|arvore|oak|pine|bush|foliage)/i,
+  building: /(building|predio|skyscraper|tower|house|hotel|office|shop)/i,
+  carExtra: /(car|carro|sedan|coupe|suv|truck|lambor|ferrari|porsche|mustang|camaro|civic|bmw|audi|supra)/i
 });
 
 // Clipes extras de animação Mixamo (.glb) opcionais detectados automaticamente em `assets/models/` ou `assets/brand/`
@@ -132,6 +145,10 @@ export function discoverCustomModels() {
 }
 
 export async function resolveVehicleGlbUrl(modelId, defaultUrl) {
+  if (modelId === 'leonida-gt-custom') {
+    const envGlbs = await resolveEnvironmentPropGlbs();
+    if (envGlbs.extraCars.length > 0) return envGlbs.extraCars[0];
+  }
   const override = CUSTOM_SLOT_OVERRIDES[modelId];
   if (!override) return defaultUrl;
   const set = await discoverCustomModels();
@@ -143,6 +160,31 @@ export async function resolveCharacterGlbUrl(characterId, defaultUrl = GLB_ASSET
   if (!override) return defaultUrl;
   const set = await discoverCustomModels();
   return set.has(override) ? override : defaultUrl;
+}
+
+/**
+ * Descobre automaticamente modelos `.glb` extras de árvore, palmeira, prédio e carro
+ * que o usuário tenha enviado em `assets/models/` ou `assets/brand/`.
+ */
+export async function resolveEnvironmentPropGlbs() {
+  const paths = await discoverCustomModels();
+  const baseSet = new Set(Object.values(GLB_ASSETS));
+  const result = { palm: null, tree: null, buildings: [], extraCars: [] };
+
+  for (const p of paths) {
+    if (baseSet.has(p)) continue;
+    const fname = p.split('/').pop() || '';
+    if (p === CUSTOM_SLOT_OVERRIDES.palm || PROP_GLB_PATTERNS.palm.test(fname)) {
+      result.palm = p;
+    } else if (p === CUSTOM_SLOT_OVERRIDES.tree || PROP_GLB_PATTERNS.tree.test(fname)) {
+      result.tree = p;
+    } else if (p === CUSTOM_SLOT_OVERRIDES.building || PROP_GLB_PATTERNS.building.test(fname)) {
+      result.buildings.push(p);
+    } else if (p === CUSTOM_SLOT_OVERRIDES.carExtra || PROP_GLB_PATTERNS.carExtra.test(fname)) {
+      result.extraCars.push(p);
+    }
+  }
+  return result;
 }
 
 export function loadGlbOnce(url) {
@@ -873,11 +915,52 @@ export function instantiateArticulatedCitizen(template) {
   let idleTime = Math.random() * 10;
   let blendMove = 0;
 
-  function animateCitizen(dt, speed) {
+  function animateCitizen(dt, speed, activity = 'walk') {
+    idleTime += dt;
+
+    // 1. Deitado tomando sol na cadeira espreguiçadeira sob o guarda-sol em Vice Beach!
+    if (activity === 'sunbathe') {
+      const breath = Math.sin(idleTime * 1.6);
+      hipsBone.position.y = 0.42;
+      hipsBone.rotation.set(-1.12, 0, 0);
+      torsoBone.rotation.set(0.18 + breath * 0.02, 0, 0);
+      legLBone.rotation.set(0.28, 0, 0.06);
+      legRBone.rotation.set(0.28, 0, -0.06);
+      armLBone.rotation.set(0.25, 0, -0.18);
+      armRBone.rotation.set(0.25, 0, 0.18);
+      headPivot.rotation.set(0.28, Math.sin(idleTime * 0.5) * 0.15, 0);
+      return;
+    }
+
+    // 2. Jogando Vôlei de Praia / Altinha / Fazendo "Ola" na areia!
+    if (activity === 'volleyball' || activity === 'altinha') {
+      phase += dt * (activity === 'volleyball' ? 3.8 : 4.8);
+      const jump = Math.max(0, Math.sin(phase));
+      hipsBone.position.y = hipsY + jump * (activity === 'volleyball' ? 0.34 : 0.12);
+      torsoBone.rotation.set(-jump * 0.18, Math.sin(phase * 0.5) * 0.15, 0);
+      if (activity === 'volleyball') {
+        // Ergue os dois braços acima da cabeça para cortar/levantar a bola de vôlei!
+        const raise = 0.55 + jump * 2.1;
+        armLBone.rotation.set(-raise, 0, -0.12);
+        armRBone.rotation.set(-raise, 0, 0.12);
+        legLBone.rotation.set(jump * 0.25, 0, 0);
+        legRBone.rotation.set(-jump * 0.15, 0, 0);
+      } else {
+        // Altinha na praia: chuta/levanta a bola alternando os pés com braços abertos de equilíbrio!
+        const kickL = Math.max(0, Math.sin(phase));
+        const kickR = Math.max(0, -Math.sin(phase));
+        legLBone.rotation.set(-kickL * 0.95, 0, 0);
+        legRBone.rotation.set(-kickR * 0.95, 0, 0);
+        armLBone.rotation.set(-0.35 - kickR * 0.4, 0, -0.22);
+        armRBone.rotation.set(-0.35 - kickL * 0.4, 0, 0.22);
+      }
+      headPivot.rotation.set(-0.25, Math.sin(phase) * 0.12, 0);
+      return;
+    }
+
     const moving = speed > 0.18;
     const targetBlend = moving ? 1 : 0;
     blendMove += (targetBlend - blendMove) * Math.min(1, dt * 9);
-    idleTime += dt;
 
     if (moving) {
       const runFactor = Math.max(0, Math.min(1, (speed - 2.4) / 3.2));
@@ -1195,10 +1278,48 @@ export function instantiateRiggedProtagonist(gltf, { outfitTint = null } = {}) {
     mode = 'foot',
     steer = 0,
     ragdollTime = 0,
-    doorProgress = 0
+    doorProgress = 0,
+    weaponGrip = 'none'
   } = {}) {
     const blend = Math.min(1, dt * 15);
     breathTime += dt;
+
+    // 0. Modo Rendido à Polícia (`surrender` — mãos levantadas acima da cabeça!)
+    if (mode === 'surrender') {
+      switchClipAction('idle');
+      if (mixer) mixer.update(dt * 0.2);
+      model.position.set(baseModelPos.x, baseModelPos.y - 0.12, baseModelPos.z);
+      holder.rotation.set(0, 0, 0);
+      applyCharSpaceRotations('spine', [[WORLD_X, 0.08]], blend);
+      applyCharSpaceRotations('leftUpLeg', [[WORLD_X, -0.35]], blend);
+      applyCharSpaceRotations('rightUpLeg', [[WORLD_X, -0.35]], blend);
+      applyCharSpaceRotations('leftLeg', [[WORLD_X, 0.65]], blend);
+      applyCharSpaceRotations('rightLeg', [[WORLD_X, 0.65]], blend);
+      applyCharSpaceRotations('leftArm', [[WORLD_X, -2.55], [WORLD_Z, 0.22]], blend);
+      applyCharSpaceRotations('rightArm', [[WORLD_X, -2.55], [WORLD_Z, -0.22]], blend);
+      applyCharSpaceRotations('leftForeArm', [[WORLD_X, -0.35]], blend);
+      applyCharSpaceRotations('rightForeArm', [[WORLD_X, -0.35]], blend);
+      return;
+    }
+
+    // 0b. Modo Sentado na Cabine da Roda-Gigante (`ferrisSit`)
+    if (mode === 'ferrisSit') {
+      switchClipAction('idle');
+      if (mixer) mixer.update(dt * 0.2);
+      model.position.set(baseModelPos.x, baseModelPos.y - 0.44, baseModelPos.z);
+      holder.rotation.set(0, 0, 0);
+      applyCharSpaceRotations('spine', [[WORLD_X, -0.05]], blend);
+      applyCharSpaceRotations('neck', [[WORLD_Y, Math.sin(breathTime * 0.7) * 0.32]], blend);
+      applyCharSpaceRotations('leftUpLeg', [[WORLD_X, -1.35], [WORLD_Z, 0.12]], blend);
+      applyCharSpaceRotations('rightUpLeg', [[WORLD_X, -1.35], [WORLD_Z, -0.12]], blend);
+      applyCharSpaceRotations('leftLeg', [[WORLD_X, 1.32]], blend);
+      applyCharSpaceRotations('rightLeg', [[WORLD_X, 1.32]], blend);
+      applyCharSpaceRotations('leftArm', [[WORLD_X, -0.55], [WORLD_Z, 0.18]], blend);
+      applyCharSpaceRotations('rightArm', [[WORLD_X, -0.55], [WORLD_Z, -0.18]], blend);
+      applyCharSpaceRotations('leftForeArm', [[WORLD_X, -0.5]], blend);
+      applyCharSpaceRotations('rightForeArm', [[WORLD_X, -0.5]], blend);
+      return;
+    }
 
     // 1. Modo Queda / Ragdoll (acidente de moto ou atropelamento)
     if (mode === 'ragdoll') {
@@ -1410,34 +1531,65 @@ export function instantiateRiggedProtagonist(gltf, { outfitTint = null } = {}) {
       applyCharSpaceRotations('leftFoot', [[WORLD_X, ankleL]], blend);
       applyCharSpaceRotations('rightFoot', [[WORLD_X, ankleR]], blend);
 
-      // Braços: balanço sagital puro (`WORLD_X`) oposto às pernas + cotovelos dobrados naturalmente na corrida!
+      // Braços: postura tática dedicada para Pistola e Fuzil (ou balanço sagital natural desarmado!)
       const armFwd = 0.26 + runFactor * 0.44;
       const armBack = 0.20 + runFactor * 0.30;
       const armSwingL = -s >= 0 ? -s * armFwd : -s * armBack;
       const armSwingR = s >= 0 ? s * armFwd : s * armBack;
 
-      applyCharSpaceRotations('leftArm', [
-        [WORLD_X, -armSwingL - runFactor * 0.14],
-        [WORLD_Z, -0.03]
-      ], blend);
-      const elbowL = 0.18 + runFactor * 0.72 + Math.max(0, armSwingL) * 0.32;
-      applyCharSpaceRotations('leftForeArm', [[WORLD_X, -elbowL]], blend);
-
-      if (aiming) {
-        applyCharSpaceRotations('rightArm', [[WORLD_X, -1.42], [WORLD_Y, 0.08]], blend);
-        applyCharSpaceRotations('rightForeArm', [[WORLD_X, -0.14]], blend);
+      if (weaponGrip === 'rifle') {
+        if (aiming) {
+          // Fuzil na visada de ombro: coronha firme no ombro direito e mão esquerda sustentando o guarda-mão!
+          applyCharSpaceRotations('rightArm', [[WORLD_X, -1.24], [WORLD_Z, 0.16]], blend);
+          applyCharSpaceRotations('rightForeArm', [[WORLD_X, -0.58], [WORLD_Y, 0.22]], blend);
+          applyCharSpaceRotations('leftArm', [[WORLD_X, -1.28], [WORLD_Y, -0.44], [WORLD_Z, -0.18]], blend);
+          applyCharSpaceRotations('leftForeArm', [[WORLD_X, -0.48]], blend);
+        } else {
+          // Patrulha tática (low-ready): fuzil cruzado junto ao peito com as duas mãos!
+          const sway = s * 0.05;
+          applyCharSpaceRotations('rightArm', [[WORLD_X, -0.62 + sway], [WORLD_Z, 0.22]], blend);
+          applyCharSpaceRotations('rightForeArm', [[WORLD_X, -0.82], [WORLD_Y, 0.32]], blend);
+          applyCharSpaceRotations('leftArm', [[WORLD_X, -0.78 - sway], [WORLD_Y, -0.48], [WORLD_Z, -0.22]], blend);
+          applyCharSpaceRotations('leftForeArm', [[WORLD_X, -0.58]], blend);
+        }
+      } else if (weaponGrip === 'pistol') {
+        if (aiming) {
+          // Pistola Weaver/Isósceles: duas mãos alinhadas à frente na altura dos olhos!
+          applyCharSpaceRotations('rightArm', [[WORLD_X, -1.44], [WORLD_Y, 0.12]], blend);
+          applyCharSpaceRotations('rightForeArm', [[WORLD_X, -0.10]], blend);
+          applyCharSpaceRotations('leftArm', [[WORLD_X, -1.40], [WORLD_Y, -0.28]], blend);
+          applyCharSpaceRotations('leftForeArm', [[WORLD_X, -0.18]], blend);
+        } else {
+          // Correndo/andando com pistola pronta na mão direita
+          applyCharSpaceRotations('leftArm', [[WORLD_X, -armSwingL - runFactor * 0.14], [WORLD_Z, -0.03]], blend);
+          applyCharSpaceRotations('leftForeArm', [[WORLD_X, -(0.18 + runFactor * 0.72 + Math.max(0, armSwingL) * 0.32)]], blend);
+          applyCharSpaceRotations('rightArm', [[WORLD_X, -0.42 - armSwingR * 0.25], [WORLD_Z, 0.08]], blend);
+          applyCharSpaceRotations('rightForeArm', [[WORLD_X, -0.65]], blend);
+        }
       } else {
-        applyCharSpaceRotations('rightArm', [
-          [WORLD_X, -armSwingR - runFactor * 0.14],
-          [WORLD_Z, 0.03]
+        applyCharSpaceRotations('leftArm', [
+          [WORLD_X, -armSwingL - runFactor * 0.14],
+          [WORLD_Z, -0.03]
         ], blend);
-        const elbowR = 0.18 + runFactor * 0.72 + Math.max(0, armSwingR) * 0.32;
-        applyCharSpaceRotations('rightForeArm', [[WORLD_X, -elbowR]], blend);
+        const elbowL = 0.18 + runFactor * 0.72 + Math.max(0, armSwingL) * 0.32;
+        applyCharSpaceRotations('leftForeArm', [[WORLD_X, -elbowL]], blend);
+
+        if (aiming) {
+          applyCharSpaceRotations('rightArm', [[WORLD_X, -1.42], [WORLD_Y, 0.08]], blend);
+          applyCharSpaceRotations('rightForeArm', [[WORLD_X, -0.14]], blend);
+        } else {
+          applyCharSpaceRotations('rightArm', [
+            [WORLD_X, -armSwingR - runFactor * 0.14],
+            [WORLD_Z, 0.03]
+          ], blend);
+          const elbowR = 0.18 + runFactor * 0.72 + Math.max(0, armSwingR) * 0.32;
+          applyCharSpaceRotations('rightForeArm', [[WORLD_X, -elbowR]], blend);
+        }
       }
       return;
     }
 
-    // Idle respirando com micro-transferência natural de peso e retorno suave de todos os membros
+    // Idle respirando com micro-transferência natural de peso + empunhadura realista de Pistola e Fuzil!
     const breath = Math.sin(breathTime * 1.9);
     const weightShift = Math.sin(breathTime * 0.65);
     smoothedOffsetY += ((breath * 0.006) - smoothedOffsetY) * blend;
@@ -1455,15 +1607,41 @@ export function instantiateRiggedProtagonist(gltf, { outfitTint = null } = {}) {
     applyCharSpaceRotations('rightLeg', [], blend);
     applyCharSpaceRotations('leftFoot', [], blend);
     applyCharSpaceRotations('rightFoot', [], blend);
-    applyCharSpaceRotations('leftArm', [[WORLD_X, breath * 0.015]], blend);
-    applyCharSpaceRotations('leftForeArm', [[WORLD_X, -0.10]], blend);
 
-    if (aiming) {
-      applyCharSpaceRotations('rightArm', [[WORLD_X, -1.45], [WORLD_Y, 0.06]], blend);
-      applyCharSpaceRotations('rightForeArm', [[WORLD_X, -0.12]], blend);
+    if (weaponGrip === 'rifle') {
+      if (aiming) {
+        applyCharSpaceRotations('rightArm', [[WORLD_X, -1.25], [WORLD_Z, 0.16]], blend);
+        applyCharSpaceRotations('rightForeArm', [[WORLD_X, -0.58], [WORLD_Y, 0.22]], blend);
+        applyCharSpaceRotations('leftArm', [[WORLD_X, -1.28], [WORLD_Y, -0.44], [WORLD_Z, -0.18]], blend);
+        applyCharSpaceRotations('leftForeArm', [[WORLD_X, -0.48]], blend);
+      } else {
+        applyCharSpaceRotations('rightArm', [[WORLD_X, -0.56 + breath * 0.015], [WORLD_Z, 0.20]], blend);
+        applyCharSpaceRotations('rightForeArm', [[WORLD_X, -0.82], [WORLD_Y, 0.30]], blend);
+        applyCharSpaceRotations('leftArm', [[WORLD_X, -0.74 + breath * 0.015], [WORLD_Y, -0.46], [WORLD_Z, -0.20]], blend);
+        applyCharSpaceRotations('leftForeArm', [[WORLD_X, -0.56]], blend);
+      }
+    } else if (weaponGrip === 'pistol') {
+      if (aiming) {
+        applyCharSpaceRotations('rightArm', [[WORLD_X, -1.45], [WORLD_Y, 0.12]], blend);
+        applyCharSpaceRotations('rightForeArm', [[WORLD_X, -0.10]], blend);
+        applyCharSpaceRotations('leftArm', [[WORLD_X, -1.40], [WORLD_Y, -0.28]], blend);
+        applyCharSpaceRotations('leftForeArm', [[WORLD_X, -0.18]], blend);
+      } else {
+        applyCharSpaceRotations('leftArm', [[WORLD_X, breath * 0.015]], blend);
+        applyCharSpaceRotations('leftForeArm', [[WORLD_X, -0.10]], blend);
+        applyCharSpaceRotations('rightArm', [[WORLD_X, -0.36 + breath * 0.015], [WORLD_Z, 0.08]], blend);
+        applyCharSpaceRotations('rightForeArm', [[WORLD_X, -0.62]], blend);
+      }
     } else {
-      applyCharSpaceRotations('rightArm', [[WORLD_X, -breath * 0.015]], blend);
-      applyCharSpaceRotations('rightForeArm', [[WORLD_X, -0.10]], blend);
+      applyCharSpaceRotations('leftArm', [[WORLD_X, breath * 0.015]], blend);
+      applyCharSpaceRotations('leftForeArm', [[WORLD_X, -0.10]], blend);
+      if (aiming) {
+        applyCharSpaceRotations('rightArm', [[WORLD_X, -1.45], [WORLD_Y, 0.06]], blend);
+        applyCharSpaceRotations('rightForeArm', [[WORLD_X, -0.12]], blend);
+      } else {
+        applyCharSpaceRotations('rightArm', [[WORLD_X, -breath * 0.015]], blend);
+        applyCharSpaceRotations('rightForeArm', [[WORLD_X, -0.10]], blend);
+      }
     }
   }
 

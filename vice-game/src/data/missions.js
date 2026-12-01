@@ -1,29 +1,16 @@
-// Protagonistas, armas e campanha de missões de Vice Leonida (GTA VI Mobile).
+// Protagonista único (Rafael), arsenal 3D realista e campanha de missões de Vice Leonida (GTA VI Mobile).
 
 export const CHARACTERS = Object.freeze([
   {
-    id: 'lucia',
-    name: 'Lucia Caminos',
-    role: 'Especialista em assaltos e velocidade',
-    bio: 'Nascida para dominar as ruas de Leonida. Ágil a pé, mira firme e reflexos rápidos no volante.',
-    outfitTop: '#ff2a85',
-    outfitBottom: '#2b4570',
-    skin: '#c98a63',
-    hair: '#1f1412',
+    id: 'rafael',
+    name: 'Rafael',
+    role: 'Protagonista · Rei das Ruas de Vice Leonida',
+    bio: 'Especialista em fugas de alta velocidade, assaltos a cofres bancários e combate tático pelas pontes e rodovias de Leonida.',
+    outfitTop: '#1f6feb',
+    outfitBottom: '#1c2541',
+    skin: '#d49a74',
+    hair: '#1b1411',
     speedBonus: 1.06,
-    maxHealth: 120,
-    maxArmor: 100
-  },
-  {
-    id: 'jason',
-    name: 'Jason Duval',
-    role: 'Piloto de fuga e força tática',
-    bio: 'Veterano das estradas costeiras de Vice. Aguenta mais impacto e domina muscle cars e motos.',
-    outfitTop: '#2ec4b6',
-    outfitBottom: '#3d405b',
-    skin: '#dca884',
-    hair: '#5c4028',
-    speedBonus: 1.0,
     maxHealth: 135,
     maxArmor: 100
   }
@@ -33,10 +20,12 @@ export function getCharacter(id) {
   return CHARACTERS.find(c => c.id === id) || CHARACTERS[0];
 }
 
+// `grip`: 'none' | 'pistol' | 'rifle' (usado pela animação 3D das mãos/braços e pela malha 3D detalhada!)
 export const WEAPONS = Object.freeze([
   {
     id: 'fist',
     name: 'Punhos',
+    grip: 'none',
     slot: 0,
     damage: 24,
     range: 2.8,
@@ -49,11 +38,12 @@ export const WEAPONS = Object.freeze([
   {
     id: 'pistol',
     name: 'Pistola 9mm Tática',
+    grip: 'pistol',
     slot: 1,
-    damage: 34,
-    range: 52,
+    damage: 36,
+    range: 55,
     fireRate: 0.24,
-    spread: 0.025,
+    spread: 0.022,
     ammoCost: 1,
     defaultAmmo: 120,
     price: 650,
@@ -61,12 +51,13 @@ export const WEAPONS = Object.freeze([
   },
   {
     id: 'smg',
-    name: 'Micro-SMG Vice',
+    name: 'Submetralhadora MP-Vice',
+    grip: 'pistol',
     slot: 2,
-    damage: 22,
-    range: 46,
+    damage: 24,
+    range: 48,
     fireRate: 0.095,
-    spread: 0.055,
+    spread: 0.05,
     ammoCost: 1,
     defaultAmmo: 240,
     price: 1800,
@@ -74,13 +65,14 @@ export const WEAPONS = Object.freeze([
   },
   {
     id: 'shotgun',
-    name: 'Escopeta Leonida',
+    name: 'Escopeta Tática 12GA',
+    grip: 'rifle',
     slot: 3,
-    damage: 19,
+    damage: 21,
     pellets: 6,
-    range: 26,
-    fireRate: 0.68,
-    spread: 0.14,
+    range: 28,
+    fireRate: 0.66,
+    spread: 0.13,
     ammoCost: 1,
     defaultAmmo: 48,
     price: 2600,
@@ -88,14 +80,15 @@ export const WEAPONS = Object.freeze([
   },
   {
     id: 'rifle',
-    name: 'Carabina Assalto AR',
+    name: 'Fuzil Carabina M4-AR',
+    grip: 'rifle',
     slot: 4,
-    damage: 32,
-    range: 74,
-    fireRate: 0.12,
-    spread: 0.03,
+    damage: 35,
+    range: 78,
+    fireRate: 0.115,
+    spread: 0.025,
     ammoCost: 1,
-    defaultAmmo: 210,
+    defaultAmmo: 240,
     price: 4200,
     color: '#9b6bff'
   }
@@ -105,20 +98,20 @@ export function getWeapon(id) {
   return WEAPONS.find(w => w.id === id) || WEAPONS[0];
 }
 
-// Campanha de Missões em Vice Leonida: cada missão tem estágios claros com coordenadas no mapa
+// Campanha de Missões de Rafael em Vice Leonida, Palm Bay e Vice Keys
 export const MISSIONS = Object.freeze([
   {
     id: 'welcome-vice',
     number: 1,
-    title: 'Bem-vindo a Vice Beach',
-    giver: 'Lucia & Jason',
+    title: 'Chegada de Rafael em Vice Beach',
+    giver: 'Rafael · Safehouse',
     reward: 2500,
     start: { x: 274, z: 22 },
-    summary: 'Pegue um esportivo na Ocean Drive, atravesse a cidade até o Clube Babylon e entregue a encomenda no Hotel.',
+    summary: 'Pegue um carro na Ocean Drive, passe pelo Clube Babylon e teste a ponte rumo ao continente.',
     stages: [
       {
         type: 'enter-vehicle',
-        prompt: 'Entre em qualquer carro ou moto na Ocean Drive (botão ENTRAR).',
+        prompt: 'Entre em um carro ou moto na Ocean Drive (botão ENTRAR).',
         x: 300,
         z: 18,
         radius: 14
@@ -128,18 +121,18 @@ export const MISSIONS = Object.freeze([
         prompt: 'Dirija até a frente do Clube Babylon na Washington Strip.',
         x: 170,
         z: -190,
-        radius: 13
-      },
-      {
-        type: 'checkpoint',
-        prompt: 'Atravesse o Midtown até o mirante do Canal de Biscayne.',
-        x: -90,
-        z: 0,
         radius: 14
       },
       {
         type: 'checkpoint',
-        prompt: 'Volte para o Hotel Ocean Star para guardar o dinheiro.',
+        prompt: 'Cruze a Ponte Central sobre o Canal de Biscayne.',
+        x: -154,
+        z: 0,
+        radius: 16
+      },
+      {
+        type: 'checkpoint',
+        prompt: 'Volte para o Hotel Ocean Star para guardar o pagamento.',
         x: 300,
         z: 36,
         radius: 14
@@ -147,116 +140,101 @@ export const MISSIONS = Object.freeze([
     ]
   },
   {
-    id: 'neon-sprint',
+    id: 'corvette-container',
     number: 2,
-    title: 'Corrida Neon na Orla',
-    giver: 'Rafa · Street Club',
-    reward: 5000,
-    timeLimit: 95,
-    start: { x: 300, z: -120 },
-    summary: 'Complete o circuito de alta velocidade pela Ocean Drive e Washington Strip antes do cronômetro zerar.',
+    title: 'O Corvette Secreto do Container',
+    giver: 'Docas de Port Gellhorn',
+    reward: 6500,
+    start: { x: -240, z: 140 },
+    summary: 'Vá até o Pátio do Porto em Port Gellhorn, encontre o container especial aberto, resgate o Corvette Stingray exclusivo e leve-o até a praia!',
     stages: [
       {
+        type: 'checkpoint',
+        prompt: 'Vá até o container especial no Porto de Port Gellhorn (sudoeste).',
+        x: -432,
+        z: 312,
+        radius: 14
+      },
+      {
         type: 'enter-vehicle',
-        prompt: 'Assuma o volante de um carro ou moto rápida para largar!',
-        x: 300,
-        z: -120,
-        radius: 16
+        prompt: 'Entre no Corvette Stingray Especial guardado dentro do container!',
+        x: -432,
+        z: 320,
+        radius: 14
       },
       {
         type: 'checkpoint',
-        prompt: 'Checkpoint 1/4 — Rasgue o sul da Ocean Drive!',
-        x: 300,
-        z: 275,
-        radius: 15
-      },
-      {
-        type: 'checkpoint',
-        prompt: 'Checkpoint 2/4 — Curva fechada para a Washington Strip!',
-        x: 170,
-        z: 280,
-        radius: 15
-      },
-      {
-        type: 'checkpoint',
-        prompt: 'Checkpoint 3/4 — Acelere rumo ao norte de Leonida!',
-        x: 170,
-        z: -280,
-        radius: 15
-      },
-      {
-        type: 'checkpoint',
-        prompt: 'Linha de Chegada — Feche na frente do Píer de Vice Beach!',
+        prompt: 'Acelere com o Corvette Especial até a entrada do Píer da Roda-Gigante em Vice Beach!',
         x: 300,
         z: -140,
         radius: 16
-      }
-    ]
-  },
-  {
-    id: 'canal-courier',
-    number: 3,
-    title: 'Conexão Downtown',
-    giver: 'Dre · Marina Docks',
-    reward: 8500,
-    start: { x: 335, z: -140 },
-    summary: 'Busque a maleta blindada nas docas do Porto de Gellhorn, mas cuidado: a VCPD está monitorando a ponte!',
-    stages: [
-      {
-        type: 'checkpoint',
-        prompt: 'Cruze a ponte central até o Distrito Portuário de Gellhorn.',
-        x: -420,
-        z: 240,
-        radius: 14,
-        addWanted: 2
-      },
-      {
-        type: 'checkpoint',
-        prompt: 'A polícia cercou a ponte! Passe na Oficina Neon Customs para despistar a VCPD ou fuja.',
-        x: 40,
-        z: -68,
-        radius: 13,
-        clearWanted: true
-      },
-      {
-        type: 'checkpoint',
-        prompt: 'Entregue a maleta limpa na cobertura comercial de Midtown.',
-        x: -90,
-        z: 140,
-        radius: 14
       }
     ]
   },
   {
     id: 'bank-heist-leonida',
-    number: 4,
-    title: 'O Grande Golpe de Leonida',
-    giver: 'Lucia & Jason · Plano Final',
-    reward: 25000,
-    start: { x: -216, z: -65 },
-    summary: 'Invada o cofre externo do Banco Nacional em Downtown, enfrente o cerco policial de 4 estrelas e escape até a Marina!',
+    number: 3,
+    title: 'Golpe ao Cofre Nacional (6 Estrelas)',
+    giver: 'Rafael · Operação Cofre',
+    reward: 18000,
+    start: { x: -240, z: -30 },
+    summary: 'Entre a pé pelas portas abertas do Banco Nacional de Leonida, invada o cofre nos fundos (ativa 6 ESTRELAS na hora!) e escape para a cidade norte de Palm Bay!',
     stages: [
       {
         type: 'checkpoint',
-        prompt: 'Posicione-se na porta do Banco Nacional de Leonida para abrir o cofre.',
-        x: -240,
+        prompt: 'Entre pela porta principal do Banco Nacional de Leonida e chegue até o COFRE nos fundos!',
+        x: -292,
         z: -65,
-        radius: 13,
-        addWanted: 4
-      },
-      {
-        type: 'escape-wanted',
-        prompt: 'Alarme disparado (4 ★)! Despiste as viaturas ou use uma Oficina Customs!',
-        x: 40,
-        z: -68,
-        radius: 14
+        radius: 5.5,
+        addWanted: 6
       },
       {
         type: 'checkpoint',
-        prompt: 'Leve o ouro até o Píer de Vice Beach para comemorar o golpe perfeito!',
-        x: 375,
-        z: -140,
-        radius: 15
+        prompt: '6 ESTRELAS ATIVADAS! Saia do banco, pegue o carro de fuga e atravesse a Ponte Norte rumo a Palm Bay!',
+        x: 40,
+        z: -650,
+        radius: 18
+      },
+      {
+        type: 'escape-wanted',
+        prompt: 'Despiste a VCPD em Palm Bay ou passe numa Oficina Neon Customs!',
+        x: 40,
+        z: -68,
+        radius: 15,
+        clearWanted: true
+      }
+    ]
+  },
+  {
+    id: 'keys-run',
+    number: 4,
+    title: 'Fuga pelas Pontes de Vice Keys',
+    giver: 'Marina Sul',
+    reward: 12000,
+    timeLimit: 135,
+    start: { x: 170, z: 280 },
+    summary: 'Rasgue a rodovia costeira sul, atravesse a grande ponte oceânica até a ilha de Vice Keys e chegue ao Farol antes do tempo acabar!',
+    stages: [
+      {
+        type: 'enter-vehicle',
+        prompt: 'Pegue um veículo veloz para cruzar a Ponte Oceânica Sul!',
+        x: 170,
+        z: 280,
+        radius: 16
+      },
+      {
+        type: 'checkpoint',
+        prompt: 'Cruze a Ponte Suspensa sobre o mar rumo a Vice Keys!',
+        x: 170,
+        z: 530,
+        radius: 18
+      },
+      {
+        type: 'checkpoint',
+        prompt: 'Contorne a estrada costeira da ilha de Vice Keys até o Farol!',
+        x: 245,
+        z: 690,
+        radius: 18
       }
     ]
   }

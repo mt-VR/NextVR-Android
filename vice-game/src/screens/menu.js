@@ -211,8 +211,8 @@ export function createMenuScreen({ profile, onPlay, toast }) {
             class: 'vc-tile',
             onclick: () => { uiClick(); subview = 'characters'; render(); }
           },
-            el('strong', { text: '👤 PERSONAGENS 3D & NPCS' }),
-            el('span', { text: `Ativo: ${activeChar.name} · Protagonista Mixamo + 14 Cidadãos` })
+            el('strong', { text: '👤 PROTAGONISTA: RAFAEL' }),
+            el('span', { text: 'Protagonista único articulado + armas 3D realistas (Pistola & Fuzil)' })
           ),
           el('button', {
             type: 'button',
@@ -471,10 +471,10 @@ export function createMenuScreen({ profile, onPlay, toast }) {
             el('span', { text: 'Céu & Ciclo Dia / Noite de Leonida' }),
             el('div', { class: 'vc-btn-group' },
               ...[
+                ['sunset', '🌅 Fim de Tarde Rosa (Padrão Vice)'],
                 ['dynamic', 'Ciclo 10 min (Dia ↔ Noite)'],
                 ['day', '☀️ Dia Azul + Sol & Nuvens'],
-                ['night', '🌙 Noite Preta + Lua & Estrelas'],
-                ['sunset', '🌅 Pôr do Sol Vice']
+                ['night', '🌙 Noite Preta + Postes Acesos']
               ].map(([id, label]) => el('button', {
                 type: 'button',
                 class: `vc-action-btn ${profile.settings.timeMode === id ? 'is-active' : ''}`,

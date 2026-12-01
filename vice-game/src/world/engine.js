@@ -15,36 +15,36 @@ export const GAME_HOURS_PER_SECOND = 12 / DAY_TO_NIGHT_SECONDS; // 0.02 h/s (cic
 export const QUALITY_PRESETS = Object.freeze({
   low: {
     id: 'low',
-    label: 'Leve (60 FPS Mobile)',
-    pixelRatio: 1.0,
+    label: 'Leve (Zero Travamento Mobile)',
+    pixelRatio: 0.9,
     antialias: false,
     shadows: false,
     shadowSize: 512,
-    trafficCount: 14,
-    pedCount: 16,
+    trafficCount: 10,
+    pedCount: 12,
     drawDistance: 320
   },
   medium: {
     id: 'medium',
-    label: 'Médio (Equilibrado)',
-    pixelRatio: 1.25,
+    label: 'Equilibrado (60 FPS Recomendado)',
+    pixelRatio: 1.15,
     antialias: false,
-    shadows: true,
-    shadowSize: 1024,
-    trafficCount: 22,
-    pedCount: 24,
-    drawDistance: 420
+    shadows: false,
+    shadowSize: 512,
+    trafficCount: 16,
+    pedCount: 18,
+    drawDistance: 430
   },
   high: {
     id: 'high',
     label: 'Ultra Vice Neon',
-    pixelRatio: 1.5,
+    pixelRatio: 1.35,
     antialias: true,
     shadows: true,
     shadowSize: 1024,
-    trafficCount: 30,
-    pedCount: 32,
-    drawDistance: 520
+    trafficCount: 22,
+    pedCount: 24,
+    drawDistance: 540
   }
 });
 
@@ -173,6 +173,49 @@ export function createRoadTexture() {
       ctx.fillRect(w * 0.5 - 2, y, 4, 18);
     }
   }, { repeatX: 1, repeatY: 42 });
+}
+
+export function createSandTexture() {
+  return makeCanvasTexture(256, 256, (ctx, w, h) => {
+    const grad = ctx.createLinearGradient(0, 0, w, h);
+    grad.addColorStop(0, '#f7e5be');
+    grad.addColorStop(0.5, '#f2d9a2');
+    grad.addColorStop(1, '#edd193');
+    ctx.fillStyle = grad;
+    ctx.fillRect(0, 0, w, h);
+    // Ondulações sutis do vento na areia + grãos de quartzo e conchas claras
+    for (let y = 0; y < h; y += 8) {
+      ctx.fillStyle = 'rgba(255, 250, 235, 0.24)';
+      ctx.fillRect(0, y, w, 3);
+      ctx.fillStyle = 'rgba(180, 145, 92, 0.14)';
+      ctx.fillRect(0, y + 4, w, 2);
+    }
+    let s = 4242;
+    for (let i = 0; i < 700; i += 1) {
+      s = (s * 1664525 + 1013904223) >>> 0;
+      const gx = (s % w);
+      const gy = ((s >>> 8) % h);
+      ctx.fillStyle = (i % 3 === 0) ? 'rgba(255,255,255,0.45)' : 'rgba(150,115,68,0.22)';
+      ctx.fillRect(gx, gy, 2, 2);
+    }
+  }, { repeatX: 6, repeatY: 48 });
+}
+
+export function createOceanWaterTexture() {
+  return makeCanvasTexture(256, 256, (ctx, w, h) => {
+    ctx.fillStyle = '#0090c1';
+    ctx.fillRect(0, 0, w, h);
+    // Cáusticas turquesa/esmeralda tropicais estilo Vice Beach
+    for (let i = 0; i < 65; i += 1) {
+      const cx = (i * 47) % w;
+      const cy = (i * 83) % h;
+      ctx.strokeStyle = i % 2 === 0 ? 'rgba(144, 224, 239, 0.35)' : 'rgba(0, 245, 212, 0.24)';
+      ctx.lineWidth = 2.5;
+      ctx.beginPath();
+      ctx.ellipse(cx, cy, 22, 9, (i % 5) * 0.4, 0, Math.PI * 2);
+      ctx.stroke();
+    }
+  }, { repeatX: 36, repeatY: 36 });
 }
 
 export function createLeonidaEnvironmentMap(renderer) {
@@ -469,13 +512,13 @@ export function createEngine(canvas, qualityId = 'high') {
     renderer.setSize(w, h, false);
   }
 
-  // Paleta Dia Azul limpíssimo / Pôr do Sol Dourado-Rosa / Noite Preta Estrelada
+  // Paleta Dia Azul / Fim de Tarde Meio Rosa de Leonida / Noite Preta Estrelada
   const cDaySky = new THREE.Color('#2ea8ff');
-  const cSunsetSky = new THREE.Color('#ff6b8b');
+  const cSunsetSky = new THREE.Color('#e85d99'); // Céu meio rosa/coral icônico de fim de tarde em Vice!
   const cNightSky = new THREE.Color('#02030a'); // Céu preto real à noite!
   const cSunDay = new THREE.Color('#fff8e6');
-  const cSunSet = new THREE.Color('#ff7b54');
-  const cMoonNight = new THREE.Color('#8ecae6'); // Luar prateado/azulado
+  const cSunSet = new THREE.Color('#ff8c69');
+  const cMoonNight = new THREE.Color('#8ecae6');
   const workSky = new THREE.Color();
   const workLight = new THREE.Color();
 

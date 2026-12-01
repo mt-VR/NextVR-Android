@@ -80,13 +80,13 @@ jobs:
           set -e
           APK=$(find "$GITHUB_WORKSPACE/vice-game/android/app/build/outputs/apk" -name '*.apk' -print -quit)
           cp "$APK" "$GITHUB_WORKSPACE/vice6-mobile.apk"
-          TAG="vice6-mobile-v0.5.0"
-          NOTES="VICE VI Mobile (GTA 6 Mobile) v0.5.0 — Animações humanas fluidas do protagonista em espaço global, NPCs articulados com braços naturais (fim da A-pose!), rodas girando e esterçando em todos os 7 veículos .GLB, animação completa de abrir a porta / entrar no carro / fechar a porta, tráfego anti-colisão sem carros grudados e motorhome sem sobreposição. Commit ${GITHUB_SHA}."
+          TAG="vice6-mobile-v0.6.0"
+          NOTES="VICE VI Mobile (GTA 6 Mobile) v0.6.0 — Protagonista único Rafael, céu rosa de fim de tarde, 3 cidades conectadas por pontes estaiadas (Vice Leonida, Palm Bay City e Vice Keys) com estradas curvas, Banco Nacional entrável com Cofre (+$50.000 e 6 estrelas imediatas!), Roda-Gigante 3D real no Píer ($70 para embarcar na cabine e dar a volta panorâmica sem tela preta!), Corvette Stingray exclusivo dentro do container no Porto, praia acessível com ondas 3D, pegadas na areia, cadeiras de sol, vôlei e altinha, postes noturnos, armas 3D realistas (pistola & fuzil) e perseguição VCPD sem grudar + botão SE RENDER + policiais descendo das viaturas para trocar tiro a pé. Commit ${GITHUB_SHA}."
           if ! gh release view "$TAG" > /dev/null 2>&1; then
-            gh release create "$TAG" --title "VICE VI Mobile (GTA 6 Mobile) v0.5.0 — Rodas Girando, Porta de Carro, NPCs & Física" \
+            gh release create "$TAG" --title "VICE VI Mobile (GTA 6 Mobile) v0.6.0 — Rafael, Banco 6 Estrelas, Roda-Gigante Real, Praia & 3 Cidades" \
               --notes "$NOTES" --target "$GITHUB_SHA" --prerelease
           else
-            gh release edit "$TAG" --title "VICE VI Mobile (GTA 6 Mobile) v0.5.0 — Rodas Girando, Porta de Carro, NPCs & Física" \
+            gh release edit "$TAG" --title "VICE VI Mobile (GTA 6 Mobile) v0.6.0 — Rafael, Banco 6 Estrelas, Roda-Gigante Real, Praia & 3 Cidades" \
               --notes "$NOTES" --target "$GITHUB_SHA" --prerelease
             gh api --method PATCH "repos/$GITHUB_REPOSITORY/git/refs/tags/$TAG" \
               -f sha="$GITHUB_SHA" -F force=true > /dev/null

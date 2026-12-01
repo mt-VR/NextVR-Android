@@ -20,8 +20,137 @@ import {
 
 let citizenVariantCursor = 0;
 
+/**
+ * Constrói modelos 3D detalhados e realistas de armas (substituindo o antigo bloco preto!):
+ * - `pistol`: ferrolho metálico prateado/grafite, cabo anatômico inclinado, guarda-mato, massa de mira e cano;
+ * - `smg`: submetralhadora compacta com carregador alongado vertical, silenciador/compensador e mira;
+ * - `shotgun`: escopeta 12GA com cano longo duplo/tubo de munição, telha de madeira/polímero e coronha;
+ * - `rifle`: fuzil de assalto M4-AR completo com coronha tática, carregador curvo 5.56, guarda-mão trilho, mira holográfica e cano longo!
+ */
+export function buildRealisticWeaponRig() {
+  const holder = new THREE.Group();
+  holder.name = 'realistic-weapon-rig';
+
+  const steelMat = new THREE.MeshStandardMaterial({ color: '#2b303a', metalness: 0.78, roughness: 0.28 });
+  const chromeMat = new THREE.MeshStandardMaterial({ color: '#8d99ae', metalness: 0.85, roughness: 0.22 });
+  const gripMat = new THREE.MeshStandardMaterial({ color: '#14161c', roughness: 0.85, metalness: 0.12 });
+  const woodMat = new THREE.MeshStandardMaterial({ color: '#6f4518', roughness: 0.72, metalness: 0.08 });
+  const opticMat = new THREE.MeshBasicMaterial({ color: '#ff2a85' });
+
+  const variants = {};
+
+  // 1. PISTOLA 9MM TÁTICA
+  const pistol = new THREE.Group();
+  const pSlide = new THREE.Mesh(new THREE.BoxGeometry(0.042, 0.052, 0.24), chromeMat);
+  pSlide.position.set(0, 0.04, 0.06);
+  const pFrame = new THREE.Mesh(new THREE.BoxGeometry(0.038, 0.032, 0.21), steelMat);
+  pFrame.position.set(0, 0.01, 0.05);
+  const pBarrel = new THREE.CylinderGeometry(0.012, 0.012, 0.06, 8);
+  pBarrel.rotateX(Math.PI / 2);
+  const pBarrelMesh = new THREE.Mesh(pBarrel, steelMat);
+  pBarrelMesh.position.set(0, 0.042, 0.19);
+  const pGrip = new THREE.Mesh(new THREE.BoxGeometry(0.036, 0.115, 0.052), gripMat);
+  pGrip.position.set(0, -0.05, -0.025);
+  pGrip.rotation.x = 0.24;
+  const pGuard = new THREE.Mesh(new THREE.BoxGeometry(0.016, 0.035, 0.055), steelMat);
+  pGuard.position.set(0, -0.018, 0.032);
+  const pSight = new THREE.Mesh(new THREE.BoxGeometry(0.01, 0.012, 0.012), opticMat);
+  pSight.position.set(0, 0.07, -0.04);
+  pistol.add(pSlide, pFrame, pBarrelMesh, pGrip, pGuard, pSight);
+  variants.pistol = pistol;
+  holder.add(pistol);
+
+  // 2. SUBMETRALHADORA MP-VICE
+  const smg = new THREE.Group();
+  const sBody = new THREE.Mesh(new THREE.BoxGeometry(0.055, 0.075, 0.34), steelMat);
+  sBody.position.set(0, 0.03, 0.08);
+  const sBarrel = new THREE.Mesh(pBarrel, chromeMat);
+  sBarrel.scale.set(1.2, 1.2, 2.2);
+  sBarrel.position.set(0, 0.03, 0.29);
+  const sGrip = new THREE.Mesh(new THREE.BoxGeometry(0.04, 0.11, 0.05), gripMat);
+  sGrip.position.set(0, -0.05, -0.02);
+  sGrip.rotation.x = 0.2;
+  const sMag = new THREE.Mesh(new THREE.BoxGeometry(0.03, 0.17, 0.042), chromeMat);
+  sMag.position.set(0, -0.08, 0.12);
+  sMag.rotation.x = -0.12;
+  const sHolo = new THREE.Mesh(new THREE.BoxGeometry(0.034, 0.032, 0.055), gripMat);
+  sHolo.position.set(0, 0.082, 0.06);
+  smg.add(sBody, sBarrel, sGrip, sMag, sHolo);
+  smg.visible = false;
+  variants.smg = smg;
+  holder.add(smg);
+
+  // 3. ESCOPETA 12GA
+  const shotgun = new THREE.Group();
+  const sgReceiver = new THREE.Mesh(new THREE.BoxGeometry(0.054, 0.072, 0.28), steelMat);
+  sgReceiver.position.set(0, 0.02, 0.05);
+  const sgStock = new THREE.Mesh(new THREE.BoxGeometry(0.046, 0.095, 0.28), woodMat);
+  sgStock.position.set(0, -0.015, -0.20);
+  sgStock.rotation.x = 0.12;
+  const barrelLongGeo = new THREE.CylinderGeometry(0.015, 0.015, 0.56, 8);
+  barrelLongGeo.rotateX(Math.PI / 2);
+  const sgBarrel = new THREE.Mesh(barrelLongGeo, chromeMat);
+  sgBarrel.position.set(0, 0.042, 0.44);
+  const sgTube = new THREE.Mesh(barrelLongGeo, steelMat);
+  sgTube.scale.set(0.85, 0.85, 0.82);
+  sgTube.position.set(0, 0.014, 0.39);
+  const sgPump = new THREE.Mesh(new THREE.BoxGeometry(0.056, 0.048, 0.20), woodMat);
+  sgPump.position.set(0, 0.008, 0.36);
+  shotgun.add(sgReceiver, sgStock, sgBarrel, sgTube, sgPump);
+  shotgun.visible = false;
+  variants.shotgun = shotgun;
+  holder.add(shotgun);
+
+  // 4. FUZIL DE ASSALTO M4-AR
+  const rifle = new THREE.Group();
+  const rReceiver = new THREE.Mesh(new THREE.BoxGeometry(0.056, 0.082, 0.30), steelMat);
+  rReceiver.position.set(0, 0.025, 0.05);
+  const rHandguard = new THREE.Mesh(new THREE.BoxGeometry(0.052, 0.068, 0.28), gripMat);
+  rHandguard.position.set(0, 0.03, 0.33);
+  const rBarrel = new THREE.Mesh(barrelLongGeo, steelMat);
+  rBarrel.scale.set(0.85, 0.85, 0.55);
+  rBarrel.position.set(0, 0.034, 0.55);
+  const rStock = new THREE.Mesh(new THREE.BoxGeometry(0.048, 0.105, 0.25), gripMat);
+  rStock.position.set(0, 0.008, -0.19);
+  const rGrip = new THREE.Mesh(new THREE.BoxGeometry(0.038, 0.11, 0.048), gripMat);
+  rGrip.position.set(0, -0.055, -0.02);
+  rGrip.rotation.x = 0.26;
+  const rMag = new THREE.Mesh(new THREE.BoxGeometry(0.032, 0.18, 0.062), chromeMat);
+  rMag.position.set(0, -0.09, 0.12);
+  rMag.rotation.x = -0.22;
+  const rScope = new THREE.Mesh(new THREE.BoxGeometry(0.036, 0.038, 0.09), chromeMat);
+  rScope.position.set(0, 0.084, 0.06);
+  const rDot = new THREE.Mesh(new THREE.BoxGeometry(0.014, 0.014, 0.01), opticMat);
+  rDot.position.set(0, 0.088, 0.015);
+  rifle.add(rReceiver, rHandguard, rBarrel, rStock, rGrip, rMag, rScope, rDot);
+  rifle.visible = false;
+  variants.rifle = rifle;
+  holder.add(rifle);
+
+  // Flash luminoso na boca do cano ao atirar!
+  const muzzleFlash = new THREE.Mesh(
+    new THREE.ConeGeometry(0.055, 0.18, 6),
+    new THREE.MeshBasicMaterial({ color: '#ffd166', transparent: true, opacity: 0.9 })
+  );
+  muzzleFlash.rotation.x = Math.PI / 2;
+  muzzleFlash.visible = false;
+  holder.add(muzzleFlash);
+
+  function setActiveWeapon(weaponId = 'pistol', showFlash = false) {
+    const key = variants[weaponId] ? weaponId : 'pistol';
+    for (const [k, grp] of Object.entries(variants)) {
+      grp.visible = (k === key);
+    }
+    muzzleFlash.visible = Boolean(showFlash);
+    const zTip = (key === 'rifle' || key === 'shotgun') ? 0.74 : (key === 'smg' ? 0.42 : 0.28);
+    muzzleFlash.position.set(0, 0.038, zTip);
+  }
+
+  return { holder, setActiveWeapon };
+}
+
 export function createCharacterMesh({
-  characterId = 'lucia',
+  characterId = 'rafael',
   topColor = '#ff2a85',
   bottomColor = '#2b4570',
   skinColor = '#c98a63',
@@ -75,11 +204,9 @@ export function createCharacterMesh({
   rightArmPivot.add(rightArm);
   fallbackGroup.add(rightArmPivot);
 
-  const gunMesh = new THREE.Mesh(
-    new THREE.BoxGeometry(0.08, 0.13, 0.36),
-    new THREE.MeshStandardMaterial({ color: '#222630', metalness: 0.65, roughness: 0.35 })
-  );
-  gunMesh.position.set(0.28, 1.18, 0.32);
+  const weaponRig = buildRealisticWeaponRig();
+  const gunMesh = weaponRig.holder;
+  gunMesh.position.set(-0.20, 1.18, 0.32);
   gunMesh.visible = Boolean(hasWeapon || isPolice);
   root.add(gunMesh);
 
@@ -141,16 +268,42 @@ export function createCharacterMesh({
 
   function animate(dt, speed, aiming = false, showGun = false, poseOpts = {}) {
     const mode = poseOpts.mode || 'foot';
-    gunMesh.visible = Boolean(showGun && mode === 'foot');
-    gunMesh.position.set(0.26, aiming ? 1.34 : 1.02, aiming ? 0.44 : 0.18);
+    const weaponId = poseOpts.weaponId || (isPolice ? 'pistol' : 'pistol');
+    const weaponGrip = showGun
+      ? (poseOpts.weaponGrip || ((weaponId === 'rifle' || weaponId === 'shotgun') ? 'rifle' : 'pistol'))
+      : 'none';
+
+    gunMesh.visible = Boolean(showGun && (mode === 'foot' || mode === 'jump'));
+    if (gunMesh.visible) {
+      weaponRig.setActiveWeapon(weaponId, Boolean(poseOpts.muzzleFlash));
+      // No esqueleto Mixamo (standing_man.glb), a mão direita fica em X ≈ -0.18!
+      if (weaponGrip === 'rifle') {
+        if (aiming) {
+          gunMesh.position.set(-0.14, 1.33, 0.28);
+          gunMesh.rotation.set(0, 0, 0);
+        } else {
+          // Fuzil cruzado junto ao peito em patrulha!
+          gunMesh.position.set(-0.06, 1.13, 0.26);
+          gunMesh.rotation.set(0.24, 0.58, 0.14);
+        }
+      } else {
+        if (aiming) {
+          gunMesh.position.set(-0.08, 1.36, 0.42);
+          gunMesh.rotation.set(0, 0, 0);
+        } else {
+          gunMesh.position.set(-0.22, 1.06, 0.24);
+          gunMesh.rotation.set(0.28, 0, 0);
+        }
+      }
+    }
 
     if (riggedInstance) {
-      riggedInstance.animateRig(dt, speed, aiming, poseOpts);
+      riggedInstance.animateRig(dt, speed, aiming, { ...poseOpts, weaponGrip });
       return;
     }
 
     if (citizenInstance) {
-      citizenInstance.animateCitizen(dt, speed);
+      citizenInstance.animateCitizen(dt, speed, poseOpts.activity || 'walk');
       return;
     }
 
