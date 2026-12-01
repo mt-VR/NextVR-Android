@@ -136,36 +136,59 @@ export function createCharacterMesh({
     });
   }
 
-  function animate(dt, speed, aiming = false, showGun = false) {
-    gunMesh.visible = Boolean(showGun);
+  function animate(dt, speed, aiming = false, showGun = false, poseOpts = {}) {
+    const mode = poseOpts.mode || 'foot';
+    gunMesh.visible = Boolean(showGun && mode === 'foot');
     gunMesh.position.set(0.26, aiming ? 1.34 : 1.02, aiming ? 0.44 : 0.18);
 
     if (riggedInstance) {
-      riggedInstance.animateRig(dt, speed, aiming);
+      riggedInstance.animateRig(dt, speed, aiming, poseOpts);
       return;
     }
 
     if (citizenNode) {
-      // Balanço leve de caminhada low-poly mobile nos cidadãos do pacote GLB
+      // Caminhada fluida com passada sutil + rotação de tronco nos cidadãos GLB
       if (speed > 0.2) {
-        walkPhase += dt * (5.2 + speed * 1.1);
-        citizenNode.position.y = Math.abs(Math.sin(walkPhase)) * 0.055;
-        citizenNode.rotation.z = Math.sin(walkPhase) * 0.045;
+        walkPhase += dt * (5.6 + speed * 1.15);
+        citizenNode.position.y = Math.abs(Math.sin(walkPhase)) * 0.062;
+        citizenNode.rotation.z = Math.sin(walkPhase) * 0.038;
+        citizenNode.rotation.y = Math.cos(walkPhase) * 0.065;
       } else {
         citizenNode.position.y = 0;
         citizenNode.rotation.z = 0;
+        citizenNode.rotation.y = 0;
       }
       return;
     }
 
+    if (mode === 'ragdoll') {
+      const t = Math.min(1, (poseOpts.ragdollTime || 0) * 2.8);
+      fallbackGroup.rotation.x = -t * (Math.PI * 0.48);
+      fallbackGroup.position.y = 0.2;
+      return;
+    }
+    if (mode === 'bike') {
+      fallbackGroup.rotation.x = 0.35;
+      fallbackGroup.rotation.z = (poseOpts.steer || 0) * 0.24;
+      fallbackGroup.position.set(0, -0.18, -0.14);
+      leftLegPivot.rotation.x = -0.95;
+      rightLegPivot.rotation.x = -0.95;
+      leftArmPivot.rotation.x = -1.1;
+      rightArmPivot.rotation.x = -1.1;
+      return;
+    }
+
+    fallbackGroup.rotation.set(0, 0, 0);
+    fallbackGroup.position.set(0, 0, 0);
+
     if (speed > 0.2) {
-      walkPhase += dt * (4.5 + speed * 1.15);
-      const swing = Math.sin(walkPhase) * Math.min(0.85, 0.22 + speed * 0.075);
+      walkPhase += dt * (4.8 + speed * 1.15);
+      const swing = Math.sin(walkPhase) * Math.min(0.85, 0.24 + speed * 0.075);
       leftLegPivot.rotation.x = swing;
       rightLegPivot.rotation.x = -swing;
       leftArmPivot.rotation.x = -swing * 0.85;
       rightArmPivot.rotation.x = aiming ? -1.42 : swing * 0.85;
-      torso.position.y = 1.08 + Math.abs(Math.cos(walkPhase * 2)) * 0.035;
+      torso.position.y = 1.08 + Math.abs(Math.cos(walkPhase * 2)) * 0.038;
     } else {
       leftLegPivot.rotation.x *= 0.82;
       rightLegPivot.rotation.x *= 0.82;
@@ -331,9 +354,13 @@ export function createVehicleMesh(modelId, customColor = null) {
     glbVehicle?.setColor(hex);
   }
 
-  function updateVisuals(dt, speed, elapsed, sirenActive = false, hpRatio = 1) {
+  function updateVisuals(dt, speed, elapsed, sirenActive = false, hpRatio = 1, steer = 0) {
     const spin = speed * dt * 2.4;
     for (const w of wheels) w.rotation.x += spin;
+
+    if (spec.isBike) {
+      root.rotation.z = steer * Math.min(1, Math.abs(speed) / 8) * 0.28;
+    }
 
     if (sirenRed && sirenBlue) {
       if (sirenActive) {

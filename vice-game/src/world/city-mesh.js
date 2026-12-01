@@ -174,9 +174,10 @@ export function buildCityScene(scene, { shadows = true } = {}) {
     }
   }
 
-  // 5. Prédios Art Déco, Midtown e Arranha-céus de Downtown
+  // 5. Prédios Art Déco, Midtown, Arranha-céus de Downtown e Casas/Mansões Residenciais!
   const neonStrips = [];
   const roofMat = new THREE.MeshStandardMaterial({ color: '#2b2d42', roughness: 0.85 });
+  const poolMat = new THREE.MeshBasicMaterial({ color: '#00e5ff' });
 
   for (const b of layout.buildings) {
     const facade = buildingFacadeTexture(b);
@@ -192,12 +193,45 @@ export function buildCityScene(scene, { shadows = true } = {}) {
     mesh.receiveShadow = shadows;
     root.add(mesh);
 
-    // Topo escalonado Art Déco + tubo neon que acende forte ao entardecer/noite
-    const crownMat = new THREE.MeshBasicMaterial({ color: b.neon });
-    const crown = new THREE.Mesh(new THREE.BoxGeometry(b.w * 0.82, 0.65, b.d * 0.82), crownMat);
-    crown.position.set(b.x, b.h + 0.32, b.z);
-    root.add(crown);
-    neonStrips.push(crown);
+    if (b.style === 'house') {
+      // Telhado inclinado 4 águas (piramidal colonial) + alpendre/varanda + piscina turquesa iluminada
+      const roofRadius = Math.hypot(b.w, b.d) * 0.56;
+      const pitchedRoofMat = new THREE.MeshStandardMaterial({
+        color: b.roof || '#9b2226',
+        roughness: 0.78
+      });
+      const pitchedRoof = new THREE.Mesh(
+        new THREE.ConeGeometry(roofRadius, 2.8, 4),
+        pitchedRoofMat
+      );
+      pitchedRoof.rotation.y = Math.PI / 4;
+      pitchedRoof.position.set(b.x, b.h + 1.38, b.z);
+      pitchedRoof.castShadow = shadows;
+      root.add(pitchedRoof);
+
+      // Alpendre frontal com luz quente residencial
+      const porchLight = new THREE.Mesh(
+        new THREE.BoxGeometry(b.w * 0.42, 0.28, 1.8),
+        new THREE.MeshBasicMaterial({ color: '#ffe599' })
+      );
+      porchLight.position.set(b.x, 2.9, b.z + b.d * 0.5 + 0.6);
+      root.add(porchLight);
+      neonStrips.push(porchLight);
+
+      if (b.hasPool) {
+        const pool = new THREE.Mesh(new THREE.PlaneGeometry(5.2, 8.4), poolMat);
+        pool.rotation.x = -Math.PI / 2;
+        pool.position.set(b.x - b.w * 0.5 - 3.6, 0.08, b.z);
+        root.add(pool);
+      }
+    } else {
+      // Topo escalonado Art Déco / corporativo + tubo neon que brilha forte à noite
+      const crownMat = new THREE.MeshBasicMaterial({ color: b.neon });
+      const crown = new THREE.Mesh(new THREE.BoxGeometry(b.w * 0.82, 0.65, b.d * 0.82), crownMat);
+      crown.position.set(b.x, b.h + 0.32, b.z);
+      root.add(crown);
+      neonStrips.push(crown);
+    }
 
     colliders.push({
       minX: b.x - b.w * 0.5,

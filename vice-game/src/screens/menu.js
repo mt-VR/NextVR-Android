@@ -426,8 +426,24 @@ export function createMenuScreen({ profile, onPlay, toast }) {
           previewVehicleMesh = createVehicleMesh(activeSpec.id, selectedGarageColor);
           subjectGroup.add(previewVehicleMesh.root);
 
+          let previewRider = null;
+          if (activeSpec.isBike) {
+            const ch = CHARACTERS.find(c => c.id === profile.characterId) || CHARACTERS[0];
+            previewRider = createCharacterMesh({
+              characterId: ch.id,
+              topColor: ch.outfitTop,
+              bottomColor: ch.outfitBottom,
+              skinColor: ch.skin,
+              hairColor: ch.hair,
+              isProtagonist: true
+            });
+            previewRider.root.position.set(0, 0.04, -0.1);
+            previewVehicleMesh.root.add(previewRider.root);
+          }
+
           state.tickSubject = (dt, elapsed) => {
             previewVehicleMesh.updateVisuals(dt, 6, elapsed, Boolean(activeSpec.isPolice), 1);
+            previewRider?.animate(dt, 14, false, false, { mode: 'bike', steer: 0 });
           };
         });
       });
@@ -452,13 +468,13 @@ export function createMenuScreen({ profile, onPlay, toast }) {
             )
           ),
           el('div', { class: 'vc-setting-row' },
-            el('span', { text: 'Clima / Iluminação de Leonida' }),
+            el('span', { text: 'Céu & Ciclo Dia / Noite de Leonida' }),
             el('div', { class: 'vc-btn-group' },
               ...[
-                ['dynamic', 'Ciclo Dinâmico'],
-                ['sunset', 'Pôr do Sol Vice'],
-                ['night', 'Noite Neon'],
-                ['day', 'Sol Tropical']
+                ['dynamic', 'Ciclo 10 min (Dia ↔ Noite)'],
+                ['day', '☀️ Dia Azul + Sol & Nuvens'],
+                ['night', '🌙 Noite Preta + Lua & Estrelas'],
+                ['sunset', '🌅 Pôr do Sol Vice']
               ].map(([id, label]) => el('button', {
                 type: 'button',
                 class: `vc-action-btn ${profile.settings.timeMode === id ? 'is-active' : ''}`,

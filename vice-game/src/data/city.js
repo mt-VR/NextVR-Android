@@ -162,21 +162,30 @@ const MIDTOWN_PALETTE = [
   { wall: '#e2ece9', accent: '#2ec4b6', neon: '#19e3c6' }
 ];
 
+const HOUSE_PALETTE = [
+  { wall: '#fff8f0', accent: '#bc4749', roof: '#9b2226', neon: '#ffd166' },
+  { wall: '#fefae0', accent: '#d4a373', roof: '#9c6644', neon: '#ff9f1c' },
+  { wall: '#e8f8f5', accent: '#2a9d8f', roof: '#264653', neon: '#00f5d4' },
+  { wall: '#fde2e4', accent: '#e07a5f', roof: '#81b29a', neon: '#ff4fa3' },
+  { wall: '#edf2fb', accent: '#457b9d', roof: '#1d3557', neon: '#48bfe3' }
+];
+
 let cachedCityLayout = null;
 
 export function generateCityLayout() {
   if (cachedCityLayout) return cachedCityLayout;
   const rand = seeded(6022026);
   const buildings = [];
+  const houses = [];
   const palms = [];
   const props = [];
 
-  // Intervalos de X entre avenidas para posicionar prédios sem invadir as ruas
+  // Intervalos de X entre avenidas para posicionar prédios e casas sem invadir as ruas
   const xBands = [
     { xMin: -515, xMax: -442, zone: 'downtown' },
     { xMin: -398, xMax: -262, zone: 'downtown' },
     { xMin: -218, xMax: -188, zone: 'canal-west' },
-    { xMin: -118, xMax: -110, zone: 'canal-east' },
+    { xMin: -120, xMax: -104, zone: 'canal-villas' },
     { xMin: -68, xMax: 18, zone: 'midtown' },
     { xMin: 62, xMax: 148, zone: 'strip' },
     { xMin: 192, xMax: 278, zone: 'ocean-west' },
@@ -192,12 +201,39 @@ export function generateCityLayout() {
   }
 
   let bId = 1;
+  let hId = 1;
   for (const xb of xBands) {
-    if (xb.zone === 'canal-east') continue;
     for (const zb of zBands) {
       const spanX = xb.xMax - xb.xMin;
       const spanZ = zb.zMax - zb.zMin;
-      if (spanX < 16 || spanZ < 24) continue;
+      if (spanX < 14 || spanZ < 24) continue;
+
+      if (xb.zone === 'canal-villas') {
+        // Mansões à beira do Canal de Biscayne com telhado colonial, piscina e varanda
+        const houseRows = 3;
+        const rowStep = spanZ / houseRows;
+        for (let r = 0; r < houseRows; r += 1) {
+          const cz = zb.zMin + rowStep * (r + 0.5);
+          const hp = HOUSE_PALETTE[Math.floor(rand() * HOUSE_PALETTE.length)];
+          const house = {
+            id: `h-${hId++}`,
+            x: -112,
+            z: Number(cz.toFixed(1)),
+            w: 13.5,
+            d: 18,
+            h: 6.8 + Number((rand() * 2.4).toFixed(1)),
+            style: 'house',
+            wall: hp.wall,
+            accent: hp.accent,
+            roof: hp.roof,
+            neon: hp.neon,
+            hasPool: rand() > 0.35
+          };
+          houses.push(house);
+          buildings.push(house);
+        }
+        continue;
+      }
 
       if (xb.zone === 'beachfront') {
         // Postos salva-vidas / quiosques baixos na orla
@@ -220,8 +256,45 @@ export function generateCityLayout() {
         continue;
       }
 
-      const cols = spanX > 70 ? 2 : 1;
-      const rows = spanZ > 95 ? 2 : 1;
+      // Nos quarteirões residenciais sul/norte (z > 140 ou z < -280 em strip/midtown/ocean-west), mistura casas e sobrados!
+      const isResidentialBlock =
+        (xb.zone === 'ocean-west' && (zb.zMin > 145 || zb.zMax < -285)) ||
+        (xb.zone === 'strip' && zb.zMin > 285) ||
+        (xb.zone === 'midtown' && zb.zMax < -285);
+
+      if (isResidentialBlock) {
+        const hCols = 2;
+        const hRows = 3;
+        const cW = spanX / hCols;
+        const cD = spanZ / hRows;
+        for (let c = 0; c < hCols; c += 1) {
+          for (let r = 0; r < hRows; r += 1) {
+            const cx = xb.xMin + cW * (c + 0.5);
+            const cz = zb.zMin + cD * (r + 0.5);
+            const hp = HOUSE_PALETTE[Math.floor(rand() * HOUSE_PALETTE.length)];
+            const house = {
+              id: `h-${hId++}`,
+              x: Number(cx.toFixed(1)),
+              z: Number(cz.toFixed(1)),
+              w: Number(Math.min(22, cW * 0.64).toFixed(1)),
+              d: Number(Math.min(22, cD * 0.62).toFixed(1)),
+              h: Number((5.8 + rand() * 3.6).toFixed(1)),
+              style: 'house',
+              wall: hp.wall,
+              accent: hp.accent,
+              roof: hp.roof,
+              neon: hp.neon,
+              hasPool: c === 0 && rand() > 0.45
+            };
+            houses.push(house);
+            buildings.push(house);
+          }
+        }
+        continue;
+      }
+
+      const cols = spanX > 70 ? 2 : 2;
+      const rows = spanZ > 95 ? 3 : 2;
       const cellW = spanX / cols;
       const cellD = spanZ / rows;
 
@@ -301,6 +374,6 @@ export function generateCityLayout() {
     });
   }
 
-  cachedCityLayout = { buildings, palms, props };
+  cachedCityLayout = { buildings, houses, palms, props };
   return cachedCityLayout;
 }

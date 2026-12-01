@@ -16,7 +16,8 @@ import {
 import { VEHICLE_MODELS, RADIO_STATIONS, getVehicleModel } from '../vice-game/src/data/vehicles.js';
 import { CHARACTERS, WEAPONS, MISSIONS, nextAvailableMission } from '../vice-game/src/data/missions.js';
 import { defaultProfile, loadProfile, saveProfile, STORAGE_KEY } from '../vice-game/src/state.js';
-import { sanitizePbrMaterial, instantiateNormalizedVehicle, instantiateRiggedProtagonist } from '../vice-game/src/world/glb-loader.js';
+import { sanitizePbrMaterial, instantiateNormalizedVehicle, instantiateRiggedProtagonist, retargetMixamoClip } from '../vice-game/src/world/glb-loader.js';
+import { DAY_TO_NIGHT_SECONDS, GAME_HOURS_PER_SECOND, createCelestialRig, THREE } from '../vice-game/src/world/engine.js';
 import { GLTFLoader } from '../vice-game/vendor/GLTFLoader.js';
 import { startViceServer } from '../vice-game/serve.mjs';
 
@@ -212,11 +213,51 @@ test('higienização PBR corrige materiais escuros (moto_004 e triple_e_commande
     const manGltf = await parseGlb('vice-game/assets/brand/standing_man.glb');
     const manInst = instantiateRiggedProtagonist(manGltf, { outfitTint: '#ff2a85' });
     assert.ok(manInst?.node, 'protagonista Mixamo instanciado com sucesso');
-    manInst.animateRig(0.016, 6.0, false);
-    manInst.animateRig(0.016, 0.0, true);
+    manInst.animateRig(0.016, 4.0, false, { mode: 'foot', steer: 0 });
+    manInst.animateRig(0.016, 8.5, false, { mode: 'foot', steer: 0.25 });
+    manInst.animateRig(0.016, 18.0, false, { mode: 'bike', steer: -0.4 });
+    manInst.animateRig(0.016, 0.0, false, { mode: 'ragdoll', ragdollTime: 0.35 });
+    manInst.animateRig(0.016, 0.0, true, { mode: 'foot' });
+
+    // Valida retargeting automático de clipes Mixamo (ex.: mixamorig:LeftUpLeg -> mixamorigLeftUpLeg_055)
+    const sampleClip = new THREE.AnimationClip('walk', 1.0, [
+      new THREE.QuaternionKeyframeTrack('mixamorig:LeftUpLeg.quaternion', [0, 1], [0, 0, 0, 1, 0.2, 0, 0, 0.98]),
+      new THREE.VectorKeyframeTrack('mixamorig:Hips.position', [0, 1], [0, 1, 0, 0, 1, 2])
+    ]);
+    const retargeted = retargetMixamoClip(sampleClip, manInst.node);
+    assert.ok(retargeted && retargeted.tracks.length === 1, 'retarget mapeia ossos Mixamo e remove root-motion X/Z do Hips');
+    assert.match(retargeted.tracks[0].name, /mixamorigLeftUpLeg_\d+\.quaternion/);
   } finally {
     globalThis.createImageBitmap = prevBitmap;
     globalThis.self = prevSelf;
   }
 });
+
+test('ciclo Dia <-> Noite de 10 minutos, abóbada celeste (Sol, Lua, estrelas e nuvens) e casas residenciais', () => {
+  // 10 minutos (600s) avançam exatamente 12 horas do jogo (Dia -> Noite ou Noite -> Dia)
+  assert.equal(DAY_TO_NIGHT_SECONDS, 600);
+  assert.ok(Math.abs(GAME_HOURS_PER_SECOND * 600 - 12) < 1e-9, '600 segundos correspondem a exatas 12 horas no jogo');
+
+  const sky = createCelestialRig(460);
+  // Meio-dia (12h, nightFactor=0): Sol visível no alto, estrelas invisíveis, nuvens claras
+  sky.update(12.0, 0, 0, 0, 0.016);
+  assert.equal(sky.sunGroup.visible, true, 'Sol visível ao meio-dia');
+  assert.equal(sky.stars.visible, false, 'estrelas ocultas ao meio-dia');
+  assert.ok(sky.cloudsGroup.children.length >= 18, 'céu diurno possui nuvens 3D');
+
+  // Meia-noite (0h, nightFactor=1): Lua visível no alto, estrelas acesas no céu escuro, Sol abaixo do horizonte
+  sky.update(0.0, 0, 0, 1, 0.016);
+  assert.equal(sky.moonGroup.visible, true, 'Lua brilhante visível à meia-noite');
+  assert.equal(sky.stars.visible, true, 'estrelas acesas à meia-noite');
+  assert.equal(sky.sunGroup.visible, false, 'Sol oculto à meia-noite');
+
+  // Cidade possui casas/mansões residenciais além dos prédios comerciais e nenhuma invade ruas/avenidas
+  const layout = generateCityLayout();
+  assert.ok(Array.isArray(layout.houses) && layout.houses.length >= 25, 'cidade possui dezenas de casas e mansões residenciais');
+  assert.ok(layout.buildings.length >= 80, 'cidade densa com prédios e casas');
+  for (const h of layout.houses) {
+    assert.equal(isRoadAt(h.x, h.z), false, `casa ${h.id} fica fora da pista asfaltada`);
+  }
+});
+
 

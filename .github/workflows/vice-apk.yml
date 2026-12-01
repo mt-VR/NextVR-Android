@@ -80,13 +80,13 @@ jobs:
           set -e
           APK=$(find "$GITHUB_WORKSPACE/vice-game/android/app/build/outputs/apk" -name '*.apk' -print -quit)
           cp "$APK" "$GITHUB_WORKSPACE/vice6-mobile.apk"
-          TAG="vice6-mobile-v0.3.0"
-          NOTES="VICE VI Mobile (GTA 6 Mobile) v0.3.0 — Showroom 3D giratório na Garagem/Personagens, iluminação IBL/PBR para todos os 8 modelos .GLB, frota completa alinhada na Ocean Drive e botão CARROS 3D no HUD. Commit ${GITHUB_SHA}."
+          TAG="vice6-mobile-v0.4.0"
+          NOTES="VICE VI Mobile (GTA 6 Mobile) v0.4.0 — Céu Dia/Noite completo (ciclo de 10 min: Dia azul com Sol e nuvens + Noite preta com Lua e estrelas), casas e prédios residenciais, pedestres restritos às calçadas, personagem montado na moto 3D com queda/ragdoll ao bater e suporte automático a clipes Mixamo. Commit ${GITHUB_SHA}."
           if ! gh release view "$TAG" > /dev/null 2>&1; then
-            gh release create "$TAG" --title "VICE VI Mobile (GTA 6 Mobile) v0.3.0 — Showroom & Frota 3D .GLB" \
+            gh release create "$TAG" --title "VICE VI Mobile (GTA 6 Mobile) v0.4.0 — Céu Dia/Noite, Casas, Moto & Colisão" \
               --notes "$NOTES" --target "$GITHUB_SHA" --prerelease
           else
-            gh release edit "$TAG" --title "VICE VI Mobile (GTA 6 Mobile) v0.3.0 — Showroom & Frota 3D .GLB" \
+            gh release edit "$TAG" --title "VICE VI Mobile (GTA 6 Mobile) v0.4.0 — Céu Dia/Noite, Casas, Moto & Colisão" \
               --notes "$NOTES" --target "$GITHUB_SHA" --prerelease
             gh api --method PATCH "repos/$GITHUB_REPOSITORY/git/refs/tags/$TAG" \
               -f sha="$GITHUB_SHA" -F force=true > /dev/null
