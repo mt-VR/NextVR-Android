@@ -80,13 +80,13 @@ jobs:
           set -e
           APK=$(find "$GITHUB_WORKSPACE/vice-game/android/app/build/outputs/apk" -name '*.apk' -print -quit)
           cp "$APK" "$GITHUB_WORKSPACE/vice6-mobile.apk"
-          TAG="vice6-mobile-v0.4.0"
-          NOTES="VICE VI Mobile (GTA 6 Mobile) v0.4.0 — Céu Dia/Noite completo (ciclo de 10 min: Dia azul com Sol e nuvens + Noite preta com Lua e estrelas), casas e prédios residenciais, pedestres restritos às calçadas, personagem montado na moto 3D com queda/ragdoll ao bater e suporte automático a clipes Mixamo. Commit ${GITHUB_SHA}."
+          TAG="vice6-mobile-v0.5.0"
+          NOTES="VICE VI Mobile (GTA 6 Mobile) v0.5.0 — Animações humanas fluidas do protagonista em espaço global, NPCs articulados com braços naturais (fim da A-pose!), rodas girando e esterçando em todos os 7 veículos .GLB, animação completa de abrir a porta / entrar no carro / fechar a porta, tráfego anti-colisão sem carros grudados e motorhome sem sobreposição. Commit ${GITHUB_SHA}."
           if ! gh release view "$TAG" > /dev/null 2>&1; then
-            gh release create "$TAG" --title "VICE VI Mobile (GTA 6 Mobile) v0.4.0 — Céu Dia/Noite, Casas, Moto & Colisão" \
+            gh release create "$TAG" --title "VICE VI Mobile (GTA 6 Mobile) v0.5.0 — Rodas Girando, Porta de Carro, NPCs & Física" \
               --notes "$NOTES" --target "$GITHUB_SHA" --prerelease
           else
-            gh release edit "$TAG" --title "VICE VI Mobile (GTA 6 Mobile) v0.4.0 — Céu Dia/Noite, Casas, Moto & Colisão" \
+            gh release edit "$TAG" --title "VICE VI Mobile (GTA 6 Mobile) v0.5.0 — Rodas Girando, Porta de Carro, NPCs & Física" \
               --notes "$NOTES" --target "$GITHUB_SHA" --prerelease
             gh api --method PATCH "repos/$GITHUB_REPOSITORY/git/refs/tags/$TAG" \
               -f sha="$GITHUB_SHA" -F force=true > /dev/null

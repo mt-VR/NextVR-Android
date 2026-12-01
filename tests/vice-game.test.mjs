@@ -16,7 +16,14 @@ import {
 import { VEHICLE_MODELS, RADIO_STATIONS, getVehicleModel } from '../vice-game/src/data/vehicles.js';
 import { CHARACTERS, WEAPONS, MISSIONS, nextAvailableMission } from '../vice-game/src/data/missions.js';
 import { defaultProfile, loadProfile, saveProfile, STORAGE_KEY } from '../vice-game/src/state.js';
-import { sanitizePbrMaterial, instantiateNormalizedVehicle, instantiateRiggedProtagonist, retargetMixamoClip } from '../vice-game/src/world/glb-loader.js';
+import {
+  sanitizePbrMaterial,
+  instantiateNormalizedVehicle,
+  instantiateRiggedProtagonist,
+  buildArticulatedCitizenTemplate,
+  instantiateArticulatedCitizen,
+  retargetMixamoClip
+} from '../vice-game/src/world/glb-loader.js';
 import { DAY_TO_NIGHT_SECONDS, GAME_HOURS_PER_SECOND, createCelestialRig, THREE } from '../vice-game/src/world/engine.js';
 import { GLTFLoader } from '../vice-game/vendor/GLTFLoader.js';
 import { startViceServer } from '../vice-game/serve.mjs';
@@ -202,11 +209,11 @@ test('higienização PBR corrige materiais escuros (moto_004 e triple_e_commande
     assert.ok(camperMat && camperMat.metalness < 0.4, 'material de triple_e_commander foi higienizado contra preto PBR');
 
     const motoGltf = await parseGlb('vice-game/assets/brand/moto_004.glb');
-    const motoInst = instantiateNormalizedVehicle(motoGltf, { targetLength: 2.28, yawOffset: -Math.PI / 2 });
+    const motoInst = instantiateNormalizedVehicle(motoGltf, { targetLength: 2.28, yawOffset: -Math.PI / 2, isBike: true });
     assert.ok(motoInst?.node, 'moto_004 instanciada com sucesso');
     let motoMat = null;
     motoInst.node.traverse(o => {
-      if (o.isMesh && o.material) motoMat = o.material;
+      if (o.isMesh && o.material && typeof o.material.envMapIntensity === 'number') motoMat = o.material;
     });
     assert.ok(motoMat && motoMat.envMapIntensity >= 1.35, 'material ORM da moto_004 recebe reforço de IBL');
 
@@ -259,5 +266,105 @@ test('ciclo Dia <-> Noite de 10 minutos, abóbada celeste (Sol, Lua, estrelas e 
     assert.equal(isRoadAt(h.x, h.z), false, `casa ${h.id} fica fora da pista asfaltada`);
   }
 });
+
+test('rodas giram em todos os 7 veículos .glb, porta do motorista abre/fecha, ônibus olha +Z e cidadãos têm braços naturais', async () => {
+  const prevBitmap = globalThis.createImageBitmap;
+  const prevSelf = globalThis.self;
+  globalThis.self = globalThis;
+  globalThis.createImageBitmap = async () => ({ width: 2, height: 2, close() {} });
+
+  try {
+    const loader = new GLTFLoader();
+    const parseGlb = async relPath => {
+      const buf = await readFile(relPath);
+      const ab = buf.buffer.slice(buf.byteOffset, buf.byteOffset + buf.byteLength);
+      return new Promise((res, rej) => loader.parse(ab, '', res, rej));
+    };
+
+    // 1. Verifica extração/pivôs de rodas giratórias + porta articulada em TODOS os veículos do catálogo!
+    for (const spec of VEHICLE_MODELS) {
+      const gltf = await parseGlb(`vice-game/${spec.glbUrl}`);
+      const inst = instantiateNormalizedVehicle(gltf, {
+        targetLength: spec.length,
+        yawOffset: spec.glbYaw || 0,
+        isBike: Boolean(spec.isBike),
+        bodyColor: spec.colors[0]
+      });
+      const expectedMinWheels = spec.isBike ? 2 : 4;
+      assert.ok(
+        inst.wheelCount >= expectedMinWheels,
+        `${spec.id} extraiu pelo menos ${expectedMinWheels} rodas giratórias (obteve ${inst.wheelCount})`
+      );
+
+      // Gira as rodas a 18 m/s com esterço e confirma rotação real de spinPivot!
+      inst.updateWheels(0.1, 18.0, 0.5);
+      let spunCount = 0;
+      inst.node.traverse(o => {
+        if (o.isGroup && Math.abs(o.rotation.x) > 0.2) spunCount += 1;
+      });
+      assert.ok(spunCount >= expectedMinWheels, `${spec.id} gira todas as rodas ao andar`);
+
+      if (!spec.isBike) {
+        inst.setDoorAngle(1.05);
+        let openDoorFound = false;
+        inst.node.traverse(o => {
+          if (o.isGroup && o.visible && Math.abs(o.rotation.y + 1.05) < 0.02) openDoorFound = true;
+        });
+        assert.equal(openDoorFound, true, `${spec.id} abre a porta articulada do motorista`);
+        inst.setDoorAngle(0);
+      }
+
+      // Garante que o ônibus/motorhome (cavalcade-suv) tem as rodas dianteiras na frente (+Z > 2.5m)!
+      if (spec.id === 'cavalcade-suv') {
+        assert.equal(spec.glbYaw, Math.PI, 'cavalcade-suv usa glbYaw=PI para que a cabine fique na frente (+Z)');
+      }
+    }
+
+    // 2. Verifica que o protagonista executa enterCar / exitCar sem NaN e com inclinação realista
+    const manGltf = await parseGlb('vice-game/assets/brand/standing_man.glb');
+    const manInst = instantiateRiggedProtagonist(manGltf, { outfitTint: '#ff2a85' });
+    for (const p of [0.1, 0.35, 0.55, 0.85, 1.0]) {
+      manInst.animateRig(0.05, 0, false, { mode: 'enterCar', doorProgress: p });
+    }
+    manInst.node.traverse(o => {
+      if (o.isBone) {
+        assert.ok(!Number.isNaN(o.quaternion.x), `osso ${o.name} válido após animação enterCar`);
+      }
+    });
+
+    // 3. Verifica que os NPCs do Citizen Pack dobram os braços (fim da A-pose!) e animam braços/pernas!
+    const citGltf = await parseGlb('vice-game/assets/brand/citizen_npc_pack_1_character_lowpoly_mobile.glb');
+    citGltf.scene.updateMatrixWorld(true);
+    const firstMeshes = [];
+    citGltf.scene.traverse(o => {
+      if (o.isMesh && /Citizen_00amza_001/.test(o.name)) firstMeshes.push(o);
+    });
+    assert.ok(firstMeshes.length >= 2, 'encontrou malhas de corpo e cabeça do Citizen 001');
+
+    // Carrega via módulo e valida que a largura pós-rigging reduziu os braços abertos (~1.29m -> ~0.64m) e anima!
+    const rawBox = new THREE.Box3();
+    for (const m of firstMeshes) rawBox.expandByObject(m);
+    const rawSize = new THREE.Vector3();
+    rawBox.getSize(rawSize);
+    assert.ok(rawSize.x > 1.1, 'malha original vinha de braços abertos em A-pose (>1.1m)');
+
+    const tpl = buildArticulatedCitizenTemplate('001', firstMeshes);
+    tpl.bodyGeo.computeBoundingBox();
+    const relaxedWidth = tpl.bodyGeo.boundingBox.max.x - tpl.bodyGeo.boundingBox.min.x;
+    assert.ok(relaxedWidth < 0.78, `cidadão agora tem braços abaixados junto ao corpo (largura ${relaxedWidth.toFixed(2)}m)`);
+
+    const citInst = instantiateArticulatedCitizen(tpl);
+    citInst.animateCitizen(0.12, 2.2); // caminhando
+    let movedArm = false;
+    citInst.node.traverse(o => {
+      if (o.isBone && o.name === 'armL' && Math.abs(o.rotation.x) > 0.02) movedArm = true;
+    });
+    assert.equal(movedArm, true, 'cidadão balança os braços e pernas ao caminhar');
+  } finally {
+    globalThis.createImageBitmap = prevBitmap;
+    globalThis.self = prevSelf;
+  }
+});
+
 
 

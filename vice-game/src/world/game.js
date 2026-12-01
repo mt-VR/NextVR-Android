@@ -197,6 +197,7 @@ export function mountViceWorld({
     weaponIndex: 1, // Pistola por padrão
     fireCooldown: 0,
     inVehicle: null,
+    doorTransition: null, // { type: 'enter'|'exit', vehicle, timer, duration, doorX, doorZ, seatX, seatZ, doorYaw }
     onGround: true,
     ragdollTimer: 0,
     ragdollDuration: 0,
@@ -242,14 +243,67 @@ export function mountViceWorld({
     return { x: nx, z: nz, collided };
   }
 
-  // ---------------- Veículos Estacionados + Tráfego ----------------
+  // ---------------- Veículos Estacionados + Tráfego (zero carros grudados!) ----------------
   const vehicles = [];
+
+  /**
+   * Garante espaçamento mínimo real entre qualquer veículo novo e todos os já existentes
+   * (levando em conta o comprimento real de ônibus/motorhomes de 8.2m vs carros de 4.5m).
+   */
+  function findClearVehicleSpot(rawX, rawZ, spec, {
+    aiTraffic = false,
+    yaw = 0,
+    ignoreHidden = true
+  } = {}) {
+    let x = rawX;
+    let z = rawZ;
+
+    const myRadius = Math.max(spec.length * 0.56, spec.width * 0.7) + 1.4;
+    const stepDirZ = Math.cos(yaw) >= 0 ? -1 : 1;
+
+    for (let attempt = 0; attempt < 18; attempt += 1) {
+      let conflict = null;
+      for (const other of vehicles) {
+        if (ignoreHidden && !other.mesh.root.visible) continue;
+        const otherRadius = Math.max(other.spec.length * 0.56, other.spec.width * 0.7) + 1.4;
+        const minGap = myRadius + otherRadius + (aiTraffic && other.aiTraffic ? 6.5 : 1.2);
+        const dx = x - other.x;
+        const dz = z - other.z;
+        const dist = Math.hypot(dx, dz);
+        if (dist < minGap) {
+          conflict = { other, minGap, dist, dx, dz };
+          break;
+        }
+      }
+      if (!conflict) break;
+
+      if (aiTraffic) {
+        // Desloca o veículo de tráfego ao longo da própria faixa sem encostar em ninguém
+        z += stepDirZ * (conflict.minGap + 4.0);
+        if (z > 435) z -= 870;
+        if (z < -435) z += 870;
+      } else {
+        const ang = conflict.dist > 0.1 ? Math.atan2(conflict.dx, conflict.dz) : (attempt * 1.1);
+        x += Math.sin(ang) * (conflict.minGap - conflict.dist + 1.2);
+        z += Math.cos(ang) * (conflict.minGap - conflict.dist + 1.2);
+        const col = resolveBuildingCollisions(x, z, Math.max(1.1, spec.width * 0.6));
+        x = col.x;
+        z = col.z;
+      }
+    }
+
+    return { x, z };
+  }
 
   function spawnVehicle({ modelId, x, z, yaw = 0, color = null, aiTraffic = false, isCopUnit = false }) {
     const spec = getVehicleModel(modelId);
+    const clearSpot = isCopUnit ? { x, z } : findClearVehicleSpot(x, z, spec, { aiTraffic, yaw });
+    const fx = clearSpot.x;
+    const fz = clearSpot.z;
+
     const chosenColor = color || spec.colors[Math.floor(Math.random() * spec.colors.length)];
     const meshObj = createVehicleMesh(modelId, chosenColor);
-    meshObj.root.position.set(x, 0, z);
+    meshObj.root.position.set(fx, 0, fz);
     meshObj.root.rotation.y = yaw;
     engine.scene.add(meshObj.root);
 
@@ -259,8 +313,8 @@ export function mountViceWorld({
       spec,
       color: chosenColor,
       mesh: meshObj,
-      x,
-      z,
+      x: fx,
+      z: fz,
       yaw,
       speed: 0,
       steer: 0,
@@ -274,29 +328,30 @@ export function mountViceWorld({
     return v;
   }
 
-  // Showroom completo de todos os 7 veículos .GLB estacionados logo em frente ao jogador na Ocean Drive!
+  // Showroom completo dos 7 veículos .GLB estacionados em vagas espaçadas nas laterais da Ocean Drive
+  // (totalmente fora das faixas ativas x = 295.8 e x = 304.2, com o Motorhome isolado na baia leste x = 311.5!)
   const showroomVehicles = [
-    spawnVehicle({ modelId: 'cheetah-vice', x: 294, z: 26, yaw: -0.22, color: '#ff2a85' }),
-    spawnVehicle({ modelId: 'pcj-moto', x: 286.5, z: 31, yaw: 0.35, color: '#ff2a85' }),
-    spawnVehicle({ modelId: 'banshee-cabrio', x: 294, z: 36, yaw: -0.18, color: '#00e5ff' }),
-    spawnVehicle({ modelId: 'sabre-muscle', x: 294, z: 46, yaw: -0.15, color: '#ff5400' }),
-    spawnVehicle({ modelId: 'vcpd-cruiser', x: 294, z: 16, yaw: 0.18, color: '#1b4332' }),
-    spawnVehicle({ modelId: 'vice-taxi', x: 294, z: 6, yaw: 0.22, color: '#ffd166' }),
-    spawnVehicle({ modelId: 'cavalcade-suv', x: 306, z: 30, yaw: Math.PI, color: '#f1faee' })
+    spawnVehicle({ modelId: 'cheetah-vice', x: 291.2, z: 26, yaw: 0, color: '#ff2a85' }),
+    spawnVehicle({ modelId: 'pcj-moto', x: 286.2, z: 30, yaw: 0.28, color: '#ff2a85' }),
+    spawnVehicle({ modelId: 'banshee-cabrio', x: 291.2, z: 40, yaw: 0, color: '#00e5ff' }),
+    spawnVehicle({ modelId: 'sabre-muscle', x: 291.2, z: 54, yaw: 0, color: '#ff5400' }),
+    spawnVehicle({ modelId: 'vcpd-cruiser', x: 291.2, z: 12, yaw: 0, color: '#1b4332' }),
+    spawnVehicle({ modelId: 'vice-taxi', x: 308.8, z: 12, yaw: Math.PI, color: '#ffd166' }),
+    spawnVehicle({ modelId: 'cavalcade-suv', x: 311.5, z: 34, yaw: Math.PI, color: '#f1faee' })
   ];
 
-  // Carros adicionais estacionados nos pontos icônicos da cidade (Clube, Banco e Concessionária)
-  spawnVehicle({ modelId: 'sabre-muscle', x: 164, z: -185, yaw: Math.PI, color: '#ff5400' });
-  spawnVehicle({ modelId: 'cavalcade-suv', x: -234, z: -58, yaw: 0, color: '#1d2d44' });
-  spawnVehicle({ modelId: 'cheetah-vice', x: -414, z: 205, yaw: Math.PI * 0.5, color: '#00f5d4' });
+  // Carros adicionais estacionados fora das faixas de rolamento nos pontos icônicos da cidade
+  spawnVehicle({ modelId: 'sabre-muscle', x: 161.2, z: -185, yaw: Math.PI, color: '#ff5400' });
+  spawnVehicle({ modelId: 'cavalcade-suv', x: -230.8, z: -58, yaw: 0, color: '#1d2d44' });
+  spawnVehicle({ modelId: 'cheetah-vice', x: -411.2, z: 205, yaw: Math.PI * 0.5, color: '#00f5d4' });
 
-  // Tráfego civil circulando pelas avenidas com todos os modelos 3D .GLB
-  const trafficPool = ['banshee-cabrio', 'sabre-muscle', 'cavalcade-suv', 'vice-taxi', 'pcj-moto', 'cheetah-vice', 'vcpd-cruiser'];
+  // Tráfego civil circulando pelas avenidas com distância segura garantida (sem motos/ônibus grudados!)
+  const trafficPool = ['banshee-cabrio', 'sabre-muscle', 'vice-taxi', 'cheetah-vice', 'vcpd-cruiser', 'cavalcade-suv'];
   for (let i = 0; i < engine.preset.trafficCount; i += 1) {
     const av = AVENUES_X[i % AVENUES_X.length];
     const dir = i % 2 === 0 ? 1 : -1;
     const laneOffset = dir > 0 ? 4.2 : -4.2;
-    const zPos = -400 + ((i * 67) % 800);
+    const zPos = -390 + ((i * 83) % 780);
     const modelId = trafficPool[i % trafficPool.length];
     spawnVehicle({
       modelId,
@@ -579,7 +634,29 @@ export function mountViceWorld({
     updateHudPills();
   }
 
-  // ---------------- Entrar / Sair de Veículos ----------------
+  // ---------------- Entrar / Sair de Veículos (com animação de abrir/fechar porta!) ----------------
+  function computeVehicleDoorGeometry(v) {
+    // Em Three.js, com o veículo olhando para +Z em yaw=0:
+    // fwd = (sin(yaw), cos(yaw)), lado esquerdo do motorista (+X local) = (cos(yaw), -sin(yaw))
+    const fwdX = Math.sin(v.yaw);
+    const fwdZ = Math.cos(v.yaw);
+    const leftX = Math.cos(v.yaw);
+    const leftZ = -Math.sin(v.yaw);
+
+    const doorOutDist = v.spec.width * 0.56 + 0.52;
+    const seatLatDist = Math.min(0.45, v.spec.width * 0.22);
+    const zOffset = v.spec.category === 'suv' ? (v.spec.length * 0.24) : 0.12;
+
+    const doorX = v.x + leftX * doorOutDist + fwdX * zOffset;
+    const doorZ = v.z + leftZ * doorOutDist + fwdZ * zOffset;
+    const seatX = v.x + leftX * seatLatDist + fwdX * zOffset;
+    const seatZ = v.z + leftZ * seatLatDist + fwdZ * zOffset;
+    // Olhando em direção à porta do motorista (-X local do carro) -> yaw - PI/2
+    const faceCarYaw = wrapAngle(v.yaw - Math.PI * 0.5);
+
+    return { doorX, doorZ, seatX, seatZ, faceCarYaw };
+  }
+
   function nearestEnterableVehicle(maxDist = 6.2) {
     let best = null;
     let bestD = maxDist;
@@ -594,25 +671,54 @@ export function mountViceWorld({
     return best;
   }
 
-  function toggleVehicle() {
-    if (paused || player.ragdollTimer > 0) return;
+  function startVehicleDoorTransition(v, type = 'enter') {
+    if (!v) return;
+    v.speed = 0;
+    const geom = computeVehicleDoorGeometry(v);
+    if (playerMesh.root.parent !== engine.scene) {
+      engine.scene.add(playerMesh.root);
+    }
+    playerMesh.root.visible = true;
+
+    player.doorTransition = {
+      type,
+      vehicle: v,
+      timer: 0,
+      duration: type === 'enter' ? 1.18 : 0.92,
+      startX: type === 'enter' ? geom.doorX : geom.seatX,
+      startZ: type === 'enter' ? geom.doorZ : geom.seatZ,
+      doorX: geom.doorX,
+      doorZ: geom.doorZ,
+      seatX: geom.seatX,
+      seatZ: geom.seatZ,
+      faceCarYaw: geom.faceCarYaw,
+      carYaw: v.yaw
+    };
+
+    if (type === 'enter') {
+      player.x = geom.doorX;
+      player.z = geom.doorZ;
+      player.y = 0;
+      player.yaw = geom.faceCarYaw;
+    } else {
+      player.x = geom.seatX;
+      player.z = geom.seatZ;
+      player.y = 0;
+      player.yaw = v.yaw;
+    }
+  }
+
+  function toggleVehicle({ instant = false } = {}) {
+    if (paused || player.ragdollTimer > 0 || player.doorTransition) return;
     if (player.inVehicle) {
       const v = player.inVehicle;
       v.isPlayerDriving = false;
+      v.mesh.setDoorAngle?.(0);
       if (v.spec.isBike && playerMesh.root.parent === v.mesh.root) {
         engine.scene.add(playerMesh.root);
       }
-      // Sai ao lado da porta do motorista / da moto
-      const sideX = v.x + Math.cos(v.yaw) * (v.spec.width * 0.9 + 0.9);
-      const sideZ = v.z - Math.sin(v.yaw) * (v.spec.width * 0.9 + 0.9);
-      const safeExit = resolveBuildingCollisions(sideX, sideZ, 0.55);
-      player.x = safeExit.x;
-      player.z = safeExit.z;
-      player.y = 0;
-      player.yaw = v.yaw;
+
       player.inVehicle = null;
-      playerMesh.root.visible = true;
-      playerMesh.root.rotation.set(0, player.yaw, 0);
       controls.setDrivingMode(false);
       speedoBox.setAttribute('hidden', 'hidden');
       carHpWrap.setAttribute('hidden', 'hidden');
@@ -620,6 +726,20 @@ export function mountViceWorld({
       setRadioStation('off');
       uiClick();
       updateHudPills();
+
+      if (!instant && !v.spec.isBike) {
+        startVehicleDoorTransition(v, 'exit');
+        return;
+      }
+
+      const geom = computeVehicleDoorGeometry(v);
+      const safeExit = resolveBuildingCollisions(geom.doorX, geom.doorZ, 0.55);
+      player.x = safeExit.x;
+      player.z = safeExit.z;
+      player.y = 0;
+      player.yaw = v.yaw;
+      playerMesh.root.visible = true;
+      playerMesh.root.rotation.set(0, player.yaw, 0);
       return;
     }
 
@@ -629,7 +749,6 @@ export function mountViceWorld({
       return;
     }
 
-    // Se roubou viatura da polícia ou carro em movimento, pode atrair atenção da VCPD
     if (candidate.isCopUnit && wanted < 2) {
       setWantedLevel(2);
     } else if (candidate.aiTraffic) {
@@ -638,9 +757,13 @@ export function mountViceWorld({
       if (Math.random() < 0.35 && wanted === 0) setWantedLevel(1);
     }
 
-    enterSpecificVehicle(candidate);
     uiClick();
-    toast?.(`Dirigindo: ${candidate.spec.name}`);
+    if (!instant && !candidate.spec.isBike) {
+      startVehicleDoorTransition(candidate, 'enter');
+    } else {
+      enterSpecificVehicle(candidate);
+      toast?.(`Dirigindo: ${candidate.spec.name}`);
+    }
   }
 
   // Arremessa o personagem da moto quando bate forte num prédio, casa ou carro!
@@ -1175,7 +1298,11 @@ export function mountViceWorld({
 
   // ---------------- Respawn no Hospital / Delegacia ----------------
   function respawnPlayer(reason = 'WASTED · HOSPITALIZADO') {
-    if (player.inVehicle) toggleVehicle();
+    if (player.doorTransition) {
+      player.doorTransition.vehicle?.mesh.setDoorAngle?.(0);
+      player.doorTransition = null;
+    }
+    if (player.inVehicle) toggleVehicle({ instant: true });
     const poi = reason.includes('DETIDO')
       ? POINTS_OF_INTEREST.find(p => p.kind === 'police')
       : POINTS_OF_INTEREST.find(p => p.kind === 'hospital');
@@ -1351,8 +1478,63 @@ export function mountViceWorld({
 
         if (v.hp <= 0) {
           player.health -= 45;
-          toggleVehicle();
+          toggleVehicle({ instant: true });
           toast?.('O motor fundiu! Você saltou do veículo a tempo.');
+        }
+      }
+    } else if (player.doorTransition) {
+      // Animação completa de abrir a porta do carro, entrar/sentar e fechar a porta (ou sair!)
+      const dtState = player.doorTransition;
+      const v = dtState.vehicle;
+      dtState.timer += step;
+      const p = Math.min(1, dtState.timer / dtState.duration);
+
+      // Curva de abertura da porta: abre rápido até ~62° (1.08 rad), mantém aberta para passagem e fecha!
+      let doorAngle = 0;
+      if (p < 0.32) {
+        doorAngle = Math.sin((p / 0.32) * (Math.PI * 0.5)) * 1.08;
+      } else if (p < 0.74) {
+        doorAngle = 1.08;
+      } else {
+        doorAngle = Math.cos(((p - 0.74) / 0.26) * (Math.PI * 0.5)) * 1.08;
+      }
+      v.mesh.setDoorAngle?.(doorAngle);
+
+      if (dtState.type === 'enter') {
+        const slideT = Math.max(0, Math.min(1, (p - 0.30) / 0.44));
+        const smoothSlide = slideT * slideT * (3 - 2 * slideT);
+        player.x = dtState.doorX + (dtState.seatX - dtState.doorX) * smoothSlide;
+        player.z = dtState.doorZ + (dtState.seatZ - dtState.doorZ) * smoothSlide;
+        const yawDiff = wrapAngle(dtState.carYaw - dtState.faceCarYaw);
+        player.yaw = wrapAngle(dtState.faceCarYaw + yawDiff * smoothSlide);
+
+        playerMesh.root.position.set(player.x, 0, player.z);
+        playerMesh.root.rotation.set(0, player.yaw, 0);
+        playerMesh.animate(step, 0, false, false, { mode: 'enterCar', doorProgress: p });
+
+        if (p >= 1) {
+          v.mesh.setDoorAngle?.(0);
+          player.doorTransition = null;
+          enterSpecificVehicle(v);
+          toast?.(`Dirigindo: ${v.spec.name}`);
+        }
+      } else {
+        const slideT = Math.max(0, Math.min(1, (p - 0.24) / 0.46));
+        const smoothSlide = slideT * slideT * (3 - 2 * slideT);
+        player.x = dtState.seatX + (dtState.doorX - dtState.seatX) * smoothSlide;
+        player.z = dtState.seatZ + (dtState.doorZ - dtState.seatZ) * smoothSlide;
+        player.yaw = dtState.carYaw;
+
+        playerMesh.root.position.set(player.x, 0, player.z);
+        playerMesh.root.rotation.set(0, player.yaw, 0);
+        playerMesh.animate(step, 0, false, false, { mode: 'exitCar', doorProgress: p });
+
+        if (p >= 1) {
+          v.mesh.setDoorAngle?.(0);
+          const safeExit = resolveBuildingCollisions(dtState.doorX, dtState.doorZ, 0.55);
+          player.x = safeExit.x;
+          player.z = safeExit.z;
+          player.doorTransition = null;
         }
       }
     } else if (player.ragdollTimer > 0) {
@@ -1447,49 +1629,121 @@ export function mountViceWorld({
       controls.setCarButtonPrompt(nearCar ? `ENTRAR (${nearCar.spec.name.split(' ')[0].toUpperCase()})` : 'ENTRAR');
     }
 
-    // 2. Tráfego Civil Inteligente
+    // 2. Tráfego Civil Inteligente (freia atrás de outros carros/ônibus e NUNCA gruda um no outro!)
     for (const v of vehicles) {
       if (v.isPlayerDriving || !v.aiTraffic || !v.mesh.root.visible) continue;
-      // Reduz velocidade se o jogador estiver bem na frente
-      const dx = player.x - v.x;
-      const dz = player.z - v.z;
-      const forwardDot = dx * Math.sin(v.yaw) + dz * Math.cos(v.yaw);
-      const sideDist = Math.abs(dx * Math.cos(v.yaw) - dz * Math.sin(v.yaw));
-      const blocked = forwardDot > 0 && forwardDot < 13 && sideDist < 3.5;
+      if (player.doorTransition?.vehicle === v) continue;
 
-      const targetSpd = blocked ? 0 : 14.5;
-      v.speed += (targetSpd - v.speed) * Math.min(1, step * 3.0);
-      v.x += Math.sin(v.yaw) * v.speed * step;
-      v.z += Math.cos(v.yaw) * v.speed * step;
+      const fwdX = Math.sin(v.yaw);
+      const fwdZ = Math.cos(v.yaw);
 
-      // Retorno nos limites das avenidas
-      if (v.z > 445) { v.z = -445; }
-      else if (v.z < -445) { v.z = 445; }
+      // Reduz velocidade se o jogador a pé estiver na faixa à frente
+      const dxP = player.x - v.x;
+      const dzP = player.z - v.z;
+      const forwardDotP = dxP * fwdX + dzP * fwdZ;
+      const sideDistP = Math.abs(dxP * fwdZ - dzP * fwdX);
+      let blocked = forwardDotP > 0 && forwardDotP < 14 && sideDistP < 3.4;
+
+      // Sensor de distância frontal contra TODOS os outros veículos visíveis (tráfego, estacionados e jogador!)
+      let desiredSpd = v.spec.category === 'suv' ? 12.2 : 14.5;
+      const safeGapBase = (v.spec.length * 0.5) + 5.5;
+
+      for (const other of vehicles) {
+        if (other === v || !other.mesh.root.visible) continue;
+        const odx = other.x - v.x;
+        const odz = other.z - v.z;
+        const fwdDot = odx * fwdX + odz * fwdZ;
+        if (fwdDot <= 0) continue;
+        const reqGap = safeGapBase + other.spec.length * 0.5;
+        if (fwdDot > reqGap + 14) continue;
+        const latDist = Math.abs(odx * fwdZ - odz * fwdX);
+        if (latDist < (v.spec.width + other.spec.width) * 0.55 + 0.9) {
+          if (fwdDot < reqGap) {
+            blocked = true;
+            desiredSpd = 0;
+            break;
+          } else {
+            // Iguala suavemente à velocidade do veículo da frente antes de encostar
+            desiredSpd = Math.min(desiredSpd, Math.max(0, other.speed * 0.9));
+          }
+        }
+      }
+
+      const targetSpd = blocked ? 0 : desiredSpd;
+      const accelRate = targetSpd < v.speed ? 6.5 : 2.8;
+      v.speed += (targetSpd - v.speed) * Math.min(1, step * accelRate);
+      v.x += fwdX * v.speed * step;
+      v.z += fwdZ * v.speed * step;
+
+      // Retorno nos limites das avenidas — verifica se a ponta oposta está livre antes de reposicionar!
+      if (v.z > 445 || v.z < -445) {
+        const wrappedZ = v.z > 445 ? -445 : 445;
+        let wrapBlocked = false;
+        for (const other of vehicles) {
+          if (other === v || !other.mesh.root.visible) continue;
+          if (Math.abs(other.x - v.x) < 3.5 && Math.abs(other.z - wrappedZ) < (v.spec.length + other.spec.length) * 0.6 + 6) {
+            wrapBlocked = true;
+            break;
+          }
+        }
+        if (!wrapBlocked) {
+          v.z = wrappedZ;
+        } else {
+          v.z = clamp(v.z, -445, 445);
+          v.speed = 0;
+        }
+      }
+
+      // Separação física carro-a-carro entre todos os veículos não-controlados para NUNCA ficarem grudados!
+      for (const other of vehicles) {
+        if (other === v || other.isPlayerDriving || !other.mesh.root.visible) continue;
+        const sdx = v.x - other.x;
+        const sdz = v.z - other.z;
+        const dist = Math.hypot(sdx, sdz);
+        const minSep = (v.spec.length + other.spec.length) * 0.46 + 1.2;
+        if (dist < minSep) {
+          const latCheck = Math.abs(sdx * fwdZ - sdz * fwdX);
+          const minLat = (v.spec.width + other.spec.width) * 0.52 + 0.55;
+          if (latCheck < minLat) {
+            // Afasta ao longo do eixo entre os dois veículos sem jamais sobrepor!
+            const nx = dist > 0.05 ? (sdx / dist) : -fwdX;
+            const nz = dist > 0.05 ? (sdz / dist) : -fwdZ;
+            const push = (minSep - dist) * 0.55;
+            v.x += nx * push;
+            v.z += nz * push;
+            v.speed = 0;
+            if (other.aiTraffic) {
+              other.x -= nx * push * 0.45;
+              other.z -= nz * push * 0.45;
+            }
+          }
+        }
+      }
 
       // Colisão carro-a-carro (ou carro batendo na moto / jogador a pé!)
       if (player.inVehicle) {
         const pv = player.inVehicle;
         const dist = Math.hypot(pv.x - v.x, pv.z - v.z);
-        const minCarDist = (pv.spec.width + v.spec.width) * 0.54 + 0.65;
+        const minCarDist = (pv.spec.width + v.spec.width) * 0.54 + 0.85;
         if (dist < minCarDist) {
           const pushX = (pv.x - v.x) / Math.max(0.1, dist);
           const pushZ = (pv.z - v.z) / Math.max(0.1, dist);
           const relSpeed = Math.hypot(
-            Math.sin(pv.yaw) * pv.speed - Math.sin(v.yaw) * v.speed,
-            Math.cos(pv.yaw) * pv.speed - Math.cos(v.yaw) * v.speed
+            Math.sin(pv.yaw) * pv.speed - fwdX * v.speed,
+            Math.cos(pv.yaw) * pv.speed - fwdZ * v.speed
           );
           if (pv.spec.isBike && relSpeed >= 8.5) {
             ejectFromBikeCrash(pv, relSpeed, pushX, pushZ);
           } else {
-            pv.x += pushX * 0.85;
-            pv.z += pushZ * 0.85;
-            v.x -= pushX * 0.65;
-            v.z -= pushZ * 0.65;
+            pv.x += pushX * (minCarDist - dist) * 0.65;
+            pv.z += pushZ * (minCarDist - dist) * 0.65;
+            v.x -= pushX * (minCarDist - dist) * 0.55;
+            v.z -= pushZ * (minCarDist - dist) * 0.55;
+            v.speed = 0;
             pv.speed *= 0.68;
           }
         }
-      } else if (player.ragdollTimer <= 0 && Math.abs(v.speed) > 7.5) {
-        // Se um carro do tráfego bater no jogador a pé (ex.: atravessando a rua na frente dele), o jogador cai!
+      } else if (!player.doorTransition && player.ragdollTimer <= 0 && Math.abs(v.speed) > 7.5) {
         const dPed = Math.hypot(player.x - v.x, player.z - v.z);
         if (dPed < 1.85) {
           const hitDirX = (player.x - v.x) / Math.max(0.1, dPed);
@@ -1508,7 +1762,7 @@ export function mountViceWorld({
 
       v.mesh.root.position.set(v.x, 0, v.z);
       v.mesh.root.rotation.y = v.yaw;
-      v.mesh.updateVisuals(step, v.speed, elapsed, false, v.hp / v.maxHp);
+      v.mesh.updateVisuals(step, v.speed, elapsed, false, v.hp / v.maxHp, 0);
     }
 
     // 3. Perseguição Policial VCPD (Viaturas)
@@ -1719,9 +1973,10 @@ export function mountViceWorld({
 
     // 9. Câmera 3ª pessoa (mais afastada e baixa em alta velocidade no carro)
     const driving = Boolean(player.inVehicle);
+    const inDoorAnim = Boolean(player.doorTransition);
     const speedBoost = driving ? Math.min(4.2, Math.abs(player.inVehicle.speed) * 0.09) : 0;
-    const distBack = (driving ? 8.6 : 5.2) + speedBoost;
-    const heightUp = (driving ? 3.2 : 2.35) + input.pitchOffset * 4.2 + speedBoost * 0.2;
+    const distBack = (driving ? 8.6 : inDoorAnim ? 6.4 : 5.2) + speedBoost;
+    const heightUp = (driving ? 3.2 : inDoorAnim ? 2.55 : 2.35) + input.pitchOffset * 4.2 + speedBoost * 0.2;
 
     const desiredCamX = player.x - Math.sin(camYaw) * distBack;
     const desiredCamZ = player.z - Math.cos(camYaw) * distBack;

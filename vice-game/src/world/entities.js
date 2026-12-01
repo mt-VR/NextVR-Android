@@ -2,6 +2,8 @@
 // - Carrega automaticamente os arquivos .GLB reais enviados em `assets/brand/` (Corvette, Fiesta,
 //   Pontiac GTO, Cruze Police, Moto 004, Motorhome Triple E Commander, Standing Man e Citizen NPC Pack),
 //   exibindo um proxy leve instantâneo no 1º frame e trocando para o .GLB real assim que decodificado!
+// - Todos os carros/motos giram as rodas proporcionalmente à velocidade, esterçam as dianteiras e possuem porta articulada!
+// - Todos os NPCs do Citizen Pack têm braços relaxados junto ao corpo (sem A-pose!) e animação completa de braços e pernas!
 
 import { THREE } from './engine.js';
 import { getVehicleModel } from '../data/vehicles.js';
@@ -9,6 +11,7 @@ import {
   GLB_ASSETS,
   loadGlbOnce,
   loadCitizenTemplates,
+  instantiateArticulatedCitizen,
   instantiateNormalizedVehicle,
   instantiateRiggedProtagonist,
   resolveVehicleGlbUrl,
@@ -72,7 +75,6 @@ export function createCharacterMesh({
   rightArmPivot.add(rightArm);
   fallbackGroup.add(rightArmPivot);
 
-  // Arma visível tanto no fallback quanto acoplada à mão/altura do personagem GLB
   const gunMesh = new THREE.Mesh(
     new THREE.BoxGeometry(0.08, 0.13, 0.36),
     new THREE.MeshStandardMaterial({ color: '#222630', metalness: 0.65, roughness: 0.35 })
@@ -101,7 +103,7 @@ export function createCharacterMesh({
 
   let walkPhase = 0;
   let riggedInstance = null;
-  let citizenNode = null;
+  let citizenInstance = null;
 
   if (isProtagonist) {
     resolveCharacterGlbUrl(characterId, GLB_ASSETS.protagonist).then(url => loadGlbOnce(url)).then(gltf => {
@@ -114,7 +116,6 @@ export function createCharacterMesh({
       root.userData.glbLoaded = 'standing_man.glb';
     });
   } else if (isPolice) {
-    // Policiais VCPD também utilizam o modelo humano 3D real em uniforme tático azul-marinho!
     loadGlbOnce(GLB_ASSETS.protagonist).then(gltf => {
       if (!gltf) return;
       const inst = instantiateRiggedProtagonist(gltf, { outfitTint: '#1d3557' });
@@ -128,10 +129,12 @@ export function createCharacterMesh({
     const variantIdx = citizenVariantCursor++;
     loadCitizenTemplates().then(templates => {
       if (!templates || !templates.length) return;
-      const chosen = templates[variantIdx % templates.length].clone(true);
-      citizenNode = chosen;
+      const chosenTemplate = templates[variantIdx % templates.length];
+      const inst = instantiateArticulatedCitizen(chosenTemplate);
+      if (!inst) return;
+      citizenInstance = inst;
       fallbackGroup.visible = false;
-      root.add(chosen);
+      root.add(inst.node);
       root.userData.glbLoaded = 'citizen_npc_pack';
     });
   }
@@ -146,18 +149,8 @@ export function createCharacterMesh({
       return;
     }
 
-    if (citizenNode) {
-      // Caminhada fluida com passada sutil + rotação de tronco nos cidadãos GLB
-      if (speed > 0.2) {
-        walkPhase += dt * (5.6 + speed * 1.15);
-        citizenNode.position.y = Math.abs(Math.sin(walkPhase)) * 0.062;
-        citizenNode.rotation.z = Math.sin(walkPhase) * 0.038;
-        citizenNode.rotation.y = Math.cos(walkPhase) * 0.065;
-      } else {
-        citizenNode.position.y = 0;
-        citizenNode.rotation.z = 0;
-        citizenNode.rotation.y = 0;
-      }
+    if (citizenInstance) {
+      citizenInstance.animateCitizen(dt, speed);
       return;
     }
 
@@ -165,6 +158,16 @@ export function createCharacterMesh({
       const t = Math.min(1, (poseOpts.ragdollTime || 0) * 2.8);
       fallbackGroup.rotation.x = -t * (Math.PI * 0.48);
       fallbackGroup.position.y = 0.2;
+      return;
+    }
+    if (mode === 'enterCar' || mode === 'exitCar') {
+      const p = mode === 'exitCar' ? (1 - (poseOpts.doorProgress || 0)) : (poseOpts.doorProgress || 0);
+      const sitT = Math.max(0, Math.min(1, (p - 0.3) / 0.5));
+      fallbackGroup.position.set(0, -sitT * 0.42, 0);
+      leftLegPivot.rotation.x = -sitT * 1.25;
+      rightLegPivot.rotation.x = -sitT * 1.25;
+      leftArmPivot.rotation.x = -0.95;
+      rightArmPivot.rotation.x = -sitT * 0.95;
       return;
     }
     if (mode === 'bike') {
@@ -234,9 +237,11 @@ export function createVehicleMesh(modelId, customColor = null) {
   const headLightMat = new THREE.MeshBasicMaterial({ color: '#fff8d6' });
   const tailLightMat = new THREE.MeshBasicMaterial({ color: '#ff1e56' });
 
-  const wheels = [];
+  const fallbackWheels = [];
+  let fallbackDoorHinge = null;
   let sirenRed = null;
   let sirenBlue = null;
+  let currentDoorAngle = 0;
 
   if (spec.isBike) {
     const frame = new THREE.Mesh(new THREE.BoxGeometry(0.42, 0.52, 1.65), bodyMat);
@@ -247,10 +252,12 @@ export function createVehicleMesh(modelId, customColor = null) {
     const wheelGeo = new THREE.CylinderGeometry(0.36, 0.36, 0.22, 14);
     wheelGeo.rotateZ(Math.PI / 2);
     for (const wz of [-0.72, 0.74]) {
+      const steerPivot = new THREE.Group();
+      steerPivot.position.set(0, 0.36, wz);
       const w = new THREE.Mesh(wheelGeo, darkMat);
-      w.position.set(0, 0.36, wz);
-      fallbackGroup.add(w);
-      wheels.push(w);
+      steerPivot.add(w);
+      fallbackGroup.add(steerPivot);
+      fallbackWheels.push({ steerPivot, spinMesh: w, isFront: wz > 0, radius: 0.36 });
     }
   } else {
     const w = spec.width;
@@ -266,6 +273,15 @@ export function createVehicleMesh(modelId, customColor = null) {
     cabin.position.set(0, 1.02, -0.15);
     fallbackGroup.add(cabin);
 
+    // Porta articulada esquerda (+X) no fallback também!
+    fallbackDoorHinge = new THREE.Group();
+    fallbackDoorHinge.position.set(w * 0.5 + 0.01, 0.58, l * 0.16);
+    const doorMesh = new THREE.Mesh(new THREE.BoxGeometry(0.05, 0.48, 0.95), bodyMat);
+    doorMesh.position.set(0, 0, -0.475);
+    fallbackDoorHinge.add(doorMesh);
+    fallbackDoorHinge.visible = false;
+    fallbackGroup.add(fallbackDoorHinge);
+
     for (const sx of [-w * 0.34, w * 0.34]) {
       const hl = new THREE.Mesh(new THREE.BoxGeometry(0.32, 0.16, 0.08), headLightMat);
       hl.position.set(sx, 0.58, l * 0.5 + 0.02);
@@ -279,14 +295,15 @@ export function createVehicleMesh(modelId, customColor = null) {
     const wx = w * 0.48;
     const wz = l * 0.32;
     for (const [px, pz] of [[-wx, wz], [wx, wz], [-wx, -wz], [wx, -wz]]) {
+      const steerPivot = new THREE.Group();
+      steerPivot.position.set(px, 0.36, pz);
       const wheel = new THREE.Mesh(wheelGeo, darkMat);
-      wheel.position.set(px, 0.36, pz);
-      fallbackGroup.add(wheel);
-      wheels.push(wheel);
+      steerPivot.add(wheel);
+      fallbackGroup.add(steerPivot);
+      fallbackWheels.push({ steerPivot, spinMesh: wheel, isFront: pz > 0, radius: 0.36 });
     }
   }
 
-  // Luzes de giroflex policiais e letreiro de táxi permanecem no root para brilhar também sobre o GLB!
   if (spec.isTaxi) {
     const taxiSign = new THREE.Mesh(
       new THREE.BoxGeometry(0.62, 0.2, 0.26),
@@ -339,13 +356,17 @@ export function createVehicleMesh(modelId, customColor = null) {
       const inst = instantiateNormalizedVehicle(gltf, {
         targetLength: spec.length,
         yawOffset: spec.glbYaw || 0,
-        tintColor: spec.tintGlb ? color : null
+        tintColor: spec.tintGlb ? color : null,
+        isBike: Boolean(spec.isBike),
+        bodyColor: color
       });
       if (!inst) return;
       glbVehicle = inst;
+      glbVehicle.setDoorAngle(currentDoorAngle);
       fallbackGroup.visible = false;
       root.add(inst.node);
       root.userData.glbLoaded = spec.glbUrl;
+      root.userData.wheelCount = inst.wheelCount;
     });
   }
 
@@ -354,9 +375,26 @@ export function createVehicleMesh(modelId, customColor = null) {
     glbVehicle?.setColor(hex);
   }
 
+  function setDoorAngle(rad) {
+    currentDoorAngle = Math.max(0, Math.min(1.25, rad));
+    glbVehicle?.setDoorAngle(currentDoorAngle);
+    if (fallbackDoorHinge) {
+      fallbackDoorHinge.visible = currentDoorAngle > 0.012;
+      fallbackDoorHinge.rotation.y = -currentDoorAngle;
+    }
+  }
+
   function updateVisuals(dt, speed, elapsed, sirenActive = false, hpRatio = 1, steer = 0) {
-    const spin = speed * dt * 2.4;
-    for (const w of wheels) w.rotation.x += spin;
+    // 1. Giro das rodas e esterçamento das dianteiras (tanto no proxy quanto no .GLB real!)
+    if (glbVehicle) {
+      glbVehicle.updateWheels(dt, speed, steer);
+    } else {
+      const steerAngle = -steer * (spec.isBike ? 0.28 : 0.44);
+      for (const fw of fallbackWheels) {
+        fw.spinMesh.rotation.x += (speed * dt) / fw.radius;
+        if (fw.isFront) fw.steerPivot.rotation.y = steerAngle;
+      }
+    }
 
     if (spec.isBike) {
       root.rotation.z = steer * Math.min(1, Math.abs(speed) / 8) * 0.28;
@@ -382,5 +420,5 @@ export function createVehicleMesh(modelId, customColor = null) {
     }
   }
 
-  return { root, spec, setBodyColor, updateVisuals };
+  return { root, spec, setBodyColor, setDoorAngle, updateVisuals };
 }
