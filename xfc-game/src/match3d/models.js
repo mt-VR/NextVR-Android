@@ -31,8 +31,7 @@ import { bootFor } from '../data/boots.js';
 
 const MODEL_URL = 'assets/players/models/footballer.glb';
 const UPLOADED_MODEL_URLS = Object.freeze({
-  'low-poly-uploaded': 'assets/players/models/low-poly-player-mobile-rigged.glb',
-  'yellow-uploaded': 'assets/players/models/yellow-player-mobile-rigged.glb'
+  'low-poly-uploaded': 'assets/players/models/low-poly-player-mobile-rigged.glb'
 });
 /** Nome sem o prefixo do Mixamo (o arquivo pode vir como `mixamorig:Hips`). */
 function bareBone(name) {
@@ -318,7 +317,9 @@ export function createGltfPlayer(options = {}) {
   model.rotation.y = 0;
   root.userData.frontAxis = '+Z';
   root.add(model);
-  athleticLimbs(model);
+  // O Micah original recebe volume atlético. O Low Poly já tem proporções
+  // próprias: inflá-lo novamente engrossava e esticava as pernas na corrida.
+  if (playerPack === pack) athleticLimbs(model);
 
   // Normaliza a altura: o arquivo importado usa metros, mas cada arquivo pode
   // variar. A escala final precisa ser 1,75 m para o campo continuar correto.
@@ -343,7 +344,7 @@ export function createGltfPlayer(options = {}) {
   root.userData.targetHeight=bodyHeight;
   root.userData.pitchPresence=presence;
   root.userData.visualHeight=bodyHeight*presence;
-  root.userData.limbRadialGain={arms:1.09,legs:1.16};
+  root.userData.limbRadialGain=playerPack===pack?{arms:1.09,legs:1.16}:{arms:1,legs:1};
   const scale = size.y > 0.01 ? (bodyHeight * presence) / size.y : 1;
   model.scale.setScalar(scale);
   if(options.body){const width=({lean:.96,normal:1,strong:1.04}[options.body]||1)*Math.max(.95,Math.min(1.07,1+((options.weight||68)-68)*.002));model.scale.x*=width;model.scale.z*=width;}
@@ -1185,9 +1186,12 @@ export function createGltfPlayer(options = {}) {
       if(gaitWeight>.001){
         for(const [side,offset]of [['left',0],['right',.5]]){
           const pose=runningLegPose(gaitPhase+offset,gaitStride,state.locomotionWeights.run);
+          // O Low Poly tem pernas curtas e estilizadas. Limitar a amplitude
+          // impede a dobra extrema de LBS que parecia alongar/engrossar a coxa.
+          const legGain=playerPack===pack?1:.74;
           for(const [part,angle]of [['UpLeg',pose.hip],['Leg',pose.knee],['Foot',pose.ankle]]){
             const bone=bones[side+part];
-            gQuat.setFromEuler(gEuler.set(angle,0,0));
+            gQuat.setFromEuler(gEuler.set(angle*legGain,0,0));
             bone.quaternion.identity().slerp(gQuat,gaitWeight);
           }
         }

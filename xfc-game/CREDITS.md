@@ -292,13 +292,13 @@ arredores); as traves e as regras continuam as do XFC.
   [CC BY 4.0](http://creativecommons.org/licenses/by/4.0/).
   [Original no Sketchfab](https://sketchfab.com/3d-models/soccer-player-in-yellow-jersey-1101be401961409ebf64001bfc2c7d10).
 
-Os originais enviados foram preservados. Para a partida, as derivadas
-`low-poly-player-mobile-rigged.glb` e `yellow-player-mobile-rigged.glb` tiveram
-malha/texturas reduzidas, altura normalizada para 1,88 m e receberam rig, pesos
-de pele e clipes de locomoção próprios do XFC. A pose T do Low Poly foi
-convertida para a pose-base em pé; os dois visuais recebem em execução as mesmas
-cores de camisa, calção e meiões da equipe. Eles são misturados em cada time;
-goleiros mantêm o modelo completo com animações específicas.
+Os originais enviados foram preservados. A partida usa somente a derivada
+`low-poly-player-mobile-rigged.glb`, com malha/textura reduzida, altura
+normalizada para 1,88 m, rig e clipes de locomoção próprios do XFC. A pose T foi
+convertida para a pose-base em pé; os pesos do joelho e a amplitude da passada
+foram limitados para evitar pernas elásticas ou grossas. Em execução, camisa,
+calção e meiões recebem as cores da equipe. O Yellow Jersey foi retirado das
+partidas a pedido do proprietário; goleiros mantêm o modelo específico.
 Metadados detalhados: `assets/players/models/uploaded-players.source.json`.
 
 ## Bola 3D — Al Rihla 2022

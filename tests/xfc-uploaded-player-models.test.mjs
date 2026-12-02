@@ -5,11 +5,10 @@ import { NodeIO } from '@gltf-transform/core';
 import { ALL_EXTENSIONS } from '@gltf-transform/extensions';
 
 const MODELS = [
-  ['low-poly-uploaded', 'xfc-game/assets/players/models/low-poly-player-mobile-rigged.glb'],
-  ['yellow-uploaded', 'xfc-game/assets/players/models/yellow-player-mobile-rigged.glb']
+  ['low-poly-uploaded', 'xfc-game/assets/players/models/low-poly-player-mobile-rigged.glb']
 ];
 
-test('os dois jogadores enviados têm derivados móveis rigados e animados', async () => {
+test('o Low Poly tem derivada móvel rigada e animada', async () => {
   const io = new NodeIO().registerExtensions(ALL_EXTENSIONS);
   for (const [id, path] of MODELS) {
     const document = await io.read(path);
@@ -46,7 +45,7 @@ test('os dois jogadores enviados têm derivados móveis rigados e animados', asy
   }
 });
 
-test('a malha vermelha e a amarela deformam quando o esqueleto anima', async () => {
+test('a malha Low Poly deforma quando o esqueleto anima', async () => {
   globalThis.self = globalThis;
   globalThis.createImageBitmap = async () => ({ width: 1, height: 1, close() {} });
   const [{ GLTFLoader }, { Vector3 }] = await Promise.all([
@@ -77,16 +76,21 @@ test('a malha vermelha e a amarela deformam quando o esqueleto anima', async () 
   }
 });
 
-test('a partida mistura os dois modelos em cada equipe e preserva goleiros', async () => {
-  const [models, match] = await Promise.all([
+test('a partida usa somente o Low Poly na linha e preserva goleiros', async () => {
+  const [models, match, android] = await Promise.all([
     readFile('xfc-game/src/match3d/models.js', 'utf8'),
-    readFile('xfc-game/src/match3d/match.js', 'utf8')
+    readFile('xfc-game/src/match3d/match.js', 'utf8'),
+    readFile('xfc-game/android/app/build.gradle', 'utf8')
   ]);
   assert.match(models, /'low-poly-uploaded': 'assets\/players\/models\/low-poly-player-mobile-rigged\.glb'/);
-  assert.match(models, /'yellow-uploaded': 'assets\/players\/models\/yellow-player-mobile-rigged\.glb'/);
+  assert.doesNotMatch(models, /yellow-player-mobile-rigged/);
   assert.match(models, /uploadedPacks\.get\(options\.modelVariant\) \|\| pack/);
   assert.match(models, /applyUploadedTeamKit\(model/);
   assert.match(models, /xfcKitZone/);
   assert.match(models, /teamKitApplied = true/);
-  assert.match(match, /modelVariant: isKeeper \? null : \(index % 2 \? 'low-poly-uploaded' : 'yellow-uploaded'\)/);
+  assert.match(models, /if \(playerPack === pack\) athleticLimbs\(model\)/);
+  assert.match(models, /const legGain=playerPack===pack\?1:\.74/);
+  assert.match(match, /modelVariant: isKeeper \? null : 'low-poly-uploaded'/);
+  assert.doesNotMatch(match, /yellow-uploaded/);
+  assert.match(android, /exclude 'assets\/players\/models\/soccer_player_in_yellow_jersey\.glb'/);
 });

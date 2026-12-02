@@ -103,7 +103,11 @@ def weights(point):
     side = 'Left' if x >= 0 else 'Right'; ax = abs(x)
     if y < 1.035:
         if y < .24: return blend(side+'Foot', side+'Leg', smooth(.13, .24, y))
-        if y < .65: return blend(side+'Leg', side+'UpLeg', smooth(.47, .63, y))
+        if y < .65:
+            # A malha Low Poly estilizada precisa de uma dobra curta no joelho;
+            # a faixa ampla do humano real fazia a coxa parecer elástica/grossa.
+            knee_lo, knee_hi = ((.53, .59) if source_pose == 'tpose' else (.47, .63))
+            return blend(side+'Leg', side+'UpLeg', smooth(knee_lo, knee_hi, y))
         return blend(side+'UpLeg', 'Hips', smooth(.88, 1.035, y))
     arm_weight = (1.0 if ax > .21 else 0.0) if y < 1.32 else smooth(.185, .26, ax) * (1-smooth(1.45, 1.52, y))
     if y < 1.08: arm = {side+'Hand': 1}

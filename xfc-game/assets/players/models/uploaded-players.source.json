@@ -18,9 +18,10 @@
       "license": "CC BY 4.0",
       "licenseUrl": "http://creativecommons.org/licenses/by/4.0/",
       "sourceAsset": "soccer_player_in_yellow_jersey.glb",
-      "optimizedDerivative": "yellow-player-mobile-rigged.glb"
+      "optimizedDerivative": null,
+      "runtimeStatus": "removed from matches at the project owner's request"
     }
   ],
-  "modifications": "Mobile derivatives: mesh and textures reduced, height normalized to 1.88 m, XFC humanoid skeleton and regional skin weights added, and native idle/walk/run/sprint clips added. The Low Poly source T pose was converted to the standing XFC bind pose. At runtime anatomical cloth zones receive the selected team's shirt, shorts and socks colors.",
+  "modifications": "The active Low Poly mobile derivative has reduced mesh/textures, 1.88 m normalized height, an XFC humanoid skeleton, tightened knee weights, and native locomotion clips. Its source T pose was converted to the standing XFC bind pose. Runtime cloth zones receive the selected team's shirt, shorts and socks colors. The Yellow Jersey derivative was removed from runtime at the project owner's request.",
   "metadataSource": "Titles, authors, source URLs and licenses are embedded in each supplied source GLB asset.extras metadata."
 }

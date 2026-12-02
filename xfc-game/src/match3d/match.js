@@ -467,9 +467,9 @@ export function createMatch(options = {}) {
         isKeeper,
         graphics:engine.graphics,
         simplified: options.simplifiedPlayers ?? engine.lowPower,
-        // Os dois atletas enviados entram misturados em cada equipe. O goleiro
-        // mantém o rig padrão porque precisa das animações específicas de defesa.
-        modelVariant: isKeeper ? null : (index % 2 ? 'low-poly-uploaded' : 'yellow-uploaded'),
+        // O Low Poly enviado é o único atleta de linha. O goleiro mantém o rig
+        // padrão porque precisa das animações específicas de defesa.
+        modelVariant: isKeeper ? null : 'low-poly-uploaded',
         // Visual dos jogadores escolhido no perfil (Ajustes › Gráficos).
         playerStyle: options.playerStyle ?? 'modern',
         // Ampliação uniforme é só visual: coordenadas e colisões do motor

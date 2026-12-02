@@ -66,6 +66,11 @@ tasks.register('stageGameAssets', Copy) {
         include 'src/**'
         include 'assets/**'
         include 'vendor/**'
+        // Fontes pesadas ficam no repositório para rastreabilidade, não no APK.
+        // A partida carrega somente as derivadas móveis abaixo de 3 MB.
+        exclude 'assets/players/models/low_poly_soccer_player.glb'
+        exclude 'assets/players/models/soccer_player_in_yellow_jersey.glb'
+        exclude 'assets/players/models/al_rihla_-_fifa_world_cup_qatar_2022.glb'
         exclude '**/.DS_Store'
     }
     into stagedAssets.map { it.dir('game') }
