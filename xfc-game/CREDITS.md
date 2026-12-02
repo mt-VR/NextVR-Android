@@ -295,8 +295,10 @@ arredores); as traves e as regras continuam as do XFC.
 Os originais enviados foram preservados. Para a partida, as derivadas
 `low-poly-player-mobile-rigged.glb` e `yellow-player-mobile-rigged.glb` tiveram
 malha/texturas reduzidas, altura normalizada para 1,88 m e receberam rig, pesos
-de pele e clipes de locomoção próprios do XFC. Os dois visuais são misturados
-em cada equipe; goleiros mantêm o modelo completo com animações específicas.
+de pele e clipes de locomoção próprios do XFC. A pose T do Low Poly foi
+convertida para a pose-base em pé; os dois visuais recebem em execução as mesmas
+cores de camisa, calção e meiões da equipe. Eles são misturados em cada time;
+goleiros mantêm o modelo completo com animações específicas.
 Metadados detalhados: `assets/players/models/uploaded-players.source.json`.
 
 ## Bola 3D — Al Rihla 2022

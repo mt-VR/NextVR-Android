@@ -201,6 +201,55 @@ function findBone(root, name) {
 // Volume radial discreto em braços e pernas, calculado UMA vez por malha,
 // sem alterar o comprimento dos ossos nem inflar cabeça, mãos ou tronco.
 const athleticGeometryCache=new WeakMap();
+function applyUploadedTeamKit(model, colors) {
+  const primary = new THREE.Color(colors.primary);
+  const secondary = new THREE.Color(colors.secondary);
+  const socks = new THREE.Color(colors.socks || colors.primary);
+  model.traverse(mesh => {
+    if (!mesh.isSkinnedMesh) return;
+    const geometry = mesh.geometry;
+    if (!geometry.getAttribute('xfcKitZone')) {
+      const position = geometry.getAttribute('position');
+      const skinIndex = geometry.getAttribute('skinIndex');
+      const skinWeight = geometry.getAttribute('skinWeight');
+      const zones = new Float32Array(position.count);
+      for (let index = 0; index < position.count; index += 1) {
+        let torso = 0, shorts = 0, lowerLeg = 0;
+        for (let slot = 0; slot < 4; slot += 1) {
+          const weight = skinWeight.getComponent(index, slot);
+          const bone = bareBone(mesh.skeleton.bones[skinIndex.getComponent(index, slot)]?.name);
+          if (/^(Hips|Spine|Spine1|Spine2)$/.test(bone)) torso += weight;
+          if (/^(Hips|LeftUpLeg|RightUpLeg)$/.test(bone)) shorts += weight;
+          if (/^(LeftLeg|RightLeg|LeftFoot|RightFoot)$/.test(bone)) lowerLeg += weight;
+        }
+        const y = position.getY(index);
+        if (y > 1.04 && y < 1.57 && torso > .28) zones[index] = 1;
+        else if (y > .72 && y <= 1.08 && shorts > .3) zones[index] = 2;
+        else if (y > .08 && y < .58 && lowerLeg > .45) zones[index] = 3;
+      }
+      geometry.setAttribute('xfcKitZone', new THREE.Float32BufferAttribute(zones, 1));
+    }
+    for (const material of materialList(mesh)) {
+      material.onBeforeCompile = shader => {
+        shader.uniforms.xfcPrimary = { value: primary };
+        shader.uniforms.xfcSecondary = { value: secondary };
+        shader.uniforms.xfcSocks = { value: socks };
+        shader.vertexShader = `attribute float xfcKitZone; varying float vXfcKitZone;\n${shader.vertexShader}`
+          .replace('#include <begin_vertex>', '#include <begin_vertex>\nvXfcKitZone = xfcKitZone;');
+        shader.fragmentShader = `uniform vec3 xfcPrimary; uniform vec3 xfcSecondary; uniform vec3 xfcSocks; varying float vXfcKitZone;\n${shader.fragmentShader}`
+          .replace('#include <map_fragment>', `#include <map_fragment>
+            if (vXfcKitZone > 0.25) {
+              vec3 kitColor = vXfcKitZone < 1.5 ? xfcPrimary : (vXfcKitZone < 2.5 ? xfcSecondary : xfcSocks);
+              float clothLight = clamp(dot(diffuseColor.rgb, vec3(0.299, 0.587, 0.114)) * 1.15, 0.38, 1.08);
+              diffuseColor.rgb = mix(diffuseColor.rgb, kitColor * clothLight, 0.94);
+            }`);
+      };
+      material.customProgramCacheKey = () => 'xfc-uploaded-team-kit-v1';
+      material.needsUpdate = true;
+    }
+  });
+}
+
 function athleticLimbs(model){
   model.updateMatrixWorld(true);
   model.traverse(mesh=>{
@@ -378,6 +427,14 @@ export function createGltfPlayer(options = {}) {
     });
     object.material = Array.isArray(object.material) ? list : list[0];
   });
+  if (playerPack !== pack) {
+    applyUploadedTeamKit(model, {
+      primary: `#${primary.getHexString()}`,
+      secondary: kit.shorts || `#${secondary.getHexString()}`,
+      socks: kit.socks || `#${primary.getHexString()}`
+    });
+    root.userData.teamKitApplied = true;
+  }
 
   // Sombra de contato (a mesma do rig procedural): barata e sempre presente.
   const shadow = new THREE.Mesh(

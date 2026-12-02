@@ -3,13 +3,14 @@
 
 The input mesh and textures are preserved. Vertices are normalized to 1.88 m,
 weighted from anatomical regions, and receive native XFC locomotion clips.
-Usage: python3 tools/rig-uploaded-player.py input.glb output.glb [frontAxis]
+Usage: python3 tools/rig-uploaded-player.py input.glb output.glb [frontAxis] [standing|tpose]
 """
 import json, math, struct, sys
 from pathlib import Path
 
 source, output = map(Path, sys.argv[1:3])
 front_axis = sys.argv[3] if len(sys.argv) > 3 else '+Z'
+source_pose = sys.argv[4].lower() if len(sys.argv) > 4 else 'standing'
 raw = source.read_bytes()
 magic, version, total = struct.unpack_from('<III', raw, 0)
 assert magic == 0x46546C67 and version == 2
@@ -119,14 +120,33 @@ def weights(point):
     for key, value in arm.items(): out[key] = out.get(key, 0) + value*arm_weight
     return out
 
+def standing_pose(point):
+    """Lower T-pose arms into the standing bind used by the XFC controller."""
+    if source_pose != 'tpose': return point
+    influences = weights(point)
+    arm_weight = sum(value for key, value in influences.items()
+                     if key.endswith(('Arm', 'ForeArm', 'Hand')))
+    if arm_weight < .001: return point
+    side = 1 if point[0] >= 0 else -1
+    shoulder = [side * .19 * S, 1.47 * S, 0]
+    # Left arm rotates clockwise; right arm mirrors it. A 72° drop leaves a
+    # natural small gap between elbow and torso instead of the source T pose.
+    angle = -side * math.radians(72)
+    dx, dy = point[0]-shoulder[0], point[1]-shoulder[1]
+    rotated = [shoulder[0] + dx*math.cos(angle)-dy*math.sin(angle),
+               shoulder[1] + dx*math.sin(angle)+dy*math.cos(angle), point[2]]
+    amount = min(1, arm_weight)
+    return [point[i] + (rotated[i]-point[i])*amount for i in range(3)]
+
 for node, mesh in mesh_nodes:
     node['skin'] = 0
     for primitive in mesh['primitives']:
         attrs = primitive['attributes']
-        points = normalized(read_float_accessor(attrs['POSITION']))
+        bind_points = normalized(read_float_accessor(attrs['POSITION']))
+        points = [standing_pose(point) for point in bind_points]
         attrs['POSITION'] = accessor(points, 'VEC3')
         joints, influences = [], []
-        for point in points:
+        for point in bind_points:
             items = sorted(weights(point).items(), key=lambda item: -item[1])[:4]
             total_weight = sum(value for _, value in items)
             joints.append([lookup[key] for key, _ in items] + [0] * (4-len(items)))
@@ -169,7 +189,7 @@ for clip, duration, amplitude in [('idle', 3.0, 0), ('walk', 1.0, .38), ('run', 
 
 g.setdefault('asset', {}).setdefault('extras', {}).update({
     'adaptation': 'XFC regional skin binding, scale normalization and native locomotion clips',
-    'sourceFile': source.name, 'frontAxis': front_axis
+    'sourceFile': source.name, 'frontAxis': front_axis, 'sourcePose': source_pose
 })
 g['buffers'] = [{'byteLength': len(buf)}]
 json_bytes = json.dumps(g, separators=(',', ':')).encode()

@@ -31,10 +31,49 @@ test('os dois jogadores enviados têm derivados móveis rigados e animados', asy
     }
     assert.ok(triangles <= 16000, `${id}: orçamento de ${triangles} triângulos`);
     assert.ok(Math.abs((maxY - minY) - 1.88) < 0.01, `${id}: altura regulamentada`);
+    if (id === 'low-poly-uploaded') {
+      let minX = Infinity, maxX = -Infinity;
+      for (const mesh of root.listMeshes()) for (const primitive of mesh.listPrimitives()) {
+        const positions = primitive.getAttribute('POSITION');
+        minX = Math.min(minX, positions.getMin([])[0]); maxX = Math.max(maxX, positions.getMax([])[0]);
+      }
+      assert.ok(maxX - minX < 0.8, `Low Poly saiu da pose T para a pose em pé: ${maxX - minX} m`);
+    }
     for (const texture of root.listTextures()) {
       const [width, height] = texture.getSize();
       assert.ok(width <= 1024 && height <= 1024, `${id}: textura ${width}x${height}`);
     }
+  }
+});
+
+test('a malha vermelha e a amarela deformam quando o esqueleto anima', async () => {
+  globalThis.self = globalThis;
+  globalThis.createImageBitmap = async () => ({ width: 1, height: 1, close() {} });
+  const [{ GLTFLoader }, { Vector3 }] = await Promise.all([
+    import('../xfc-game/vendor/GLTFLoader.js'),
+    import('../xfc-game/vendor/three.module.min.js')
+  ]);
+  for (const [id, path] of MODELS) {
+    const bytes = await readFile(path);
+    const data = bytes.buffer.slice(bytes.byteOffset, bytes.byteOffset + bytes.byteLength);
+    const gltf = await new Promise((resolve, reject) => new GLTFLoader().parse(data, '', resolve, reject));
+    let mesh = null, thigh = null;
+    gltf.scene.traverse(object => {
+      if (!mesh && object.isSkinnedMesh) mesh = object;
+      if (!thigh && object.isBone && object.name.endsWith('LeftUpLeg')) thigh = object;
+    });
+    assert.ok(mesh && thigh, `${id}: malha e coxa ligadas`);
+    const positions = mesh.geometry.getAttribute('position');
+    let vertex = 0;
+    for (let i = 0; i < positions.count; i += 1) {
+      if (positions.getY(i) < 0.8 && positions.getX(i) > 0.05) { vertex = i; break; }
+    }
+    gltf.scene.updateMatrixWorld(true);
+    const before = mesh.getVertexPosition(vertex, new Vector3());
+    thigh.rotation.x = 0.65;
+    gltf.scene.updateMatrixWorld(true);
+    const after = mesh.getVertexPosition(vertex, new Vector3());
+    assert.ok(before.distanceTo(after) > 0.08, `${id}: perna realmente deforma, não desliza em pose fixa`);
   }
 });
 
@@ -46,5 +85,8 @@ test('a partida mistura os dois modelos em cada equipe e preserva goleiros', asy
   assert.match(models, /'low-poly-uploaded': 'assets\/players\/models\/low-poly-player-mobile-rigged\.glb'/);
   assert.match(models, /'yellow-uploaded': 'assets\/players\/models\/yellow-player-mobile-rigged\.glb'/);
   assert.match(models, /uploadedPacks\.get\(options\.modelVariant\) \|\| pack/);
+  assert.match(models, /applyUploadedTeamKit\(model/);
+  assert.match(models, /xfcKitZone/);
+  assert.match(models, /teamKitApplied = true/);
   assert.match(match, /modelVariant: isKeeper \? null : \(index % 2 \? 'low-poly-uploaded' : 'yellow-uploaded'\)/);
 });

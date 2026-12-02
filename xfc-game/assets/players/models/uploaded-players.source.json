@@ -21,6 +21,6 @@
       "optimizedDerivative": "yellow-player-mobile-rigged.glb"
     }
   ],
-  "modifications": "Mobile derivatives: mesh and textures reduced, height normalized to 1.88 m, XFC humanoid skeleton and regional skin weights added, and native idle/walk/run/sprint clips added.",
+  "modifications": "Mobile derivatives: mesh and textures reduced, height normalized to 1.88 m, XFC humanoid skeleton and regional skin weights added, and native idle/walk/run/sprint clips added. The Low Poly source T pose was converted to the standing XFC bind pose. At runtime anatomical cloth zones receive the selected team's shirt, shorts and socks colors.",
   "metadataSource": "Titles, authors, source URLs and licenses are embedded in each supplied source GLB asset.extras metadata."
 }
