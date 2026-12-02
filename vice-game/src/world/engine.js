@@ -361,7 +361,7 @@ export function createLeonidaEnvironmentMap(renderer) {
  * - Nuvens 3D fofas brancas navegando pelo céu azul durante o dia!
  */
 export function createCelestialRig(drawDistance = 460) {
-  const skyRadius = Math.max(220, drawDistance * 0.78);
+  const skyRadius = Math.max(220, drawDistance * 0.78); // chamado com ~6100 => domo ~4760m (além do oceano até o horizonte)
   const rig = new THREE.Group();
   rig.name = 'vice-celestial-sky';
 
@@ -554,7 +554,7 @@ export function createEngine(canvas, qualityId = 'high') {
 
   const scene = new THREE.Scene();
   scene.background = new THREE.Color('#38a3f1');
-  scene.fog = new THREE.FogExp2('#38a3f1', 0.00072);
+  scene.fog = new THREE.FogExp2('#38a3f1', 0.00045); // névoa atmosférica leve: água visível até o horizonte!
 
   const envRT = createLeonidaEnvironmentMap(renderer);
   if (envRT) {
@@ -565,7 +565,7 @@ export function createEngine(canvas, qualityId = 'high') {
     60,
     (window.innerWidth || 1280) / Math.max(1, window.innerHeight || 720),
     0.4,
-    Math.max(1850, preset.drawDistance * 3.5)
+    Math.max(5200, preset.drawDistance * 8) // Horizonte completo: o mar se estende até onde a vista alcança!
   );
 
   const hemi = new THREE.HemisphereLight('#dff6ff', '#2b3a4a', 1.15);
@@ -587,7 +587,7 @@ export function createEngine(canvas, qualityId = 'high') {
   scene.add(sun);
   scene.add(sun.target);
 
-  const celestial = createCelestialRig(Math.max(1250, preset.drawDistance * 2.4));
+  const celestial = createCelestialRig(Math.max(6100, preset.drawDistance * 10)); // Domo celeste gigante p/ horizonte do oceano
   scene.add(celestial.rig);
 
   function resize() {

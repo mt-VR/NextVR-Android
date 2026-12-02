@@ -69,7 +69,6 @@ export function mountViceWorld({
   const canvas = el('canvas', { class: 'vc-canvas' });
   const radarCanvas = el('canvas', { class: 'vc-radar__canvas', width: 264, height: 264 });
 
-  const districtBadge = el('div', { class: 'vc-district', text: 'Ocean Drive · Vice Beach' });
   // 6 estrelas máximas de procurado (o assalto ao Cofre do Banco dispara 6 estrelas na hora!)
   const wantedStarsNodes = Array.from({ length: 6 }, () => el('span', { class: 'vc-star', text: '★' }));
   const wantedRow = el('div', { class: 'vc-wanted', 'aria-label': 'Nível de procurado' }, ...wantedStarsNodes);
@@ -84,68 +83,29 @@ export function mountViceWorld({
   );
   const carHpFill = carHpWrap.firstChild;
 
-  const weaponBtn = el('button', {
+  // Botão contextual na tela para embarcar na Roda-Gigante ($70) ou Roubar o Cofre do Banco!
+  // (Estilo GTA: prompt de interação único, só aparece quando dá para agir)
+  const contextActionBtn = el('button', {
     type: 'button',
-    class: 'vc-pill vc-pill--weapon',
-    title: 'Trocar arma (Q)'
+    class: 'vc-context-btn',
+    hidden: 'hidden',
+    text: ''
   });
-  const charBtn = el('span', {
-    class: 'vc-pill vc-pill--char',
-    text: 'RAFAEL',
-    title: 'Protagonista Único: Rafael'
-  });
+  // Botão de render única e contextual (só aparece quando a VCPD cerca o jogador)
   const surrenderBtn = el('button', {
     type: 'button',
-    class: 'vc-pill vc-pill--surrender',
+    class: 'vc-surrender-btn',
     hidden: 'hidden',
-    style: { background: 'linear-gradient(90deg, #ff1e56, #ff9f1c)', color: '#fff', fontWeight: '800' },
     text: '🙌 SE RENDER',
     title: 'Levantar as mãos e se render à Polícia VCPD (X)'
   });
-  // Botão contextual na tela para embarcar na Roda-Gigante ($70) ou Roubar o Cofre do Banco!
-  const contextActionBtn = el('button', {
+  // Botão de Menu ÚNICO e discreto (estilo minimalismo GTA): abre mapa/missões/garagem/sistema
+  const menuBtn = el('button', {
     type: 'button',
-    class: 'vc-pill vc-pill--context',
-    hidden: 'hidden',
-    style: {
-      position: 'fixed',
-      left: '50%',
-      bottom: '112px',
-      transform: 'translateX(-50%)',
-      zIndex: '45',
-      padding: '12px 22px',
-      fontSize: '14px',
-      fontWeight: '900',
-      borderRadius: '999px',
-      border: '2px solid #ffd166',
-      background: 'linear-gradient(90deg, #ff2a85, #7209b7)',
-      color: '#fff',
-      boxShadow: '0 8px 24px rgba(0,0,0,0.55)'
-    },
-    text: ''
-  });
-  const radioBtn = el('button', {
-    type: 'button',
-    class: 'vc-pill vc-pill--radio',
-    title: 'Estação de Rádio FM (R)'
-  });
-  const garageBtn = el('button', {
-    type: 'button',
-    class: 'vc-pill vc-pill--garage',
-    text: '🚗 CARROS 3D',
-    title: 'Chamar qualquer modelo 3D (.GLB) na hora (G)'
-  });
-  const mapBtn = el('button', {
-    type: 'button',
-    class: 'vc-pill vc-pill--map',
-    text: 'MAPA GPS',
-    title: 'Abrir Mapa de Vice Leonida (M)'
-  });
-  const pauseBtn = el('button', {
-    type: 'button',
-    class: 'vc-pill vc-pill--pause',
-    text: 'PAUSA',
-    title: 'Menu de Pausa (Esc)'
+    class: 'vc-menu-btn',
+    text: '☰',
+    title: 'Menu (Esc): Mapa, Missões, Carros 3D, Ammu-Nation e Sistema',
+    'aria-label': 'Menu'
   });
 
   const speedoBox = el('div', { class: 'vc-speedo', hidden: 'hidden' },
@@ -166,8 +126,13 @@ export function mountViceWorld({
     el('div', { class: 'vc-splash__sub', text: '' })
   );
 
-  // Mira central discreta quando armado a pé
-  const crosshair = el('div', { class: 'vc-crosshair' });
+  // Mira "Complex" do GTA VI (padrão): seta superior + duas diagonais + ponto central
+  const crosshair = el('div', { class: 'vc-crosshair' },
+    el('div', { class: 'vc-crosshair__line vc-crosshair__line--top' }),
+    el('div', { class: 'vc-crosshair__line vc-crosshair__line--left' }),
+    el('div', { class: 'vc-crosshair__line vc-crosshair__line--right' }),
+    el('div', { class: 'vc-crosshair__dot' })
+  );
 
   // Modal de Mapa / Pausa / Concessionária Rápida
   const modalBackdrop = el('div', { class: 'vc-modal', hidden: 'hidden' });
@@ -183,13 +148,11 @@ export function mountViceWorld({
   radarWrap.addEventListener('click', () => openOverlay('map'));
 
   const topRightHud = el('div', { class: 'vc-hud-tr' },
-    el('div', { class: 'vc-hud-tr__row' }, clockLabel, moneyLabel),
-    wantedRow,
-    el('div', { class: 'vc-hud-tr__pills' }, surrenderBtn, charBtn, weaponBtn, radioBtn, garageBtn, mapBtn, pauseBtn)
+    el('div', { class: 'vc-hud-tr__row' }, menuBtn, clockLabel, moneyLabel),
+    wantedRow
   );
 
   const topLeftHud = el('div', { class: 'vc-hud-tl' },
-    districtBadge,
     missionBanner
   );
 
@@ -201,6 +164,7 @@ export function mountViceWorld({
     radarWrap,
     speedoBox,
     contextActionBtn,
+    surrenderBtn,
     splashOverlay,
     modalBackdrop
   );
@@ -858,13 +822,7 @@ export function mountViceWorld({
   }
 
   function updateHudPills() {
-    const w = currentWeapon();
-    const ammoTxt = w.ammoCost ? ` · ${profile.ammo[w.id] ?? 0}` : '';
-    weaponBtn.textContent = `${w.name}${ammoTxt}`;
-    charBtn.textContent = 'RAFAEL';
-
-    const st = RADIO_STATIONS.find(r => r.id === profile.radioStation) || RADIO_STATIONS[0];
-    radioBtn.textContent = player.inVehicle ? `📻 ${st.name.split(' ')[0]}` : '📻 RÁDIO';
+    // HUD minimalista: só o dinheiro fica fixo no topo (o resto virou toast/menu — igual GTA VI!)
     moneyLabel.textContent = `$${profile.money.toLocaleString('pt-BR')}`;
   }
 
@@ -872,6 +830,9 @@ export function mountViceWorld({
     const list = ownedWeaponList();
     player.weaponIndex = (player.weaponIndex + 1) % list.length;
     uiClick();
+    const w = currentWeapon();
+    const ammoTxt = w.ammoCost ? ` · ${profile.ammo[w.id] ?? 0} tiros` : '';
+    toast?.(`${w.name}${ammoTxt}`);
     updateHudPills();
   }
 
@@ -1534,12 +1495,8 @@ export function mountViceWorld({
     if (activeContextCallback) activeContextCallback();
   });
 
-  weaponBtn.addEventListener('click', cycleWeapon);
   surrenderBtn.addEventListener('click', surrenderToPolice);
-  radioBtn.addEventListener('click', cycleRadio);
-  garageBtn.addEventListener('click', () => openOverlay('garage3d'));
-  mapBtn.addEventListener('click', () => openOverlay('map'));
-  pauseBtn.addEventListener('click', () => openOverlay('pause'));
+  menuBtn.addEventListener('click', () => openOverlay('pause'));
   updateHudPills();
 
   // ---------------- Controles Touch + Teclado ----------------
@@ -2570,12 +2527,12 @@ export function mountViceWorld({
       respawnPlayer(wanted >= 2 ? 'DETIDO · DELEGACIA VCPD' : 'WASTED · HOSPITAL CENTRAL');
     }
 
-    // 8. Bairro atual no HUD
+    // 8. Bairro atual: assinatura do GTA VI — o nome do distrito aparece SÓ por alguns segundos
+    //    ao cruzar para uma área nova, sem ocupar espaço fixo no HUD!
     const district = districtAt(player.x, player.z);
     if (district.id !== lastDistrictId) {
       lastDistrictId = district.id;
-      districtBadge.textContent = district.name;
-      districtBadge.style.borderColor = district.color;
+      toast?.(district.name);
     }
 
     // 9. Câmera 3ª pessoa (com vista panorâmica dedicada quando sentado na cabine da Roda-Gigante!)

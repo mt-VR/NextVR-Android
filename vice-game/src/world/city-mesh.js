@@ -49,16 +49,6 @@ import {
   getStreetWidth
 } from '../data/city.js';
 
-// Viga cilíndrica orientada entre dois pontos (estais das pontes, mastros, antenas!)
-function beamBetween(a, b, thickness, material, radialSegments = 6) {
-  const dir = new THREE.Vector3().subVectors(b, a);
-  const len = Math.max(0.001, dir.length());
-  const mesh = new THREE.Mesh(new THREE.CylinderGeometry(thickness, thickness, len, radialSegments), material);
-  mesh.position.copy(a).addScaledVector(dir, 0.5);
-  mesh.quaternion.setFromUnitVectors(new THREE.Vector3(0, 1, 0), dir.normalize());
-  return mesh;
-}
-
 // Placa de texto em canvas para letreiros neon e placas de estação/aeroporto!
 function makeSignTexture(text, { w = 512, h = 128, bg = '#070b14', fg = '#00f5d4', font = '900 64px Arial Black, sans-serif' } = {}) {
   return makeCanvasTexture(w, h, (ctx, cw, ch) => {
@@ -104,6 +94,27 @@ export function buildCityScene(scene, { shadows = false } = {}) {
   root.add(water);
   // Guarda a posição original dos vértices para deslocar as ondas a cada frame!
   const waterBasePositions = Float32Array.from(waterGeo.attributes.position.array);
+
+  // Mar de ALCANCE TOTAL até o horizonte (malha plana enorme por baixo das ondas próximas):
+  // do Deck da praia, o olhar encontra água até onde o céu começa — igual praia real!
+  const farWaterTex = createOceanWaterTexture();
+  if (farWaterTex) {
+    farWaterTex.repeat.set(160, 160);
+  }
+  const farWater = new THREE.Mesh(
+    new THREE.PlaneGeometry(15000, 15000),
+    new THREE.MeshStandardMaterial({
+      map: farWaterTex || null,
+      color: '#0a7fa8', // quase o tom do mar próximo (#0a8db8) — transição invisível a ~1.8km de distância!
+      roughness: 0.09,
+      metalness: 0.5,
+      envMapIntensity: 1.6
+    })
+  );
+  farWater.rotation.x = -Math.PI / 2;
+  // Bem abaixo do fundo máximo das ondas (-0.62 - 0.6 = -1.22) — sem z-fighting nem flutuação no cavado das ondas!
+  farWater.position.y = -1.28;
+  root.add(farWater);
 
   // Água rasa turquesa translúcida junto à arrebentação da praia
   const shallowMat = new THREE.MeshStandardMaterial({
@@ -845,6 +856,94 @@ export function buildCityScene(scene, { shadows = false } = {}) {
     }
   }
   root.add(interInst);
+
+  // Cruzamentos com placas de logradouro VERDE-FLORIDA (padrão Miami: avenidas N–S × ruas enumeradas E–O)
+  const AVENUE_NAMES = Object.freeze({
+    '-420': 'DIXIE HWY',
+    '-240': 'BISCAYNE BLVD',
+    '-90': 'ALTON RD',
+    '40': 'WASHINGTON AVE',
+    '170': 'COLLINS AVE',
+    '300': 'OCEAN DR'
+  });
+  const STREET_NAMES = Object.freeze({
+    '-440': '15TH ST',
+    '-280': '13TH ST',
+    '-140': '11TH ST',
+    '0': '9TH ST',
+    '140': '7TH ST',
+    '280': '5TH ST',
+    '430': '1ST ST'
+  });
+  const signMatCache = new Map();
+  const signMaterial = text => {
+    let mat = signMatCache.get(text);
+    if (!mat) {
+      const tex = makeCanvasTexture(512, 72, (ctx, cw, ch) => {
+        ctx.fillStyle = '#0d5c3f'; // verde institucional Florida DOT
+        ctx.fillRect(0, 0, cw, ch);
+        ctx.strokeStyle = '#f2f6f2';
+        ctx.lineWidth = 4;
+        ctx.strokeRect(6, 6, cw - 12, ch - 12);
+        ctx.fillStyle = '#ffffff';
+        ctx.font = '800 37px "Arial Black", Arial, sans-serif';
+        ctx.textAlign = 'center';
+        ctx.textBaseline = 'middle';
+        ctx.fillText(text, cw * 0.5, ch * 0.54);
+      });
+      mat = new THREE.MeshBasicMaterial({ map: tex, side: THREE.DoubleSide, toneMapped: false });
+      signMatCache.set(text, mat);
+    }
+    return mat;
+  };
+  const signBladeGeo = new THREE.PlaneGeometry(3.15, 0.44);
+  const signPoleGeo = new THREE.CylinderGeometry(0.07, 0.09, 3.5, 6);
+  const signPoleMat = new THREE.MeshStandardMaterial({ color: '#6b7280', roughness: 0.45, metalness: 0.7 });
+  const signSlots = [];
+  for (const ax of AVENUES_X) {
+    for (const sz of STREETS_Z) {
+      signSlots.push({
+        x: ax + getAvenueWidth(ax) * 0.5 + 1.15,
+        z: sz + getStreetWidth(sz) * 0.5 + 1.15,
+        avenue: AVENUE_NAMES[String(ax)] || 'VICE AVE',
+        street: STREET_NAMES[String(sz)] || 'VICE ST'
+      });
+    }
+  }
+  const signPoleInst = new THREE.InstancedMesh(signPoleGeo, signPoleMat, signSlots.length);
+  signSlots.forEach((slot, i) => {
+    dummy.position.set(slot.x, 1.75, slot.z);
+    dummy.rotation.set(0, 0, 0);
+    dummy.scale.set(1, 1, 1);
+    dummy.updateMatrix();
+    signPoleInst.setMatrixAt(i, dummy.matrix);
+  });
+  root.add(signPoleInst);
+  // Lâminas: 1 InstancedMesh por texto único (13 desenhos no total — zero desperdício)
+  const bladeMatrix = (slot, y, faceStreet) => {
+    dummy.position.set(slot.x, y, slot.z);
+    dummy.rotation.set(0, faceStreet ? Math.PI / 2 : 0, 0);
+    dummy.scale.set(1, 1, 1);
+    dummy.updateMatrix();
+    return dummy.matrix.clone();
+  };
+  const avenueGroups = new Map();
+  const streetGroups = new Map();
+  for (const slot of signSlots) {
+    if (!avenueGroups.has(slot.avenue)) avenueGroups.set(slot.avenue, []);
+    avenueGroups.get(slot.avenue).push(bladeMatrix(slot, 3.12, false));
+    if (!streetGroups.has(slot.street)) streetGroups.set(slot.street, []);
+    streetGroups.get(slot.street).push(bladeMatrix(slot, 2.62, true));
+  }
+  const addBladeSet = groups => {
+    for (const [text, matrices] of groups) {
+      const inst = new THREE.InstancedMesh(signBladeGeo, signMaterial(text), matrices.length);
+      matrices.forEach((m, i) => inst.setMatrixAt(i, m));
+      root.add(inst);
+    }
+  };
+  addBladeSet(avenueGroups);
+  addBladeSet(streetGroups);
 
   // 5. BANCO NACIONAL DE LEONIDA MONUMENTAL (pedra neoclássica texturizada, colunas, frontão e TORRE de vidro espelhada!)
   const bankGroup = new THREE.Group();
@@ -1802,7 +1901,7 @@ export function buildCityScene(scene, { shadows = false } = {}) {
   const crownMatCache = new Map();
   const houseRoofMatCache = new Map();
   const unitBoxGeo = new THREE.BoxGeometry(1, 1, 1);
-  const houseConeGeo = new THREE.ConeGeometry(1, 2.8, 4);
+
   const porchMat = new THREE.MeshBasicMaterial({ color: '#ffe599' });
   const buildingMeshes = [];
 
@@ -1830,18 +1929,108 @@ export function buildCityScene(scene, { shadows = false } = {}) {
     }
 
     if (b.style === 'house') {
-      const roofRadius = Math.hypot(b.w, b.d) * 0.56;
-      const rHex = b.roof || '#9b2226';
-      let pitchedRoofMat = houseRoofMatCache.get(rHex);
-      if (!pitchedRoofMat) {
-        pitchedRoofMat = new THREE.MeshStandardMaterial({ color: rHex, roughness: 0.78 });
-        houseRoofMatCache.set(rHex, pitchedRoofMat);
+      // ESTILOS DE CASA DA FLORIDA (pesquisado: Miami Beach + Florida Keys):
+      // 'mediterranean' — Revival Mediterrâneo 1920s (stucco creme, telhado de barril terracota,
+      //                    arcos, ferro e ladrilhos) — maioria dos chalés e vilas;
+      // 'streamline'    — Streamline Moderne / MiMo (plano, pastel, marquee horizontal e louvers);
+      // 'conch'         — Casas Conch de Key West (elevadas em palafita, frontão íngreme e varanda).
+      const houseHash = Math.abs(Math.sin(b.x * 12.9898 + b.z * 78.233) * 43758.5453) % 1;
+      const houseStyle = houseHash < 0.42 ? 'mediterranean' : houseHash < 0.74 ? 'streamline' : 'conch';
+
+      const archDarkMat = new THREE.MeshStandardMaterial({ color: '#241a12', roughness: 0.9 });
+      const ironMat = new THREE.MeshStandardMaterial({ color: '#1f2430', roughness: 0.4, metalness: 0.72 });
+      const whiteTrimMat = new THREE.MeshStandardMaterial({ color: '#f8f6ef', roughness: 0.6 });
+
+      if (houseStyle === 'mediterranean') {
+        // Telhado de barril terracota: cone de 4 águas com crista + frisos de cupim
+        const rHex = ['#c1440e', '#a63a12', '#b5501e'][Math.floor(houseHash * 97) % 3];
+        let tileMat = houseRoofMatCache.get(rHex);
+        if (!tileMat) {
+          tileMat = new THREE.MeshStandardMaterial({ color: rHex, roughness: 0.72 });
+          houseRoofMatCache.set(rHex, tileMat);
+        }
+        const roofRadius = Math.hypot(b.w, b.d) * 0.60;
+        const pitchedRoof = new THREE.Mesh(new THREE.ConeGeometry(1, 2.55, 4), tileMat);
+        pitchedRoof.scale.set(roofRadius, 1, roofRadius);
+        pitchedRoof.rotation.y = Math.PI / 4;
+        pitchedRoof.position.set(b.x, b.h + 1.26, b.z);
+        // Beiral de telha (eave) branco
+        const eave = new THREE.Mesh(new THREE.BoxGeometry(b.w + 1.6, 0.3, b.d + 1.6), whiteTrimMat);
+        eave.position.set(b.x, b.h + 0.14, b.z);
+        // Porta em ARCO (escuro) na fachada sul/norte + varanda de ferro
+        const arch = new THREE.Mesh(new THREE.CylinderGeometry(1.05, 1.05, 0.5, 12, 1, false, 0, Math.PI), archDarkMat);
+        arch.rotation.z = Math.PI / 2;
+        arch.rotation.y = Math.PI / 2;
+        arch.position.set(b.x, 1.5, b.z + b.d * 0.5 + 0.06);
+        const doorLower = new THREE.Mesh(new THREE.BoxGeometry(2.1, 1.6, 0.34), archDarkMat);
+        doorLower.position.set(b.x, 0.78, b.z + b.d * 0.5 + 0.02);
+        const railY = 1.05;
+        for (const railOff of [-b.w * 0.32, 0, b.w * 0.32]) {
+          const baluster = new THREE.Mesh(new THREE.CylinderGeometry(0.045, 0.045, 0.82, 5), ironMat);
+          baluster.position.set(b.x + railOff, railY, b.z + b.d * 0.5 + 1.15);
+          root.add(baluster);
+        }
+        const rail = new THREE.Mesh(new THREE.BoxGeometry(b.w * 0.82, 0.07, 0.07), ironMat);
+        rail.position.set(b.x, railY + 0.44, b.z + b.d * 0.5 + 1.15);
+        // Ladrilho/plaqueta cerâmica azul acima do arco
+        const tile = new THREE.Mesh(new THREE.BoxGeometry(1.35, 0.42, 0.1), new THREE.MeshBasicMaterial({ color: '#2a6fdb' }));
+        tile.position.set(b.x, 2.75, b.z + b.d * 0.5 + 0.12);
+        root.add(pitchedRoof, eave, arch, doorLower, rail, tile);
+      } else if (houseStyle === 'streamline') {
+        // Streamline Moderne: laje plana com marquee/olho-de-sobrado e friso neon
+        const pastel = b.wall || '#f6eaff';
+        const slabMat = houseRoofMatCache.get(`${pastel}-slab`) || new THREE.MeshStandardMaterial({ color: '#2b2d42', roughness: 0.6 });
+        if (!houseRoofMatCache.get(`${pastel}-slab`)) houseRoofMatCache.set(`${pastel}-slab`, slabMat);
+        const overhang = new THREE.Mesh(new THREE.BoxGeometry(b.w + 2.1, 0.34, b.d + 2.1), whiteTrimMat);
+        overhang.position.set(b.x, b.h + 0.16, b.z);
+        // "Eyebrow" — friso de sombra sobre a janela central (marca registrada Moderne)
+        const eyebrow = new THREE.Mesh(new THREE.BoxGeometry(b.w * 0.62, 0.34, 0.3), whiteTrimMat);
+        eyebrow.position.set(b.x, b.h * 0.62, b.z + b.d * 0.5 + 0.16);
+        const glassBand = new THREE.Mesh(
+          new THREE.BoxGeometry(b.w * 0.52, 0.2, 0.1),
+          new THREE.MeshStandardMaterial({ color: '#141a26', emissive: '#ffd88a', emissiveIntensity: 0.9, roughness: 0.2 })
+        );
+        glassBand.position.set(b.x, b.h * 0.62 - 0.26, b.z + b.d * 0.5 + 0.18);
+        // Friso neon horizontal de canto (dot lit)
+        let neonCornerMat = crownMatCache.get(b.neon);
+        if (!neonCornerMat) {
+          neonCornerMat = new THREE.MeshBasicMaterial({ color: b.neon });
+          crownMatCache.set(b.neon, neonCornerMat);
+        }
+        const neonCorner = new THREE.Mesh(new THREE.BoxGeometry(0.22, b.h * 0.72, 0.22), neonCornerMat);
+        neonCorner.position.set(b.x + b.w * 0.5 + 0.06, b.h * 0.4, b.z + b.d * 0.5 + 0.06);
+        neonStrips.push(neonCorner);
+        root.add(overhang, eyebrow, glassBand, neonCorner);
+      } else {
+        // Casa Conch de Key West: CORPO ELEVADO em palafita, frontão íngreme e varanda frontal!
+        mesh.position.y = b.h * 0.5 + 1.35;
+        const stiltMat = new THREE.MeshStandardMaterial({ color: '#4a3b2a', roughness: 0.85 });
+        for (const [sx2, sz2] of [[-1, -1], [1, -1], [-1, 1], [1, 1]]) {
+          const stilt = new THREE.Mesh(new THREE.CylinderGeometry(0.22, 0.26, 1.35, 6), stiltMat);
+          stilt.position.set(b.x + sx2 * (b.w * 0.36), 0.67, b.z + sz2 * (b.d * 0.36));
+          root.add(stilt);
+        }
+        const conchRoofKey = b.roof || '#9b2226';
+        let conchPitchedRoofMat = houseRoofMatCache.get(conchRoofKey);
+        if (!conchPitchedRoofMat) {
+          conchPitchedRoofMat = new THREE.MeshStandardMaterial({ color: conchRoofKey, roughness: 0.8 });
+          houseRoofMatCache.set(conchRoofKey, conchPitchedRoofMat);
+        }
+        const steepRoof = new THREE.Mesh(new THREE.ConeGeometry(1, 3.6, 4), conchPitchedRoofMat);
+        const steepRadius = Math.hypot(b.w, b.d) * 0.62;
+        steepRoof.scale.set(steepRadius, 1, steepRadius);
+        steepRoof.rotation.y = Math.PI / 4;
+        steepRoof.position.set(b.x, b.h + 1.35 + 1.72, b.z);
+        // Varanda com telhadinho + 2 colunas brancas
+        const porchRoof = new THREE.Mesh(new THREE.BoxGeometry(b.w * 0.72, 0.16, 2.5), whiteTrimMat);
+        porchRoof.position.set(b.x, 2.62, b.z + b.d * 0.5 + 1.15);
+        for (const colOff of [-b.w * 0.3, b.w * 0.3]) {
+          const porchCol = new THREE.Mesh(new THREE.CylinderGeometry(0.11, 0.13, 2.3, 6), whiteTrimMat);
+          porchCol.position.set(b.x + colOff, 1.35, b.z + b.d * 0.5 + 2.1);
+          root.add(porchCol);
+        }
+        root.add(steepRoof, porchRoof);
       }
-      const pitchedRoof = new THREE.Mesh(houseConeGeo, pitchedRoofMat);
-      pitchedRoof.scale.set(roofRadius, 1, roofRadius);
-      pitchedRoof.rotation.y = Math.PI / 4;
-      pitchedRoof.position.set(b.x, b.h + 1.38, b.z);
-      root.add(pitchedRoof);
 
       const porchLight = new THREE.Mesh(unitBoxGeo, porchMat);
       porchLight.scale.set(b.w * 0.42, 0.28, 1.8);
@@ -1853,7 +2042,11 @@ export function buildCityScene(scene, { shadows = false } = {}) {
         const pool = new THREE.Mesh(new THREE.PlaneGeometry(5.2, 8.4), poolMat);
         pool.rotation.x = -Math.PI / 2;
         pool.position.set(b.x - b.w * 0.5 - 3.6, 0.08, b.z);
-        root.add(pool);
+        // Borda de concreto da piscina (MiMo kidney-ish para as MiMo)!
+        const poolRim = new THREE.Mesh(new THREE.PlaneGeometry(6.3, 9.5), new THREE.MeshStandardMaterial({ color: '#e8e4da', roughness: 0.7 }));
+        poolRim.rotation.x = -Math.PI / 2;
+        poolRim.position.set(b.x - b.w * 0.5 - 3.6, 0.055, b.z);
+        root.add(poolRim, pool);
       }
     } else {
       let crownMat = crownMatCache.get(b.neon);
@@ -2224,6 +2417,10 @@ export function buildCityScene(scene, { shadows = false } = {}) {
     if (waterTex) {
       waterTex.offset.x = (elapsed * 0.018) % 1;
       waterTex.offset.y = Math.sin(elapsed * 0.35) * 0.04;
+    }
+    if (farWaterTex) {
+      farWaterTex.offset.x = (elapsed * 0.006) % 1;
+      farWaterTex.offset.y = (elapsed * 0.0025) % 1;
     }
     for (const wc of waveCrests) {
       const cycle = ((elapsed * 0.34 + wc.phaseOffset / (Math.PI * 2)) % 1);
