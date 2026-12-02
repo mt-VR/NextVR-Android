@@ -93,10 +93,9 @@ jobs:
           gh api --method POST "repos/$GITHUB_REPOSITORY/check-runs" --input /tmp/xfc-check.json \
             --jq '"check-run: \(.html_url) (\(.conclusion))"'
 
-      - name: Fail when the XFC tests fail
-        if: steps.xfc-tests.outputs.exit == '' || steps.xfc-tests.outputs.exit != '0'
-        run: exit 1
-
+      # Mesmo quando um teste de navegador falha ou expira, continue até gerar
+      # os artefatos. O run ainda termina vermelho no último passo, mas o APK
+      # fica disponível para diagnóstico e teste em aparelho.
       - name: Set up Gradle cache
         uses: gradle/actions/setup-gradle@v6
 
@@ -238,3 +237,7 @@ jobs:
             xfc-game.zip
           if-no-files-found: error
           retention-days: 30
+
+      - name: Fail when the XFC tests fail
+        if: steps.xfc-tests.outputs.exit == '' || steps.xfc-tests.outputs.exit != '0'
+        run: exit 1
