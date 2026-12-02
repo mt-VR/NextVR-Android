@@ -3,9 +3,28 @@ import {firstBallContact} from './ball-contact.js';
 // e a malha 3D com a textura clássica de gomos.
 
 import { THREE, canvasTexture, softShadowTexture } from './engine.js';
+import { GLTFLoader } from '../../vendor/GLTFLoader.js';
 import { BALL, PITCH, GOAL } from './constants.js';
 import { applyBallAirForces, curveSpinRate, applyRollingResistance, guideBallVelocity } from './physics.js';
 
+const AL_RIHLA_WHITE_MODEL = 'assets/players/models/al-rihla-white-mobile.glb';
+
+function disposeImportedModel(root) {
+  const geometries = new Set(), materials = new Set(), textures = new Set();
+  root?.traverse(object => {
+    if (object.geometry && !geometries.has(object.geometry)) {
+      geometries.add(object.geometry); object.geometry.dispose();
+    }
+    for (const material of [].concat(object.material || [])) {
+      if (!material || materials.has(material)) continue;
+      materials.add(material);
+      for (const value of Object.values(material)) {
+        if (value?.isTexture && !textures.has(value)) { textures.add(value); value.dispose(); }
+      }
+      material.dispose();
+    }
+  });
+}
 
 function drawBall(context, width, height, style = 'original') {
   const palettes = {
@@ -176,9 +195,67 @@ export function createBall(scene, {
   mesh.userData.panelTexture = 'xfc-pro-match-ball-v2';
   mesh.userData.design = ballStyle === 'original' ? 'xfc-orbit-cyan-coral-v3' : `xfc-high-visibility-${ballStyle}-v1`;
   mesh.userData.ballStyle = ballStyle;
+  mesh.userData.whiteModel = AL_RIHLA_WHITE_MODEL;
+  mesh.userData.whiteModelStatus = 'idle';
   mesh.castShadow = true;
   scene.add(mesh);
   const rollAxis = new THREE.Vector3();
+  let whiteVisual = null;
+  let disposed = false;
+
+  function syncStyleVisual() {
+    const showAlRihla = ballStyle === 'original' && Boolean(whiteVisual);
+    material.visible = !showAlRihla;
+    if (whiteVisual) whiteVisual.visible = showAlRihla;
+    mesh.userData.design = showAlRihla
+      ? 'adidas-al-rihla-qatar-2022-white-mobile'
+      : ballStyle === 'original' ? 'xfc-orbit-cyan-coral-v3' : `xfc-high-visibility-${ballStyle}-v1`;
+  }
+
+  // O GLB é apenas a camada visual. Posição, rotação, contatos e raio físico
+  // continuam no mesh esférico regulamentar, portanto o modelo importado nunca
+  // altera passe, quique, gol ou colisão.
+  function ensureWhiteVisual() {
+    if (whiteVisual || disposed || mesh.userData.whiteModelStatus !== 'idle') return;
+    mesh.userData.whiteModelStatus = 'loading';
+    new GLTFLoader().load(AL_RIHLA_WHITE_MODEL, gltf => {
+      const imported = gltf.scene;
+      if (disposed) { disposeImportedModel(imported); return; }
+      imported.updateMatrixWorld(true);
+      const bounds = new THREE.Box3().setFromObject(imported);
+      const size = bounds.getSize(new THREE.Vector3());
+      const center = bounds.getCenter(new THREE.Vector3());
+      const diameter = Math.max(size.x, size.y, size.z);
+      if (!Number.isFinite(diameter) || diameter <= 1e-6) {
+        mesh.userData.whiteModelStatus = 'invalid';
+        disposeImportedModel(imported);
+        return;
+      }
+      const wrapper = new THREE.Group();
+      wrapper.name = 'xfc-al-rihla-white-visual';
+      const scale = (BALL.radius * 2) / diameter;
+      wrapper.scale.setScalar(scale);
+      wrapper.position.copy(center).multiplyScalar(-scale);
+      imported.traverse(object => {
+        if (!object.isMesh) return;
+        object.castShadow = true;
+        object.receiveShadow = false;
+        for (const item of [].concat(object.material || [])) {
+          if ('metalness' in item) item.metalness = Math.min(0.04, item.metalness ?? 0.04);
+          if ('roughness' in item) item.roughness = Math.max(0.38, item.roughness ?? 0.38);
+        }
+      });
+      wrapper.add(imported);
+      mesh.add(wrapper);
+      whiteVisual = wrapper;
+      mesh.userData.whiteModelStatus = 'ready';
+      mesh.userData.whiteModelTriangles = 8784;
+      syncStyleVisual();
+    }, undefined, () => {
+      if (!disposed) mesh.userData.whiteModelStatus = 'fallback';
+    });
+  }
+  if (ballStyle === 'original') ensureWhiteVisual();
 
   const shadow = new THREE.Mesh(
     new THREE.PlaneGeometry(BALL.radius * 7.2, BALL.radius * 5.2),
@@ -243,7 +320,8 @@ export function createBall(scene, {
     previousTexture?.dispose();
     ballStyle = nextStyle;
     mesh.userData.ballStyle = ballStyle;
-    mesh.userData.design = ballStyle === 'original' ? 'xfc-orbit-cyan-coral-v3' : `xfc-high-visibility-${ballStyle}-v1`;
+    syncStyleVisual();
+    if (ballStyle === 'original') ensureWhiteVisual();
     return ballStyle;
   }
 
@@ -521,6 +599,12 @@ export function createBall(scene, {
       return null;
     },
     dispose() {
+      disposed = true;
+      if (whiteVisual) {
+        disposeImportedModel(whiteVisual);
+        whiteVisual.parent?.remove(whiteVisual);
+        whiteVisual = null;
+      }
       mesh.geometry.dispose();
       mesh.material.map?.dispose();
       mesh.material.dispose();

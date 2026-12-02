@@ -1,0 +1,13 @@
+{
+  "title": "Al Rihla - FIFA World Cup Qatar 2022",
+  "author": "Jesus Osco",
+  "authorUrl": "https://sketchfab.com/gsus.vfx",
+  "sourceUrl": "https://sketchfab.com/3d-models/al-rihla-fifa-world-cup-qatar-2022-26f148946cd04c778f3d413adcd3cff8",
+  "license": "CC BY 4.0",
+  "licenseUrl": "http://creativecommons.org/licenses/by/4.0/",
+  "sourceAsset": "al_rihla_-_fifa_world_cup_qatar_2022.glb",
+  "optimizedDerivative": "al-rihla-white-mobile.glb",
+  "role": "white match ball",
+  "modifications": "Mesh simplified, embedded textures resized to 1024 px, and runtime visual size normalized to the XFC physical ball diameter.",
+  "metadataSource": "The title, author, source, and license above are embedded in the supplied source GLB asset.extras metadata."
+}

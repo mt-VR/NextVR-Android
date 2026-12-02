@@ -283,6 +283,17 @@ foram alterados. Acabamento estilizado ainda em evolução.
 Enviado pelo usuário (~2,5 MB). O GLB entra completo (campo, teto e
 arredores); as traves e as regras continuam as do XFC.
 
+## Bola 3D — Al Rihla 2022
+
+`assets/players/models/al_rihla_-_fifa_world_cup_qatar_2022.glb` e a derivada
+móvel `al-rihla-white-mobile.glb` — **Al Rihla - FIFA World Cup Qatar 2022**,
+por **Jesus Osco**, licença [CC BY 4.0](http://creativecommons.org/licenses/by/4.0/).
+[Modelo original no Sketchfab](https://sketchfab.com/3d-models/al-rihla-fifa-world-cup-qatar-2022-26f148946cd04c778f3d413adcd3cff8).
+A derivada teve a malha simplificada e as texturas reduzidas para 1024 px; em
+execução, seu tamanho visual é normalizado ao diâmetro físico da bola do XFC.
+Os dados de autoria e licença também constam no GLB fonte e em
+`assets/players/models/al-rihla-white.source.json`.
+
 ## Jogabilidade, replay e carreira — v0.5.41
 
 Passe direcional, proteção de bola parada, câmera Pro, nota ao vivo, replay

@@ -39,8 +39,8 @@ const ART = {
 };
 const SCREEN = { width: 1672, height: 941 };
 
-// Rótulos exibidos na tela (a arte usa "Nike Flight" / "Limpo" / "Realista").
-const BALL_LABEL = { original: 'Nike Flight', orange: 'Laranja', red: 'Vermelha' };
+// Rótulos exibidos na tela. A opção branca usa a Al Rihla 2022 no 3D.
+const BALL_LABEL = { original: 'Branca — Al Rihla', orange: 'Laranja', red: 'Vermelha' };
 const GRASS_LABEL = { short: 'Curta', normal: 'Realista', long: 'Alta' };
 const WEATHER_LABEL = { sun: 'Limpo', rain: 'Chuva', snow: 'Neve' };
 const HOURS = ['12:00', '15:00', '17:00', '19:00', '20:00', '21:00', '22:00'];
@@ -119,7 +119,7 @@ export function matchConfigScreen(ctx, params = {}) {
   function valueOf(key) {
     switch (key) {
       case 'tempo': return `${minutes} min`;
-      case 'bola': return BALL_LABEL[conditions.ballStyle] ?? 'Nike Flight';
+      case 'bola': return BALL_LABEL[conditions.ballStyle] ?? 'Branca — Al Rihla';
       case 'gramado': return GRASS_LABEL[conditions.grassLevel] ?? 'Realista';
       case 'clima': return WEATHER_LABEL[conditions.weather] ?? 'Limpo';
       case 'hora': return kickoffHour;

@@ -20,7 +20,7 @@ export const GRASS_LEVELS = Object.freeze([
 ]);
 
 export const BALL_STYLES = Object.freeze([
-  { id: 'original', label: 'Original', detail: 'XFC' },
+  { id: 'original', label: 'Branca', detail: 'Al Rihla 2022' },
   { id: 'orange', label: 'Laranja', detail: 'Alta visibilidade' },
   { id: 'red', label: 'Vermelha', detail: 'Alta visibilidade' }
 ]);
@@ -71,6 +71,6 @@ export function matchConditionsLabel(value = {}) {
   const conditions = normalizeMatchConditions(value);
   const weather = WEATHER_OPTIONS.find(option => option.id === conditions.weather)?.label || 'Sol';
   const grass = GRASS_LEVELS.find(level => level.id === conditions.grassLevel)?.label || 'Normal';
-  const ball = BALL_STYLES.find(style => style.id === conditions.ballStyle)?.label || 'Original';
+  const ball = BALL_STYLES.find(style => style.id === conditions.ballStyle)?.label || 'Branca';
   return `${weather} · Grama ${grass.toLowerCase()} · Bola ${ball.toLowerCase()}`;
 }
