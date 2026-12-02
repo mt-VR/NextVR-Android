@@ -202,8 +202,6 @@ function findBone(root, name) {
 const athleticGeometryCache=new WeakMap();
 function applyUploadedTeamKit(model, colors) {
   const primary = new THREE.Color(colors.primary);
-  const secondary = new THREE.Color(colors.secondary);
-  const socks = new THREE.Color(colors.socks || colors.primary);
   model.traverse(mesh => {
     if (!mesh.isSkinnedMesh) return;
     const geometry = mesh.geometry;
@@ -231,19 +229,20 @@ function applyUploadedTeamKit(model, colors) {
     for (const material of materialList(mesh)) {
       material.onBeforeCompile = shader => {
         shader.uniforms.xfcPrimary = { value: primary };
-        shader.uniforms.xfcSecondary = { value: secondary };
-        shader.uniforms.xfcSocks = { value: socks };
         shader.vertexShader = `attribute float xfcKitZone; varying float vXfcKitZone;\n${shader.vertexShader}`
           .replace('#include <begin_vertex>', '#include <begin_vertex>\nvXfcKitZone = xfcKitZone;');
-        shader.fragmentShader = `uniform vec3 xfcPrimary; uniform vec3 xfcSecondary; uniform vec3 xfcSocks; varying float vXfcKitZone;\n${shader.fragmentShader}`
+        shader.fragmentShader = `uniform vec3 xfcPrimary; varying float vXfcKitZone;\n${shader.fragmentShader}`
           .replace('#include <map_fragment>', `#include <map_fragment>
             if (vXfcKitZone > 0.25) {
-              vec3 kitColor = vXfcKitZone < 1.5 ? xfcPrimary : (vXfcKitZone < 2.5 ? xfcSecondary : xfcSocks);
-              float clothLight = clamp(dot(diffuseColor.rgb, vec3(0.299, 0.587, 0.114)) * 1.15, 0.38, 1.08);
-              diffuseColor.rgb = mix(diffuseColor.rgb, kitColor * clothLight, 0.94);
+              // Só substitui os pixels vermelhos do uniforme original. Pele,
+              // cabelo, logos, número, costura dourada e tecido preto ficam intactos.
+              float sourceRed = diffuseColor.r - max(diffuseColor.g, diffuseColor.b);
+              float originalCloth = smoothstep(0.035, 0.18, sourceRed) * smoothstep(0.10, 0.32, diffuseColor.r);
+              float clothLight = clamp(dot(diffuseColor.rgb, vec3(0.299, 0.587, 0.114)) * 1.28, 0.34, 1.08);
+              diffuseColor.rgb = mix(diffuseColor.rgb, xfcPrimary * clothLight, originalCloth * 0.92);
             }`);
       };
-      material.customProgramCacheKey = () => 'xfc-uploaded-team-kit-v1';
+      material.customProgramCacheKey = () => 'xfc-original-low-poly-kit-recolor-v2';
       material.needsUpdate = true;
     }
   });
@@ -429,11 +428,7 @@ export function createGltfPlayer(options = {}) {
     object.material = Array.isArray(object.material) ? list : list[0];
   });
   if (playerPack !== pack) {
-    applyUploadedTeamKit(model, {
-      primary: `#${primary.getHexString()}`,
-      secondary: kit.shorts || `#${secondary.getHexString()}`,
-      socks: kit.socks || `#${primary.getHexString()}`
-    });
+    applyUploadedTeamKit(model, { primary: `#${primary.getHexString()}` });
     root.userData.teamKitApplied = true;
   }
 

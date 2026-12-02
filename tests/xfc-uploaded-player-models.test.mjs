@@ -30,6 +30,22 @@ test('o Low Poly tem derivada móvel rigada e animada', async () => {
     }
     assert.ok(triangles <= 16000, `${id}: orçamento de ${triangles} triângulos`);
     assert.ok(Math.abs((maxY - minY) - 1.88) < 0.01, `${id}: altura regulamentada`);
+    let handInfluences = 0;
+    for (const node of root.listNodes()) {
+      if (!node.getMesh() || !node.getSkin()) continue;
+      const joints = node.getSkin().listJoints();
+      for (const primitive of node.getMesh().listPrimitives()) {
+        const indices = primitive.getAttribute('JOINTS_0'), weights = primitive.getAttribute('WEIGHTS_0');
+        for (let vertex = 0; vertex < indices.getCount(); vertex += 1) {
+          const joint = [], weight = [];
+          indices.getElement(vertex, joint); weights.getElement(vertex, weight);
+          for (let slot = 0; slot < 4; slot += 1) {
+            if (weight[slot] > 0.1 && /Hand$/.test(joints[joint[slot]]?.getName() || '')) handInfluences += 1;
+          }
+        }
+      }
+    }
+    assert.ok(handInfluences > 300, `braços naturais: mãos pertencem aos braços, não às pernas (${handInfluences})`);
     if (id === 'low-poly-uploaded') {
       let minX = Infinity, maxX = -Infinity;
       for (const mesh of root.listMeshes()) for (const primitive of mesh.listPrimitives()) {
@@ -87,6 +103,8 @@ test('a partida usa somente o Low Poly, inclusive nos goleiros', async () => {
   assert.match(models, /uploadedPacks\.get\(options\.modelVariant\) \|\| pack/);
   assert.match(models, /applyUploadedTeamKit\(model/);
   assert.match(models, /xfcKitZone/);
+  assert.match(models, /float originalCloth = smoothstep/);
+  assert.doesNotMatch(models, /xfcSecondary/);
   assert.match(models, /teamKitApplied = true/);
   assert.match(models, /if \(playerPack === pack\) athleticLimbs\(model\)/);
   assert.match(models, /const legGain=playerPack===pack\?1:\.74/);

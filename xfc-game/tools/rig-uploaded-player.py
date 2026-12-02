@@ -101,6 +101,14 @@ def weights(point):
     # Existing weighting landmarks were authored around a 1.75 m body.
     x, y, z = (v / S for v in point)
     side = 'Left' if x >= 0 else 'Right'; ax = abs(x)
+    # No T-pose, altura não separa mãos de pernas. Classifique primeiro pelo
+    # alcance lateral; antes disso mãos baixas recebiam peso da coxa e pareciam
+    # engrossar/esticar a perna durante a corrida.
+    if source_pose == 'tpose' and ax > .20:
+        if ax > .78: return {side+'Hand': 1}
+        if ax > .64: return blend(side+'ForeArm', side+'Hand', smooth(.64, .78, ax))
+        if ax > .39: return blend(side+'Arm', side+'ForeArm', smooth(.39, .58, ax))
+        return {side+'Arm': 1}
     if y < 1.035:
         if y < .24: return blend(side+'Foot', side+'Leg', smooth(.13, .24, y))
         if y < .65:
@@ -133,12 +141,24 @@ def standing_pose(point):
     if arm_weight < .001: return point
     side = 1 if point[0] >= 0 else -1
     shoulder = [side * .19 * S, 1.47 * S, 0]
-    # Left arm rotates clockwise; right arm mirrors it. A 72° drop leaves a
-    # natural small gap between elbow and torso instead of the source T pose.
-    angle = -side * math.radians(72)
+    # O braço desce sem ficar colado ao tronco. O antebraço recebe uma segunda
+    # dobra curta no cotovelo e avança alguns centímetros, evitando braços retos.
+    angle = -side * math.radians(68)
     dx, dy = point[0]-shoulder[0], point[1]-shoulder[1]
     rotated = [shoulder[0] + dx*math.cos(angle)-dy*math.sin(angle),
                shoulder[1] + dx*math.sin(angle)+dy*math.cos(angle), point[2]]
+    forearm_weight = sum(value for key, value in influences.items()
+                         if key.endswith(('ForeArm', 'Hand')))
+    elbow = [side * .50 * S, 1.44 * S, 0]
+    ex, ey = elbow[0]-shoulder[0], elbow[1]-shoulder[1]
+    elbow = [shoulder[0] + ex*math.cos(angle)-ey*math.sin(angle),
+             shoulder[1] + ex*math.sin(angle)+ey*math.cos(angle), 0]
+    bend = -side * math.radians(14)
+    ex, ey = rotated[0]-elbow[0], rotated[1]-elbow[1]
+    bent = [elbow[0] + ex*math.cos(bend)-ey*math.sin(bend),
+            elbow[1] + ex*math.sin(bend)+ey*math.cos(bend),
+            rotated[2] + .045*forearm_weight]
+    rotated = [rotated[i] + (bent[i]-rotated[i])*forearm_weight for i in range(3)]
     amount = min(1, arm_weight)
     return [point[i] + (rotated[i]-point[i])*amount for i in range(3)]
 

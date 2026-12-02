@@ -295,9 +295,11 @@ arredores); as traves e as regras continuam as do XFC.
 Os originais enviados foram preservados. A partida usa somente a derivada
 `low-poly-player-mobile-rigged.glb`, com malha/textura reduzida, altura
 normalizada para 1,88 m, rig e clipes de locomoção próprios do XFC. A pose T foi
-convertida para a pose-base em pé; os pesos do joelho e a amplitude da passada
-foram limitados para evitar pernas elásticas ou grossas. Em execução, camisa,
-calção e meiões recebem as cores da equipe. O Yellow Jersey foi retirado das
+convertida para a pose-base em pé; mãos/antebraços foram separados das pernas,
+os cotovelos receberam uma dobra natural e os pesos do joelho/amplitude da
+passada foram limitados para evitar pernas elásticas ou grossas. Em execução,
+apenas os pixels vermelhos do uniforme original recebem a cor da equipe; logos,
+número, costuras, pele e cabelo permanecem intactos. O Yellow Jersey foi retirado das
 partidas a pedido do proprietário; atletas de linha e goleiros usam o Low Poly.
 Metadados detalhados: `assets/players/models/uploaded-players.source.json`.
 
