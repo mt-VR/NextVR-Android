@@ -5,7 +5,7 @@ name: VICE VI Mobile APK
 
 on:
   push:
-    branches: [ "main", "arena/2261e308-nextvr-android" ]
+    branches: [ "main", "arena/bb935b38-nextvr-android" ]
   pull_request:
     paths:
       - 'vice-game/**'
@@ -73,20 +73,20 @@ jobs:
           ls -lh vice6-mobile.zip
 
       - name: Publish release with direct APK & ZIP download links
-        if: github.event_name == 'push' && (github.ref_name == 'main' || github.ref_name == 'arena/2261e308-nextvr-android')
+        if: github.event_name == 'push' && (github.ref_name == 'main' || github.ref_name == 'arena/bb935b38-nextvr-android')
         env:
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
         run: |
           set -e
           APK=$(find "$GITHUB_WORKSPACE/vice-game/android/app/build/outputs/apk" -name '*.apk' -print -quit)
           cp "$APK" "$GITHUB_WORKSPACE/vice6-mobile.apk"
-          TAG="vice6-mobile-v0.2.0"
-          NOTES="VICE VI Mobile (GTA 6 Mobile) v0.2.0 com os 8 modelos 3D .glb integrados (Corvette Stingray, Fiesta, Pontiac GTO, Cruze Police, Moto 004, Motorhome Triple E Commander, Standing Man + Citizen NPC Pack). Commit ${GITHUB_SHA}."
+          TAG="vice6-mobile-v0.7.0"
+          NOTES="VICE VI Mobile (GTA 6 Mobile) v0.7.0 — OCEANO REALISTA: ondas vértice a vértice com arrebentação 3D em 4 faixas e espuma volumétrica, ARQUIPÉLAGO DE ILHAS no horizonte (Starfish Cay, Pelican Reef Resort, Ilha Esmeralda e Serra Costeira com faróis giratórios, resorts e veleiros), fim do 'água até o infinito'! BANCO NACIONAL MONUMENTAL: pedra neoclássica texturizada, 4 colunas coríntias, frontão triangular com sol dourado, escadaria + tapete vermelho, torre corporativa de vidro espelhado com antena dourada e lustres de cristal no saguão com o COFRE (6 estrelas)! MALHA VIÁRIA COMPLETA: Avenidas AMPLAS com canteiro central (28m), Normais (18m) e RUAS ESTREITAS/Becos (9m) em toda a cidade! GRANDES PONTES ESTAIADAS MONUMENTAIS com torres H-frame de 40-46m e estais em leque ligando Vice Leonida ↔ Palm Bay City ↔ Vice Keys + Viaduto do Aeroporto! MAPA GPS EXPANDIDO NÍTIDA EM HiDPI/devicePixelRatio com estética GTA V moderna (oceano gradiente, contornos batimétricos, hierarquia viária âmbar, metrorail tracejado, pista do aeroporto, rosa dos ventos, escala 500m e moldura neon)! TÚNEIS rodoviários iluminados com portal e morro por cima! TREM EXPRESSO METRORAIL em movimento com buzina, 2 ESTAÇÕES caminháveis (plataformas, cobertas, bancos e letreiro) e embarque grátis! AEROPORTO INTERNACIONAL VIA: pista zebrada listrada, luzes de borda, jatos comerciais e executivo 3D, torre com radar giratório, terminal ENTRÁVEL com check-in, assentos e painel de partidas + avião no circuito de tráfego! LOJAS ENTRÁVEIS A PÉ literalmente (24/7 Vice Mart, Ammu-Nation e Neon Threads) com interior completo, atendentes, prateleiras e COMPRA DIRETA NO INTERIOR! Commit ${GITHUB_SHA}."
           if ! gh release view "$TAG" > /dev/null 2>&1; then
-            gh release create "$TAG" --title "VICE VI Mobile (GTA 6 Mobile) v0.2.0 — Modelos 3D .GLB" \
+            gh release create "$TAG" --title "VICE VI Mobile (GTA 6 Mobile) v0.7.0 — Oceano Real, Ilhas, Banco Monumental, Pontes Gigantes, Metrorail, Aeroporto & Lojas Entráveis" \
               --notes "$NOTES" --target "$GITHUB_SHA" --prerelease
           else
-            gh release edit "$TAG" --title "VICE VI Mobile (GTA 6 Mobile) v0.2.0 — Modelos 3D .GLB" \
+            gh release edit "$TAG" --title "VICE VI Mobile (GTA 6 Mobile) v0.7.0 — Oceano Real, Ilhas, Banco Monumental, Pontes Gigantes, Metrorail, Aeroporto & Lojas Entráveis" \
               --notes "$NOTES" --target "$GITHUB_SHA" --prerelease
             gh api --method PATCH "repos/$GITHUB_REPOSITORY/git/refs/tags/$TAG" \
               -f sha="$GITHUB_SHA" -F force=true > /dev/null
