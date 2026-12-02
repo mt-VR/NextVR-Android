@@ -30,6 +30,10 @@ import { applyCareerSurface, recolorSurface, paintEyelidShadow, smoothSkinGeomet
 import { bootFor } from '../data/boots.js';
 
 const MODEL_URL = 'assets/players/models/footballer.glb';
+const UPLOADED_MODEL_URLS = Object.freeze({
+  'low-poly-uploaded': 'assets/players/models/low-poly-player-mobile-rigged.glb',
+  'yellow-uploaded': 'assets/players/models/yellow-player-mobile-rigged.glb'
+});
 /** Nome sem o prefixo do Mixamo (o arquivo pode vir como `mixamorig:Hips`). */
 function bareBone(name) {
   return String(name || '').split(':').pop().split('_').pop().replace(/^mixamorig/i, '');
@@ -87,6 +91,20 @@ function materialList(object) {
 /** Pacote carregado uma única vez por partida. */
 let packPromise = null;
 let pack = null;
+const uploadedPacks = new Map();
+
+function animationLibrary(gltf) {
+  const library = new Map();
+  const aliases = {
+    idle: 'idle', walk: 'jog', jog: 'jog', run: 'run', sprint: 'sprint',
+    dive: 'dive', catch: 'catch', miss: 'miss', 'throw-in': 'throw-in'
+  };
+  for (const animation of gltf.animations || []) {
+    const name = aliases[animation.name.toLowerCase()] || animation.name;
+    library.set(name, animation);
+  }
+  return library;
+}
 
 function loadGlb(url) {
   return new Promise((resolve, reject) => {
@@ -103,17 +121,24 @@ export function preloadFootballerPack() {
   if (packPromise) return packPromise;
   packPromise = (async () => {
     const gltf = await loadGlb(MODEL_URL);
-    const library = new Map();
-    const aliases = {
-      idle: 'idle', walk: 'jog', jog: 'jog', run: 'run', sprint: 'sprint',
-      dive: 'dive', catch: 'catch', miss: 'miss', 'throw-in': 'throw-in'
-    };
-    for (const animation of gltf.animations || []) {
-      const name = aliases[animation.name.toLowerCase()] || animation.name;
-      library.set(name, animation);
-    }
+    const library = animationLibrary(gltf);
     if (!library.size) throw new Error('nenhum clipe do atleta carregou');
-    pack = { scene: gltf.scene, clips: library };
+    pack = { scene: gltf.scene, clips: library, id: 'xfc-footballer-glb' };
+
+    // Os dois modelos enviados são derivados móveis e rigados offline. Uma
+    // falha neles não bloqueia a partida: o Micah já carregado segue como
+    // reserva. Esperamos aqui para que a criação síncrona dos 22 atletas possa
+    // realmente misturar os dois modelos desde o primeiro apito.
+    await Promise.all(Object.entries(UPLOADED_MODEL_URLS).map(async ([id, url]) => {
+      try {
+        const uploaded = await loadGlb(url);
+        const clips = animationLibrary(uploaded);
+        if (!clips.size) throw new Error('modelo sem animações');
+        uploadedPacks.set(id, { scene: uploaded.scene, clips, id });
+      } catch (error) {
+        console.warn(`[xfc] variante ${id} indisponível; usando atleta padrão`, error?.message || error);
+      }
+    }));
     return pack;
   })().catch(error => {
     console.warn('[xfc] modelo glTF indisponível, usando o rig procedural', error?.message || error);
@@ -210,6 +235,7 @@ function athleticLimbs(model){
 
 export function createGltfPlayer(options = {}) {
   if (!pack) return null;
+  const playerPack = uploadedPacks.get(options.modelVariant) || pack;
   const {
     kit = { primary: '#2ef0a8', secondary: '#0b2b3a', accent: '#ffffff' },
     number = 10,
@@ -228,15 +254,15 @@ export function createGltfPlayer(options = {}) {
 
   const renderHair=options.careerHair?(CAREER_HAIR_ALIAS[hairStyle]||hairStyle):hairStyle;
   const root = new THREE.Group();
-  root.name = 'xfc-footballer-glb';
-  root.userData.modelId = 'xfc-footballer-glb';
+  root.name = playerPack.id === 'xfc-footballer-glb' ? 'xfc-footballer-glb' : `xfc-${playerPack.id}`;
+  root.userData.modelId = playerPack.id;
   root.userData.detailLevel = simplified ? 'mobile' : 'full';
   root.userData.visualStyle=lowPoly?'low-poly-psp':'classic-ps2';
   const identity=classicFaceProfile(options.name);root.userData.faceVariant=identity;
   root.userData.faceReference=identity==='vinicius-junior'?'assets/players/vinicius-junior.jpg':null;
   root.userData.facePrototype=identity==='vinicius-junior'?'integrated-mesh-profile-and-subtle-facial-pigment':null;
 
-  const model = cloneSkeleton(pack.scene);
+  const model = cloneSkeleton(playerPack.scene);
   model.name = 'xfc-footballer-glb-body';
   // Verified on the imported mesh: eyes and boot toes face +Z already.
   // Root yaw = atan2(vx, vz). A blind PI rotation reverses every runner.
@@ -816,7 +842,7 @@ export function createGltfPlayer(options = {}) {
   const gestureTimers = [];
 
   function actionFor(clipName, mask, key) {
-    const source = pack.clips.get(clipName) || null;
+    const source = playerPack.clips.get(clipName) || null;
     if (!source) return null;
     const cacheKey = `${clipName}|${key}`;
     if (actions.has(cacheKey)) return actions.get(cacheKey);
@@ -1259,7 +1285,7 @@ export function createGltfPlayer(options = {}) {
       if (GESTURES[clipName]) return startGesture(clipName, opts.duration, { ...opts, mask: opts.mask || state.mask });
       const duration = Number.isFinite(opts.duration)
         ? opts.duration
-        : (pack.clips.get(clipName)?.duration || 0.6);
+        : (playerPack.clips.get(clipName)?.duration || 0.6);
       const action = fadeAction(clipName, opts.weight ?? 1, { ...opts, once: true, fade: 0.08 });
       if (!action) return null;
       gestureTimers.push({ action, remaining: Math.max(0.12, duration) });

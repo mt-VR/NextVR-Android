@@ -283,6 +283,22 @@ foram alterados. Acabamento estilizado ainda em evolução.
 Enviado pelo usuário (~2,5 MB). O GLB entra completo (campo, teto e
 arredores); as traves e as regras continuam as do XFC.
 
+## Jogadores 3D enviados — derivados móveis
+
+- **Low Poly Soccer Player**, por **PropShop™**, licença
+  [CC BY 4.0](http://creativecommons.org/licenses/by/4.0/).
+  [Original no Sketchfab](https://sketchfab.com/3d-models/low-poly-soccer-player-45270d99f19d45fab208a70d1929469f).
+- **Soccer Player in Yellow Jersey**, por **restore50**, licença
+  [CC BY 4.0](http://creativecommons.org/licenses/by/4.0/).
+  [Original no Sketchfab](https://sketchfab.com/3d-models/soccer-player-in-yellow-jersey-1101be401961409ebf64001bfc2c7d10).
+
+Os originais enviados foram preservados. Para a partida, as derivadas
+`low-poly-player-mobile-rigged.glb` e `yellow-player-mobile-rigged.glb` tiveram
+malha/texturas reduzidas, altura normalizada para 1,88 m e receberam rig, pesos
+de pele e clipes de locomoção próprios do XFC. Os dois visuais são misturados
+em cada equipe; goleiros mantêm o modelo completo com animações específicas.
+Metadados detalhados: `assets/players/models/uploaded-players.source.json`.
+
 ## Bola 3D — Al Rihla 2022
 
 `assets/players/models/al_rihla_-_fifa_world_cup_qatar_2022.glb` e a derivada
