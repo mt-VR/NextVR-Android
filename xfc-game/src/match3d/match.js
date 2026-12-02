@@ -38,7 +38,7 @@ import { kickSound, netRattle } from '../audio.js';
 import { createGltfPlayer, gltfPlayersEnabled } from './models.js';
 import { installAnimationApi } from './animation.js';
 import { createTeamAI } from './ai.js';
-import { drivePlayer, steerPlayer, faceTowards, faceVelocity, playerSpeed } from './movement.js';
+import { drivePlayer, steerPlayer, faceTowards, faceVelocity, playerSpeed, clampToPitch } from './movement.js';
 import { PITCH, GOAL, BALL, FORMATION_433, applyPitchLayout } from './constants.js';
 import {
   BROADCAST_CAMERA_LIMITS,
