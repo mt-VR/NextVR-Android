@@ -76,7 +76,7 @@ test('a malha Low Poly deforma quando o esqueleto anima', async () => {
   }
 });
 
-test('a partida usa somente o Low Poly na linha e preserva goleiros', async () => {
+test('a partida usa somente o Low Poly, inclusive nos goleiros', async () => {
   const [models, match, android] = await Promise.all([
     readFile('xfc-game/src/match3d/models.js', 'utf8'),
     readFile('xfc-game/src/match3d/match.js', 'utf8'),
@@ -90,7 +90,7 @@ test('a partida usa somente o Low Poly na linha e preserva goleiros', async () =
   assert.match(models, /teamKitApplied = true/);
   assert.match(models, /if \(playerPack === pack\) athleticLimbs\(model\)/);
   assert.match(models, /const legGain=playerPack===pack\?1:\.74/);
-  assert.match(match, /modelVariant: isKeeper \? null : 'low-poly-uploaded'/);
+  assert.match(match, /modelVariant: 'low-poly-uploaded'/);
   assert.doesNotMatch(match, /yellow-uploaded/);
   assert.match(android, /exclude 'assets\/players\/models\/soccer_player_in_yellow_jersey\.glb'/);
 });

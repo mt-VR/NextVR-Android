@@ -89,8 +89,8 @@ test('HUD, controles, gameplay e menus preservados; ligação de aquecimento iso
   // Esta mudança também ajusta a câmera Pro, a caminhada do expulso e a infração do goleiro.
   // Condições de partida: clima, gramado, bola, efeitos visuais e física/superfície.
   // Reconstrução da movimentação: intenção direta, aceleração, frenagem e curva com inércia.
-  // Modelo enviado: somente Low Poly nos atletas de linha; goleiro mantém rig específico.
-  "src/match3d/match.js": "3258db1f3dc6f40b45372536892639fc2c951c9f3b01a3030db9b7b17d5a4b74",
+  // Modelo enviado: somente Low Poly em campo, inclusive nos goleiros.
+  "src/match3d/match.js": "1aeaaaee63e0f2ccffd5d1723c74388bdc084137d170021b436f8877fb7349e7",
   "src/screens/career-reference.js": "1583463367c4d7110e059b61ec7adc44457c86493bf3470e22e8d3b78e5bff37",
   "styles/career-reference.css": "ff684a5e88fb8bfd185dd509fc65d6d0a47ae7adf58c5293dbcb9121a0f71c3b",
   // v0.5.57: tela de resultado no estilo EA FC (CASA/FORA, placar, overlay).

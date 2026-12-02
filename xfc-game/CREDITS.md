@@ -298,7 +298,7 @@ normalizada para 1,88 m, rig e clipes de locomoção próprios do XFC. A pose T 
 convertida para a pose-base em pé; os pesos do joelho e a amplitude da passada
 foram limitados para evitar pernas elásticas ou grossas. Em execução, camisa,
 calção e meiões recebem as cores da equipe. O Yellow Jersey foi retirado das
-partidas a pedido do proprietário; goleiros mantêm o modelo específico.
+partidas a pedido do proprietário; atletas de linha e goleiros usam o Low Poly.
 Metadados detalhados: `assets/players/models/uploaded-players.source.json`.
 
 ## Bola 3D — Al Rihla 2022

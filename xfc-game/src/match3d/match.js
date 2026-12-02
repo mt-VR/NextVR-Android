@@ -467,9 +467,9 @@ export function createMatch(options = {}) {
         isKeeper,
         graphics:engine.graphics,
         simplified: options.simplifiedPlayers ?? engine.lowPower,
-        // O Low Poly enviado é o único atleta de linha. O goleiro mantém o rig
-        // padrão porque precisa das animações específicas de defesa.
-        modelVariant: isKeeper ? null : 'low-poly-uploaded',
+        // Único corpo em campo, inclusive no gol. O controlador procedural do
+        // mesmo rig mantém mergulho, defesa, reposição e demais ações do goleiro.
+        modelVariant: 'low-poly-uploaded',
         // Visual dos jogadores escolhido no perfil (Ajustes › Gráficos).
         playerStyle: options.playerStyle ?? 'modern',
         // Ampliação uniforme é só visual: coordenadas e colisões do motor
