@@ -918,10 +918,17 @@ button {
 }
 
 .vc-fullmap {
-  border-radius: 14px;
-  border: 2px solid rgba(255, 255, 255, 0.2);
+  border-radius: 18px;
+  border: 2px solid rgba(0, 245, 212, 0.4);
+  box-shadow:
+    0 0 0 1px rgba(6, 20, 30, 0.9),
+    0 18px 48px rgba(0, 0, 0, 0.55),
+    0 0 34px rgba(0, 245, 212, 0.22);
   max-width: 100%;
   height: auto;
+  display: block;
+  background: #051d2f;
+  image-rendering: auto;
 }
 
 .vc-map-legend {

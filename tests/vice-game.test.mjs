@@ -8,7 +8,15 @@ import {
   STREETS_Z,
   INTERCITY_BRIDGES,
   SCENIC_ROADS,
+  NARROW_ROADS,
+  OFFSHORE_ISLANDS,
+  ROAD_TUNNELS,
+  AIRPORT_DATA,
+  TRAIN_LINE,
+  ENTERABLE_SHOPS,
   BANK_INTERIOR,
+  getAvenueWidth,
+  getStreetWidth,
   CORVETTE_CONTAINER,
   FERRIS_WHEEL,
   DISTRICTS,
@@ -16,6 +24,7 @@ import {
   districtAt,
   isWaterAt,
   isRoadAt,
+  isNarrowRoadAt,
   isOnBridge,
   generateCityLayout
 } from '../vice-game/src/data/city.js';
@@ -402,7 +411,7 @@ test('rodas giram em todos os 7 veículos .glb, porta do motorista abre/fecha, �
 });
 
 test('v0.6.0: 3 cidades conectadas por pontes, estradas curvas, Roda-Gigante 3D ($70), Banco com Cofre, pegadas na areia, postes noturnos e armas 3D', () => {
-  assert.equal(MAP_HALF, 840);
+  assert.equal(MAP_HALF, 920);
   assert.equal(districtAt(0, -680).id, 'palm-bay', 'Palm Bay City ao norte');
   assert.equal(districtAt(180, 680).id, 'vice-keys', 'Vice Keys Island ao sul');
   assert.ok(INTERCITY_BRIDGES.length >= 3, 'pontes estaiadas intermunicipais conectam as ilhas');
@@ -452,3 +461,88 @@ test('v0.6.0: 3 cidades conectadas por pontes, estradas curvas, Roda-Gigante 3D 
 
 
 
+
+test('v0.7.0: oceano realista, arquipélago, 3 larguras de via, pontes monumentais, túneis, Metrorail, aeroporto e lojas literalmente entráveis', () => {
+  assert.equal(MAP_HALF, 920, 'mundo expandido v0.7.0');
+
+  // 1. Ruas estreitas, amplas e normais com larguras distintas e reais!
+  assert.ok(NARROW_ROADS.length >= 5, 'becos e ruas estreitas mapeadas');
+  assert.ok(NARROW_ROADS.every(nr => nr.width === 9), 'ruas estreitas têm 9m de largura');
+  assert.ok(getAvenueWidth(-240) >= 26, 'Grand Financial Boulevard é avenida AMPLA (canteiro central)');
+  assert.ok(getAvenueWidth(40) >= 24, 'Leonida Central Parkway é avenida AMPLA');
+  assert.ok(getAvenueWidth(-90) <= 18, 'avenida normal mantém ~16-18m');
+  assert.ok(getStreetWidth(0) >= 26, 'Vice Bay Causeway é via AMPLA Leste-Oeste (28m)');
+  assert.ok(isNarrowRoadAt(236, 0, 0), 'Beco Art Déco (9m) é transitável e reconhecido');
+  assert.ok(isRoadAt(236, 0), 'beco estreito conta como via dirigível');
+
+  // 2. Ilhas no horizonte oceânico (fim do "água atrás de água") + pontes monumentais!
+  assert.ok(OFFSHORE_ISLANDS.length >= 4, 'arquipélago atlântico visível da praia');
+  assert.ok(isWaterAt(658, -75) === false || isWaterAt(645, -265) === false, 'ilha Esmeralda/Starfish é terra firme (não água!)');
+  assert.ok(INTERCITY_BRIDGES.length >= 4, '3 pontes intermunicipais + viaduto do aeroporto');
+  assert.ok(INTERCITY_BRIDGES.every(br => br.width >= 26), 'pontes monumentais têm 26m+ de largura');
+  assert.ok(INTERCITY_BRIDGES.every(br => (br.pylonHeight || 0) >= 28), 'torres H-frame imponentes (28m+)');
+  assert.ok(isOnBridge(40, -550), 'Golden Neon Suspension Bridge liga Vice Leonida a Palm Bay');
+  assert.ok(isOnBridge(170, 550), 'Seven Mile Overseas Skybridge liga Vice Leonida a Vice Keys');
+
+  // 3. Túneis rodoviários + Metrorail com 2 estações + Aeroporto!
+  assert.ok(ROAD_TUNNELS.length >= 2, 'dois túneis rodoviários com portais iluminados');
+  assert.equal(TRAIN_LINE.stations.length, 2, 'duas estações de trem caminháveis');
+  assert.equal(TRAIN_LINE.trackX, -62, 'linha Metrorail corre ao longo de X = -62');
+  for (const st of TRAIN_LINE.stations) {
+    assert.ok(Math.abs(st.x - TRAIN_LINE.trackX) < 0.001, 'estação fica sobre a linha férrea');
+    assert.ok(st.platformLength >= 40, 'plataforma longa o suficiente para o Metrorail');
+  }
+  assert.ok(AIRPORT_DATA.runwayZMax - AIRPORT_DATA.runwayZMin >= 500, 'pista de pouso internacional de 500m+');
+  assert.ok(AIRPORT_DATA.terminalX > AIRPORT_DATA.runwayX, 'terminal a leste da pista (acesso pelo pátio)');
+
+  // 4. Lojas literalmente entráveis a pé + interior caminhável!
+  assert.equal(ENTERABLE_SHOPS.length, 3, 'três lojas entráveis (market, armas, moda)');
+  assert.deepEqual(ENTERABLE_SHOPS.map(s => s.kind).sort(), ['clothing', 'market', 'weapons']);
+  for (const shop of ENTERABLE_SHOPS) {
+    assert.ok(shop.itemPrice > 0 && shop.itemLabel.length > 8, `${shop.name} vende item real no interior`);
+    assert.ok(shop.doorSide === 'east' || shop.doorSide === 'west', 'porta aberta definida');
+  }
+
+  // 5. Cena 3D completa: portais das lojas/estações/terminal ABERTOS, trem em movimento!
+  const scene = new THREE.Scene();
+  const city = buildCityScene(scene, { shadows: false });
+
+  // Porta aberta de cada loja: ponto exatamente na porta NÃO pode estar bloqueado!
+  for (const shop of ENTERABLE_SHOPS) {
+    const doorWallX = shop.doorSide === 'east' ? shop.centerX + shop.width * 0.5 : shop.centerX - shop.width * 0.5;
+    const blocked = city.colliders.some(c =>
+      doorWallX > c.minX && doorWallX < c.maxX && shop.centerZ > c.minZ && shop.centerZ < c.maxZ);
+    assert.equal(blocked, false, `portal aberto da loja ${shop.name} permite entrada a pé`);
+    const insideBlocked = city.colliders.some(c =>
+      shop.centerX > c.minX && shop.centerX < c.maxX && shop.centerZ > c.minZ && shop.centerZ < c.maxZ);
+    assert.equal(insideBlocked, false, `interior da loja ${shop.name} é caminhável`);
+  }
+
+  // Portal do terminal do aeroporto (leste, X = -614, Z = -140) também aberto!
+  const terminalDoorX = AIRPORT_DATA.terminalX + AIRPORT_DATA.terminalW * 0.5;
+  const terminalBlocked = city.colliders.some(c =>
+    terminalDoorX > c.minX && terminalDoorX < c.maxX && AIRPORT_DATA.terminalZ > c.minZ && AIRPORT_DATA.terminalZ < c.maxZ);
+  assert.equal(terminalBlocked, false, 'portal do terminal VIA permite entrada a pé');
+
+  // Estações: jogador pode caminhar no centro da plataforma sem atravessar parede
+  for (const st of TRAIN_LINE.stations) {
+    const platformX = st.x + 8; // plataforma leste da estação
+    const stationBlocked = city.colliders.some(c =>
+      platformX > c.minX && platformX < c.maxX && st.z > c.minZ && st.z < c.maxZ);
+    assert.equal(stationBlocked, false, `plataforma da ${st.name} é caminhável`);
+  }
+
+  // O TREM anda de verdade: avança pela linha após alguns segundos simulados!
+  const initialTrainZ = city.train.getZ();
+  for (let t = 0.016; t <= 14; t += 0.016) {
+    city.tickCity(t, { nightFactor: 0.4, focusX: 0, focusZ: 0 });
+  }
+  assert.ok(Math.abs(city.train.getZ() - initialTrainZ) > 30, 'Metrorail acelera e percorre a linha');
+
+  // Túneis: paredes laterais colidíveis, mas a boca é atravessável por carros e pedestres
+  for (const tn of ROAD_TUNNELS) {
+    const mouthBlocked = city.colliders.some(c =>
+      tn.x > c.minX && tn.x < c.maxX && ((tn.zMin - 1) > c.minZ && (tn.zMin - 1) < c.maxZ));
+    assert.equal(mouthBlocked, false, `boca do ${tn.name} está aberta`);
+  }
+});

@@ -203,19 +203,105 @@ export function createSandTexture() {
 
 export function createOceanWaterTexture() {
   return makeCanvasTexture(256, 256, (ctx, w, h) => {
-    ctx.fillStyle = '#0090c1';
+    const grad = ctx.createLinearGradient(0, 0, w, h);
+    grad.addColorStop(0, '#005f87');
+    grad.addColorStop(0.5, '#0077a8');
+    grad.addColorStop(1, '#005b82');
+    ctx.fillStyle = grad;
     ctx.fillRect(0, 0, w, h);
-    // Cáusticas turquesa/esmeralda tropicais estilo Vice Beach
-    for (let i = 0; i < 65; i += 1) {
-      const cx = (i * 47) % w;
-      const cy = (i * 83) % h;
-      ctx.strokeStyle = i % 2 === 0 ? 'rgba(144, 224, 239, 0.35)' : 'rgba(0, 245, 212, 0.24)';
-      ctx.lineWidth = 2.5;
+
+    // Cristas direcionais de ondas oceânicas + malha cáustica turquesa/branca realista
+    for (let y = 4; y < h; y += 16) {
+      ctx.strokeStyle = 'rgba(144, 224, 239, 0.28)';
+      ctx.lineWidth = 2.2;
       ctx.beginPath();
-      ctx.ellipse(cx, cy, 22, 9, (i % 5) * 0.4, 0, Math.PI * 2);
+      for (let x = 0; x <= w; x += 16) {
+        const wy = y + Math.sin((x / w) * Math.PI * 4 + y * 0.1) * 3.5;
+        if (x === 0) ctx.moveTo(x, wy);
+        else ctx.lineTo(x, wy);
+      }
       ctx.stroke();
     }
-  }, { repeatX: 36, repeatY: 36 });
+    for (let i = 0; i < 72; i += 1) {
+      const cx = (i * 53) % w;
+      const cy = (i * 89) % h;
+      ctx.strokeStyle = i % 3 === 0 ? 'rgba(255, 255, 255, 0.22)' : 'rgba(72, 202, 228, 0.28)';
+      ctx.lineWidth = 1.8;
+      ctx.beginPath();
+      ctx.ellipse(cx, cy, 20, 7, (i % 4) * 0.35, 0, Math.PI * 2);
+      ctx.stroke();
+    }
+  }, { repeatX: 44, repeatY: 44 });
+}
+
+export function createBankStoneTexture() {
+  return makeCanvasTexture(256, 256, (ctx, w, h) => {
+    // Cantaria neoclássica de granito/calcário com juntas de blocos, frisos dourados e janelas espelhadas!
+    ctx.fillStyle = '#e7e2d8';
+    ctx.fillRect(0, 0, w, h);
+    const rowH = 32;
+    for (let y = 0; y < h; y += rowH) {
+      ctx.fillStyle = (y / rowH) % 2 === 0 ? 'rgba(255,255,255,0.22)' : 'rgba(190,180,164,0.20)';
+      ctx.fillRect(0, y, w, rowH - 2);
+      ctx.fillStyle = 'rgba(115, 105, 92, 0.45)';
+      ctx.fillRect(0, y + rowH - 2, w, 2);
+      const offset = ((y / rowH) % 2) * 32;
+      for (let x = offset; x < w; x += 64) {
+        ctx.fillRect(x, y, 2, rowH);
+      }
+    }
+    // Friso imperial dourado e janelas verticais blindadas do edifício bancário
+    ctx.fillStyle = '#c9a227';
+    ctx.fillRect(0, 12, w, 6);
+    ctx.fillRect(0, h - 18, w, 6);
+    for (let wx = 20; wx < w - 24; wx += 56) {
+      ctx.fillStyle = '#1b263b';
+      ctx.fillRect(wx, 38, 30, h - 74);
+      ctx.fillStyle = '#415a77';
+      ctx.fillRect(wx + 3, 42, 24, h - 82);
+      ctx.strokeStyle = '#c9a227';
+      ctx.lineWidth = 2;
+      ctx.strokeRect(wx, 38, 30, h - 74);
+    }
+  }, { repeatX: 2, repeatY: 2 });
+}
+
+export function createMarbleFloorTexture() {
+  return makeCanvasTexture(256, 256, (ctx, w, h) => {
+    ctx.fillStyle = '#f1efe9';
+    ctx.fillRect(0, 0, w, h);
+    const tile = 64;
+    for (let y = 0; y < h; y += tile) {
+      for (let x = 0; x < w; x += tile) {
+        const dark = ((x / tile + y / tile) % 2 === 0);
+        ctx.fillStyle = dark ? '#dcd8ce' : '#f6f4ef';
+        ctx.fillRect(x + 1, y + 1, tile - 2, tile - 2);
+        // Veios sutis de mármore Carrara
+        ctx.strokeStyle = 'rgba(140, 135, 125, 0.28)';
+        ctx.lineWidth = 1.4;
+        ctx.beginPath();
+        ctx.moveTo(x + 6, y + 12);
+        ctx.bezierCurveTo(x + 26, y + 28, x + 38, y + 20, x + tile - 8, y + tile - 10);
+        ctx.stroke();
+      }
+    }
+  }, { repeatX: 6, repeatY: 6 });
+}
+
+export function createRunwayTexture() {
+  return makeCanvasTexture(256, 256, (ctx, w, h) => {
+    ctx.fillStyle = '#22252e';
+    ctx.fillRect(0, 0, w, h);
+    // Marcas de pneu de pouso no centro e cabeceira zebrada da pista de aeroporto!
+    ctx.fillStyle = 'rgba(0,0,0,0.28)';
+    ctx.fillRect(w * 0.34, 0, w * 0.32, h);
+    ctx.fillStyle = '#f8f9fa';
+    ctx.fillRect(10, 0, 5, h);
+    ctx.fillRect(w - 15, 0, 5, h);
+    for (let y = 12; y < h; y += 48) {
+      ctx.fillRect(w * 0.5 - 4, y, 8, 28);
+    }
+  }, { repeatX: 1, repeatY: 18 });
 }
 
 export function createLeonidaEnvironmentMap(renderer) {
@@ -468,7 +554,7 @@ export function createEngine(canvas, qualityId = 'high') {
 
   const scene = new THREE.Scene();
   scene.background = new THREE.Color('#38a3f1');
-  scene.fog = new THREE.FogExp2('#38a3f1', 0.0016);
+  scene.fog = new THREE.FogExp2('#38a3f1', 0.00072);
 
   const envRT = createLeonidaEnvironmentMap(renderer);
   if (envRT) {
@@ -479,7 +565,7 @@ export function createEngine(canvas, qualityId = 'high') {
     60,
     (window.innerWidth || 1280) / Math.max(1, window.innerHeight || 720),
     0.4,
-    preset.drawDistance
+    Math.max(1850, preset.drawDistance * 3.5)
   );
 
   const hemi = new THREE.HemisphereLight('#dff6ff', '#2b3a4a', 1.15);
@@ -501,7 +587,7 @@ export function createEngine(canvas, qualityId = 'high') {
   scene.add(sun);
   scene.add(sun.target);
 
-  const celestial = createCelestialRig(preset.drawDistance);
+  const celestial = createCelestialRig(Math.max(1250, preset.drawDistance * 2.4));
   scene.add(celestial.rig);
 
   function resize() {

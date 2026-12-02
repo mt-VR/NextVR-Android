@@ -23,6 +23,8 @@ import {
   BANK_INTERIOR,
   CORVETTE_CONTAINER,
   FERRIS_WHEEL,
+  ENTERABLE_SHOPS,
+  TRAIN_LINE,
   POINTS_OF_INTEREST,
   districtAt,
   isWaterAt,
@@ -65,7 +67,7 @@ export function mountViceWorld({
 }) {
   // ---------------- DOM & HUD ----------------
   const canvas = el('canvas', { class: 'vc-canvas' });
-  const radarCanvas = el('canvas', { class: 'vc-radar__canvas', width: 170, height: 170 });
+  const radarCanvas = el('canvas', { class: 'vc-radar__canvas', width: 264, height: 264 });
 
   const districtBadge = el('div', { class: 'vc-district', text: 'Ocean Drive · Vice Beach' });
   // 6 estrelas máximas de procurado (o assalto ao Cofre do Banco dispara 6 estrelas na hora!)
@@ -255,6 +257,7 @@ export function mountViceWorld({
   let wanted = 0;
   let wantedDecayTimer = 0;
   let bankVaultCooldown = 0;
+  let trainHitCooldown = 0;
   let paused = false;
   let elapsed = 0;
   let garageCooldown = 0;
@@ -773,6 +776,77 @@ export function mountViceWorld({
     return true;
   }
 
+  // ---------------- Compras nas LOJAS ENTRÁVEIS (a pé, dentro do interior 3D!) ----------------
+  function purchaseInsideShop(shop) {
+    if (profile.money < shop.itemPrice) {
+      toast?.(`Dinheiro insuficiente! ${shop.name} custa $${shop.itemPrice}.`);
+      return false;
+    }
+    profile.money -= shop.itemPrice;
+
+    if (shop.rewardType === 'heal') {
+      player.health = player.maxHealth;
+      player.armor = player.maxArmor;
+      profile.stats.medKitsBought = (profile.stats.medKitsBought || 0) + 1;
+      toast?.('💊 Kit Completo do Vice Mart! Vida e Colete 100% restaurados!');
+    } else if (shop.rewardType === 'arsenal') {
+      for (const weaponId of ['smg', 'shotgun', 'rifle']) {
+        if (!profile.ownedWeapons.includes(weaponId)) profile.ownedWeapons.push(weaponId);
+        const weapon = WEAPONS.find(w => w.id === weaponId);
+        profile.ammo[weaponId] = (profile.ammo[weaponId] || 0) + (weapon?.defaultAmmo || 60);
+      }
+      player.armor = player.maxArmor;
+      profile.stats.arsenalsBought = (profile.stats.arsenalsBought || 0) + 1;
+      toast?.('🔫 Pacote Tático Ammu-Nation: SMG + Espingarda + Fuzil M4-AR + Colete + Munição!');
+    } else if (shop.rewardType === 'outfit') {
+      setWantedLevel(0);
+      profile.stats.outfitsBought = (profile.stats.outfitsBought || 0) + 1;
+      toast?.('👔 Traje de Gala Neon Threads! Rafael está irreconhecível — nível de procurado zerado!');
+    }
+    saveProfile(profile);
+    updateHudPills();
+    uiClick();
+    return true;
+  }
+
+  // Retorna a loja cujo interior contém o ponto (x, z), ou null
+  function shopInteriorAt(x, z) {
+    for (const shop of ENTERABLE_SHOPS) {
+      const hw = shop.width * 0.5;
+      const hd = shop.depth * 0.5;
+      if (x >= shop.centerX - hw && x <= shop.centerX + hw && z >= shop.centerZ - hd && z <= shop.centerZ + hd) {
+        return shop;
+      }
+    }
+    return null;
+  }
+
+  // ---------------- Estações de Trem METRORAIL (embarque rápido!) ----------------
+  function stationAt(x, z) {
+    for (const st of TRAIN_LINE.stations) {
+      if (Math.abs(x - st.x) <= 13.5 && Math.abs(z - st.z) <= st.platformLength * 0.5 + 6) return st;
+    }
+    return null;
+  }
+
+  function rideMetrorail() {
+    const current = stationAt(player.x, player.z);
+    if (!current) return false;
+    const other = TRAIN_LINE.stations.find(st => st.id !== current.id);
+    if (!other) return false;
+    player.x = other.x + 6.5;
+    player.z = other.z;
+    player.y = 0;
+    player.vy = 0;
+    player.onGround = true;
+    camX = player.x - Math.sin(player.yaw) * 7;
+    camZ = player.z - Math.cos(player.yaw) * 7;
+    camY = 4;
+    playMissionFanfare();
+    toast?.(`🚆 Rafael embarcou no Metrorail e desceu na ${other.name}! (viagem grátis)`);
+    return true;
+  }
+
   // ---------------- Armas, Protagonista Rafael e Rádio ----------------
   function ownedWeaponList() {
     return WEAPONS.filter(w => profile.ownedWeapons.includes(w.id));
@@ -1142,11 +1216,21 @@ export function mountViceWorld({
     const body = el('div', { class: 'vc-modal__body' });
 
     if (tab === 'map') {
-      const fullMapCanvas = el('canvas', { class: 'vc-fullmap', width: 460, height: 340 });
+      // Mapa GPS expandido RENDERIZADO EM devicePixelRatio (HiDPI — zero serrilhado em telas Retina/AMOLED!)
+      const viewportW = (typeof window !== 'undefined' && window.innerWidth) || 900;
+      const mapCssSize = Math.max(340, Math.min(680, Math.floor(viewportW * 0.62)));
+      const dpr = Math.min(2, (typeof window !== 'undefined' && window.devicePixelRatio) || 1);
+      const fullMapCanvas = el('canvas', {
+        class: 'vc-fullmap',
+        width: Math.floor(mapCssSize * dpr),
+        height: Math.floor(mapCssSize * dpr)
+      });
+      fullMapCanvas.style.width = `${mapCssSize}px`;
+      fullMapCanvas.style.height = `${mapCssSize}px`;
       const legend = el('div', { class: 'vc-map-legend' },
         el('h3', { text: 'GPS Vice Leonida' }),
         el('p', { text: `Posição atual: ${districtAt(activeX, activeZ).name}` }),
-        ...POINTS_OF_INTEREST.slice(0, 6).map(poi => el('button', {
+        ...POINTS_OF_INTEREST.slice(0, 9).map(poi => el('button', {
           type: 'button',
           class: 'vc-poi-btn',
           text: `${poi.icon} ${poi.name}`,
@@ -1536,6 +1620,9 @@ export function mountViceWorld({
       bankVaultCooldown = Math.max(0, bankVaultCooldown - step);
       if (bankVaultCooldown <= 0) city.lootGroup.visible = true;
     }
+    if (trainHitCooldown > 0) {
+      trainHitCooldown = Math.max(0, trainHitCooldown - step);
+    }
 
     // Relógio de Vice Leonida: Dia -> Noite em exatos 10 minutos (600s) e Noite -> Dia em 10 minutos!
     if (profile.settings.timeMode === 'dynamic') {
@@ -1890,11 +1977,22 @@ export function mountViceWorld({
         }
       );
 
-      // Interações contextuais a pé: Cofre do Banco (6 estrelas!) e Roda-Gigante ($70)!
+      // Interações contextuais a pé: LOJAS ENTRÁVEIS (comprare dentro!), ESTAÇÕES DE TREM, Cofre do Banco (6★) e Roda-Gigante!
       const dVault = Math.hypot(player.x - BANK_INTERIOR.vaultX, player.z - BANK_INTERIOR.vaultZ);
       const dFerris = Math.hypot(player.x - FERRIS_WHEEL.boardX, player.z - FERRIS_WHEEL.boardZ);
+      const insideShop = shopInteriorAt(player.x, player.z);
+      const nearStation = stationAt(player.x, player.z);
 
-      if (dVault < BANK_INTERIOR.vaultRadius + 1.4 && bankVaultCooldown <= 0) {
+      if (insideShop) {
+        contextActionBtn.removeAttribute('hidden');
+        contextActionBtn.textContent = `🛒 ${insideShop.itemLabel} ($${insideShop.itemPrice}) [F]`;
+        activeContextCallback = () => purchaseInsideShop(insideShop);
+      } else if (nearStation) {
+        const other = TRAIN_LINE.stations.find(st => st.id !== nearStation.id);
+        contextActionBtn.removeAttribute('hidden');
+        contextActionBtn.textContent = `🚆 EMBARCAR NO METRORAIL → ${other ? other.name.split(' Metrorail')[0].toUpperCase() : 'OUTRA ESTAÇÃO'} [F]`;
+        activeContextCallback = rideMetrorail;
+      } else if (dVault < BANK_INTERIOR.vaultRadius + 1.4 && bankVaultCooldown <= 0) {
         contextActionBtn.removeAttribute('hidden');
         contextActionBtn.textContent = '💰 ROUBAR COFRE (+$50.000 · 6 ESTRELAS!) [F]';
         activeContextCallback = robBankVault;
@@ -1914,6 +2012,29 @@ export function mountViceWorld({
     if (player.inVehicle || player.doorTransition) {
       contextActionBtn.setAttribute('hidden', 'hidden');
       activeContextCallback = null;
+    }
+
+    // Metrorail em tempo real: a buzina soa quando o trem passa perto e ATROPELA quem estiver nos trilhos!
+    if (city.train && typeof city.train.consumeHorn === 'function' && city.train.consumeHorn()) {
+      playHorn(false);
+    }
+    if (city.train && trainHitCooldown <= 0) {
+      const tz = city.train.getZ();
+      const onTrack = Math.abs(player.x - city.train.trackX) < 2.45;
+      const trainOverlaps = Math.abs(tz - player.z) < city.train.halfLength + 1.6;
+      if (onTrack && trainOverlaps && city.train.getSpeed() > 3) {
+        trainHitCooldown = 2.5;
+        const pushDir = player.x >= city.train.trackX ? 1 : -1;
+        player.ragdollVx = pushDir * 9.5;
+        player.ragdollVz = (Math.random() - 0.5) * 6;
+        player.y = 0.45;
+        player.vy = 4.6;
+        player.onGround = false;
+        player.ragdollDuration = 1.5;
+        player.ragdollTimer = 1.5;
+        player.health -= 32;
+        toast?.('🚆🚆 ATROPELADO PELO METRORAIL! Saia dos trilhos!');
+      }
     }
 
     // 2. Tráfego Civil Inteligente (freia atrás de outros carros/ônibus e NUNCA gruda um no outro!)

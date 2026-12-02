@@ -1,67 +1,281 @@
-// Dados puros do mundo aberto expandido de Vice Leonida, Palm Bay (Cidade Norte) e Vice Keys (Ilhas Sul):
-// - Malha viária orgânica com rodovias curvas, diagonais costeiras, pontes estaiadas sobre o canal e o mar;
-// - Três cidades conectadas por pontes (Vice Beach / Downtown Leonida, Palm Bay City ao Norte e Vice Keys ao Sul);
-// - Banco Nacional de Leonida com interior acessível e Cofre nos fundos;
-// - Container especial no Porto guardando o Corvette Stingray exclusivo;
-// - Píer de Vice Beach com Roda-Gigante de $70, quadras de vôlei/altinha, cadeiras de sol e guarda-sóis;
-// - Postes de luz nas calçadas que se acendem à noite!
+// Dados puros do mundo aberto expandido de Vice Leonida, Palm Bay City (Norte) e Vice Keys (Sul) — v0.7.0:
+// - Malha viária completa com 3 larguras reais: Amplas/Boulevards (28m com canteiro central), Normais (18m) e Ruas Estreitas/Becos (9m);
+// - Grandes Pontes Estaiadas Monumentais (26m a 30m de largura, 230m+ de vão livre!) interligando as 3 Cidades;
+// - Arquipélago e Ilhas costeiras no horizonte leste (fim do "tudo água vazia" atrás do mar!);
+// - TÚNEIS Rodoviários iluminados, TREM expresso Metrorail em movimento + 2 ESTAÇÕES DE TREM caminháveis;
+// - AEROPORTO Internacional de Leonida (pista zebrada de pouso, jatos 3D, torre de controle e terminal aberto);
+// - BANCO Nacional Monumental com textura neoclássica + LOJAS REAIS ENTRÁVEIS a pé (Ammu-Nation, Vice Mart 24h e Neon Moda)!
 
-export const MAP_HALF = 840;
+export const MAP_HALF = 920;
 export const ROAD_WIDTH = 18;
+export const WIDE_ROAD_WIDTH = 28;
+export const NARROW_ROAD_WIDTH = 9;
 export const SIDEWALK_WIDTH = 4.5;
 
-// Avenidas principais de Vice Leonida central (Z de -470 a +470)
+// Avenidas Norte-Sul de Vice Leonida central (com larguras variadas: Amplas 28m vs Normais 18m!)
 export const AVENUES_X = Object.freeze([-420, -240, -90, 40, 170, 300]);
-export const STREETS_Z = Object.freeze([-440, -280, -140, 0, 140, 280, 430]);
+export const AVENUE_WIDTHS = Object.freeze({
+  '-420': 18,
+  '-240': 28, // Grand Financial Boulevard (Avenida Ampla com canteiro central!)
+  '-90': 16,
+  '40': 26,   // Leonida Central Parkway (Avenida Ampla!)
+  '170': 18,
+  '300': 24   // Ocean Drive Promenade
+});
 
-// Faixa costeira de Vice Beach (areia branca larga com rampas de acesso + mar cristalino a leste)
+export function getAvenueWidth(ax) {
+  return AVENUE_WIDTHS[String(ax)] || ROAD_WIDTH;
+}
+
+// Ruas Leste-Oeste de Vice Leonida (com larguras variadas: Amplas 26m vs Normais 18m!)
+export const STREETS_Z = Object.freeze([-440, -280, -140, 0, 140, 280, 430]);
+export const STREET_WIDTHS = Object.freeze({
+  '-440': 18,
+  '-280': 16,
+  '-140': 24,
+  '0': 28,    // Vice Bay Causeway (Eixo Monumental Amplo!)
+  '140': 18,
+  '280': 22,
+  '430': 18
+});
+
+export function getStreetWidth(sz) {
+  return STREET_WIDTHS[String(sz)] || ROAD_WIDTH;
+}
+
+// RUAS ESTREITAS E BECOS URBANOS (9m de largura — atalhos de fuga entre quarteirões!)
+export const NARROW_ROADS = Object.freeze([
+  { id: 'alley-art-deco', axis: 'z', x: 236, zMin: -268, zMax: 268, width: NARROW_ROAD_WIDTH, name: 'Beco Art Déco' },
+  { id: 'alley-strip-north', axis: 'x', z: -210, xMin: 52, xMax: 288, width: NARROW_ROAD_WIDTH, name: 'Travessa Babylon' },
+  { id: 'alley-strip-south', axis: 'x', z: 70, xMin: -78, xMax: 158, width: NARROW_ROAD_WIDTH, name: 'Rua do Mercado' },
+  { id: 'alley-downtown', axis: 'z', x: -332, zMin: -268, zMax: 128, width: NARROW_ROAD_WIDTH, name: 'Travessa Financeira' },
+  { id: 'alley-palm-bay', axis: 'z', x: -95, zMin: -815, zMax: -645, width: NARROW_ROAD_WIDTH, name: 'Viela Palm Bay' }
+]);
+
+// Faixa costeira de Vice Beach + Arquipélago de Ilhas no Oceano Atlântico (fim do "só água vazia" ao fundo!)
 export const BEACH_SAND_X = 344;
 export const OCEAN_WATER_X = 462;
 export const CANAL_MIN_X = -180;
 export const CANAL_MAX_X = -128;
 export const BRIDGE_ZS = Object.freeze([-280, -140, 0, 140, 280]);
 
-// Pontes intermunicipais (ligando Vice Leonida às outras cidades!)
-// 1. Ponte Estaiada Norte -> Palm Bay City (Z de -585 a -480, em X = -240 e X = 40)
-// 2. Ponte Oceânica Sul (Overseas Highway) -> Ilha de Vice Keys (Z de +480 a +585, em X = 170)
-export const INTERCITY_BRIDGES = Object.freeze([
-  { id: 'bridge-north-east', name: 'Ponte Estaiada Palm Bay Leste', x: 40, zMin: -590, zMax: -475, width: 20, color: '#ff4fa3' },
-  { id: 'bridge-north-west', name: 'Ponte Industrial Norte', x: -240, zMin: -590, zMax: -475, width: 20, color: '#00f5d4' },
-  { id: 'bridge-south-keys', name: 'Overseas Bridge · Vice Keys', x: 170, zMin: 475, zMax: 590, width: 20, color: '#ffd166' }
+// Ilhas Visíveis e Costeiras no Oceano Atlântico Leste (para horizonte oceânico rico e realista!)
+export const OFFSHORE_ISLANDS = Object.freeze([
+  { id: 'starfish-cay', name: 'Ilha Starfish Cay', x: 645, z: -265, rx: 78, rz: 105, hasLighthouse: true, height: 14 },
+  { id: 'pelican-reef', name: 'Atol Pelican Reef', x: 690, z: 95, rx: 92, rz: 130, hasResort: true, height: 18 },
+  { id: 'emerald-shoal', name: 'Ilha Esmeralda', x: 625, z: 410, rx: 68, rz: 88, hasLighthouse: false, height: 11 },
+  { id: 'sunset-ridge', name: 'Serra Costeira Norte', x: 585, z: -640, rx: 95, rz: 120, hasResort: false, height: 26 }
 ]);
 
-// Rodovias curvas e diagonais reais (segmentos poligonais para estradas não ficarem só em grade quadrada!)
+// GRANDES PONTES ESTAIADAS MONUMENTAIS INTERLIGANDO AS 3 CIDADES (26m a 30m de largura e ~190m de extensão!)
+export const INTERCITY_BRIDGES = Object.freeze([
+  {
+    id: 'bridge-north-east',
+    name: 'Golden Neon Suspension Bridge (Palm Bay Leste)',
+    x: 40,
+    zMin: -635,
+    zMax: -468,
+    width: 28,
+    pylonHeight: 42,
+    color: '#ff2a85'
+  },
+  {
+    id: 'bridge-north-west',
+    name: 'Ponte Estaiada Atlântica (Palm Bay Oeste)',
+    x: -240,
+    zMin: -635,
+    zMax: -468,
+    width: 28,
+    pylonHeight: 40,
+    color: '#00f5d4'
+  },
+  {
+    id: 'bridge-south-keys',
+    name: 'Seven Mile Overseas Skybridge (Vice Keys)',
+    x: 170,
+    zMin: 468,
+    zMax: 635,
+    width: 30,
+    pylonHeight: 46,
+    color: '#ffd166'
+  },
+  {
+    id: 'bridge-airport-causeway',
+    name: 'Viaduto Internacional do Aeroporto',
+    x: -555,
+    zMin: -165,
+    zMax: -115,
+    width: 26,
+    pylonHeight: 28,
+    isEastWest: true,
+    xMin: -595,
+    xMax: -515,
+    z: -140,
+    color: '#38d6ff'
+  }
+]);
+
+// TÚNEIS RODOVIÁRIOS ILUMINADOS (com arcos de concreto, luzes âmbar internas e morro paisagístico por cima!)
+export const ROAD_TUNNELS = Object.freeze([
+  {
+    id: 'tunnel-downtown-express',
+    name: 'Túnel Expresso Downtown',
+    axis: 'z',
+    x: -420,
+    zMin: -108,
+    zMax: -22,
+    width: 21,
+    height: 7.4
+  },
+  {
+    id: 'tunnel-bay-underpass',
+    name: 'Túnel Costeiro Palm Bay',
+    axis: 'z',
+    x: 40,
+    zMin: -425,
+    zMax: -340,
+    width: 26,
+    height: 7.8
+  }
+]);
+
+// AEROPORTO INTERNACIONAL DE VICE LEONIDA (Oeste de Downtown: X = -855..-585, Z = -430..160)
+export const AIRPORT_DATA = Object.freeze({
+  centerX: -720,
+  centerZ: -135,
+  landXMin: -865,
+  landXMax: -582,
+  landZMin: -445,
+  landZMax: 175,
+  runwayX: -765,
+  runwayZMin: -405,
+  runwayZMax: 135,
+  runwayWidth: 36,
+  terminalX: -632,     // Terminal de passageiros entrável a pé!
+  terminalZ: -140,
+  terminalW: 36,
+  terminalD: 74,
+  towerX: -642,
+  towerZ: -45
+});
+
+// LINHA DE TREM EXPRESSO METRORAIL + 2 ESTAÇÕES DE TREM CAMINHÁVEIS!
+// O trem percorre um grande circuito elevado/superfície ao longo de X = -62 entre Palm Bay (Z = -715) e Sul (Z = +415)!
+export const TRAIN_LINE = Object.freeze({
+  trackX: -62,
+  zMin: -720,
+  zMax: 420,
+  deckY: 0.32,
+  stations: [
+    {
+      id: 'station-central',
+      name: 'Estação Central Leonida Metrorail',
+      x: -62,
+      z: -62,
+      platformLength: 46,
+      platformWidth: 11
+    },
+    {
+      id: 'station-palm-bay',
+      name: 'Estação Norte Palm Bay',
+      x: -62,
+      z: -685,
+      platformLength: 42,
+      platformWidth: 11
+    }
+  ]
+});
+
+// LOJAS ENTRÁVEIS A PÉ (Portas abertas sem parede bloqueando, prateleiras iluminadas, balcão, atendente e compra interativa!)
+export const ENTERABLE_SHOPS = Object.freeze([
+  {
+    id: 'shop-vice-mart',
+    name: '24/7 Vice SuperMart',
+    kind: 'market',
+    badge: 'CONVENIÊNCIA & KIT MÉDICO',
+    doorSide: 'east',   // Porta aberta voltada para a Ocean Drive (X = 284, Z = -28)
+    centerX: 271,
+    centerZ: -28,
+    width: 24,
+    depth: 20,
+    height: 6.8,
+    wallColor: '#fff1e6',
+    neonColor: '#00f5d4',
+    itemLabel: 'Comprar Kit Médico Completo (+100 Vida)',
+    itemPrice: 120,
+    rewardType: 'heal'
+  },
+  {
+    id: 'shop-ammu-nation',
+    name: 'Ammu-Nation Leonida',
+    kind: 'weapons',
+    badge: 'ARMAS & MUNIÇÃO PESADA',
+    doorSide: 'west',   // Porta aberta voltada para Washington Ave (X = 186, Z = 48)
+    centerX: 199,
+    centerZ: 48,
+    width: 24,
+    depth: 22,
+    height: 7.2,
+    wallColor: '#2b2d42',
+    neonColor: '#ff2a85',
+    itemLabel: 'Pacote Tático: Fuzil M4-AR + Colete + Munição',
+    itemPrice: 650,
+    rewardType: 'arsenal'
+  },
+  {
+    id: 'shop-neon-threads',
+    name: 'Vice Neon Threads Boutique',
+    kind: 'clothing',
+    badge: 'MODA & ESTILO DE VICE',
+    doorSide: 'east',   // Porta aberta voltada para Central Parkway (X = 24, Z = 62)
+    centerX: 12,
+    centerZ: 62,
+    width: 22,
+    depth: 20,
+    height: 6.8,
+    wallColor: '#f6eaff',
+    neonColor: '#ffd166',
+    itemLabel: 'Trocar Traje de Gala de Rafael + Disfarçar da Polícia',
+    itemPrice: 250,
+    rewardType: 'outfit'
+  }
+]);
+
+// Rodovias curvas e diagonais reais (`SCENIC_ROADS`)
 export const SCENIC_ROADS = Object.freeze([
-  // Curva costeira norte ligando Ocean Drive (300, -440) -> Ponte Norte (40, -490) -> Palm Bay Boulevard -> Ponte Oeste (-240, -490)
   {
     id: 'palm-bay-loop',
-    width: 18,
+    width: 20,
     points: [
-      [300, -440], [235, -468], [135, -478], [40, -480],
-      [40, -590], [95, -635], [165, -675], [120, -735],
-      [15, -755], [-115, -748], [-210, -705], [-240, -635],
-      [-240, -590], [-240, -440]
+      [300, -440], [235, -464], [135, -468], [40, -468],
+      [40, -635], [105, -675], [175, -720], [125, -785],
+      [15, -805], [-115, -795], [-210, -745], [-240, -675],
+      [-240, -635], [-240, -440]
     ]
   },
-  // Via transversal interna de Palm Bay City
   {
     id: 'palm-bay-cross',
-    width: 16,
-    points: [
-      [-240, -665], [-105, -660], [40, -650], [155, -670]
-    ]
-  },
-  // Rodovia sinuosa sul ligando Port Gellhorn (-420, 430) -> Ponte Vice Keys (170, 480) -> Anel da Ilha de Vice Keys!
-  {
-    id: 'vice-keys-highway',
     width: 18,
     points: [
-      [-420, 430], [-265, 458], [-85, 464], [85, 462], [170, 476],
-      [170, 590], [215, 635], [268, 678], [248, 738],
-      [165, 762], [72, 742], [48, 678], [105, 622], [170, 595]
+      [-240, -700], [-105, -695], [40, -685], [165, -715]
     ]
   },
-  // Diagonal expressa Downtown <-> Porto
+  {
+    id: 'vice-keys-highway',
+    width: 20,
+    points: [
+      [-420, 430], [-265, 456], [-85, 462], [85, 462], [170, 468],
+      [170, 635], [215, 675], [268, 718], [248, 778],
+      [165, 802], [72, 782], [48, 718], [105, 662], [170, 638]
+    ]
+  },
+  {
+    id: 'airport-access-loop',
+    width: 20,
+    points: [
+      [-420, -140], [-595, -140], [-612, -140], [-612, -260], [-695, -295]
+    ]
+  },
   {
     id: 'port-diagonal',
     width: 16,
@@ -69,25 +283,25 @@ export const SCENIC_ROADS = Object.freeze([
       [-240, 140], [-325, 215], [-420, 280]
     ]
   },
-  // Curva costeira leste ligando Ocean Drive ao Píer e Washington Strip Sul
   {
     id: 'ocean-south-curve',
-    width: 16,
+    width: 18,
     points: [
-      [300, 420], [260, 452], [170, 476]
+      [300, 420], [260, 452], [170, 468]
     ]
   }
 ]);
 
-// Coordenadas exatas do Banco Nacional de Leonida (interior caminhável + cofre!)
+// Coordenadas exatas do EDIFÍCIO DO BANCO NACIONAL DE LEONIDA (Neoclássico monumental com colunas, frontão, torre de vidro e Cofre!)
 export const BANK_INTERIOR = Object.freeze({
-  doorSideX: -252,    // Entrada aberta voltada para a avenida X = -240
-  centerX: -274,
+  doorSideX: -254,    // Entrada aberta voltada para o Grand Boulevard X = -240
+  centerX: -276,
   centerZ: -65,
-  width: 44,          // X de -296 até -252
-  depth: 32,          // Z de -81 até -49
-  height: 11,
-  vaultX: -290,       // Cofre dourado nos fundos do banco
+  width: 44,          // X de -298 até -254
+  depth: 34,          // Z de -82 até -48
+  height: 14,
+  towerHeight: 42,    // Torre corporativa espelhada do Banco erguendo-se acima do pódio de granito!
+  vaultX: -292,       // Cofre dourado nos fundos do banco
   vaultZ: -65,
   vaultRadius: 4.8
 });
@@ -96,13 +310,13 @@ export const BANK_INTERIOR = Object.freeze({
 export const CORVETTE_CONTAINER = Object.freeze({
   x: -446,
   z: 320,
-  yaw: 0,             // Porta aberta para +Z (Z = 326) com rampa de saída!
+  yaw: 0,
   width: 4.4,
   length: 11.5,
   height: 3.8
 });
 
-// Roda-Gigante Gigante no Píer de Vice Beach ($70 para embarcar na cabine e dar a volta panorâmica real!)
+// Roda-Gigante no Píer de Vice Beach ($70 para embarcar na cabine e dar a volta panorâmica real!)
 export const FERRIS_WHEEL = Object.freeze({
   x: 454,
   z: -140,
@@ -119,42 +333,49 @@ export const DISTRICTS = Object.freeze([
   {
     id: 'palm-bay',
     name: 'Palm Bay City (Norte)',
-    subtitle: 'Nova metrópole costeira norte conectada pelas pontes estaiadas',
-    bounds: { xMin: -360, xMax: 260, zMin: -820, zMax: -565 },
+    subtitle: 'Metrópole norte conectada pelas Grandes Pontes Estaiadas e Metrorail',
+    bounds: { xMin: -360, xMax: 260, zMin: -860, zMax: -620 },
     color: '#00f5d4'
   },
   {
     id: 'vice-keys',
     name: 'Ilha de Vice Keys (Sul)',
-    subtitle: 'Arquipélago tropical ao sul ligado pela Overseas Bridge',
-    bounds: { xMin: 10, xMax: 330, zMin: 565, zMax: 820 },
+    subtitle: 'Arquipélago tropical ao sul ligado pela Overseas Skybridge',
+    bounds: { xMin: 10, xMax: 330, zMin: 620, zMax: 860 },
     color: '#ffd166'
+  },
+  {
+    id: 'leonida-airport',
+    name: 'Aeroporto Internacional VIA',
+    subtitle: 'Pista de pouso, jatos executivos, torre de controle e terminal aberto',
+    bounds: { xMin: -880, xMax: -575, zMin: -455, zMax: 185 },
+    color: '#38d6ff'
   },
   {
     id: 'ocean-drive',
     name: 'Ocean Drive · Vice Beach',
-    subtitle: 'Hotéis Art Déco, Roda-Gigante no Píer e calçadão à beira-mar',
+    subtitle: 'Hotéis Art Déco, loja Vice Mart 24h, Roda-Gigante e calçadão',
     bounds: { xMin: 210, xMax: 344, zMin: -495, zMax: 495 },
     color: '#ff4fa3'
   },
   {
     id: 'vice-beach-sand',
     name: 'Praia de Vice Beach',
-    subtitle: 'Areia branca, ondas quebrando, cadeiras de sol, vôlei e altinha',
+    subtitle: 'Areia branca, ondas reais quebrando, vôlei, altinha e ilhas ao fundo',
     bounds: { xMin: 344, xMax: 462, zMin: -495, zMax: 495 },
     color: '#ffd166'
   },
   {
     id: 'washington-strip',
     name: 'Washington Strip',
-    subtitle: 'Boates, lojas 24h, palmeiras iluminadas e avenidas largas',
+    subtitle: 'Ammu-Nation entrável, boates, becos estreitos e comércio neon',
     bounds: { xMin: 80, xMax: 210, zMin: -495, zMax: 495 },
     color: '#ff8a3d'
   },
   {
     id: 'midtown-vice',
-    name: 'Midtown Leonida',
-    subtitle: 'Comércio central, oficinas Pay & Spray e praças arborizadas',
+    name: 'Midtown & Estação Central',
+    subtitle: 'Estação de Trem Metrorail, Boutique Neon Threads e Oficina Customs',
     bounds: { xMin: -128, xMax: 80, zMin: -495, zMax: 495 },
     color: '#38d6ff'
   },
@@ -167,8 +388,8 @@ export const DISTRICTS = Object.freeze([
   },
   {
     id: 'downtown-leonida',
-    name: 'Downtown Leonida',
-    subtitle: 'Arranha-céus corporativos e o Banco Nacional de Leonida (com Cofre!)',
+    name: 'Downtown Financial District',
+    subtitle: 'Edifício do Banco Nacional de Leonida, Túnel Expresso e arranha-céus',
     bounds: { xMin: -560, xMax: -185, zMin: -495, zMax: 120 },
     color: '#9b6bff'
   },
@@ -186,23 +407,15 @@ export function districtAt(x, z) {
     const b = d.bounds;
     if (x >= b.xMin && x <= b.xMax && z >= b.zMin && z <= b.zMax) return d;
   }
-  if (x >= OCEAN_WATER_X && z >= -500 && z <= 500) {
+  if (x >= OCEAN_WATER_X && z >= -550 && z <= 550) {
     return {
       id: 'atlantic-ocean',
-      name: 'Oceano Atlântico',
-      subtitle: 'Águas cristalinas e ondas de Vice Beach',
+      name: 'Oceano Atlântico & Arquipélago',
+      subtitle: 'Ondas oceânicas e ilhas costeiras de Vice Leonida',
       color: '#00b4d8'
     };
   }
-  if (x >= BEACH_SAND_X && x < OCEAN_WATER_X && z >= -495 && z <= 495) {
-    return {
-      id: 'vice-beach-sand',
-      name: 'Areia de Vice Beach',
-      subtitle: 'Guarda-sóis, cadeiras de praia, vôlei, altinha e ondas quebrando',
-      color: '#ffd166'
-    };
-  }
-  return DISTRICTS[2];
+  return DISTRICTS[3];
 }
 
 function distToSegmentSq(px, pz, x1, z1, x2, z2) {
@@ -222,16 +435,22 @@ export function isOnBridge(x, z) {
   // Pontes Leste-Oeste sobre o Canal de Biscayne
   if (x >= CANAL_MIN_X - 8 && x <= CANAL_MAX_X + 8) {
     for (const bz of BRIDGE_ZS) {
-      if (Math.abs(z - bz) <= ROAD_WIDTH * 0.85) return true;
+      if (Math.abs(z - bz) <= getStreetWidth(bz) * 0.8) return true;
     }
   }
-  // Pontes Norte-Sul para Palm Bay City e Vice Keys!
+  // Grandes Pontes Intermunicipais (Norte, Sul e Viaduto do Aeroporto!)
   for (const br of INTERCITY_BRIDGES) {
-    if (z >= br.zMin - 6 && z <= br.zMax + 6 && Math.abs(x - br.x) <= br.width * 0.72) {
+    if (br.isEastWest) {
+      if (x >= br.xMin - 8 && x <= br.xMax + 8 && Math.abs(z - br.z) <= br.width * 0.72) return true;
+    } else if (z >= br.zMin - 8 && z <= br.zMax + 8 && Math.abs(x - br.x) <= br.width * 0.72) {
       return true;
     }
   }
-  // Píer da Roda-Gigante em Vice Beach (caminhável sobre o mar!)
+  // Ponte Ferroviária do Trem Metrorail ao norte (X = -62, Z = -638..-475)
+  if (Math.abs(x - TRAIN_LINE.trackX) <= 6.5 && z >= -640 && z <= -475) {
+    return true;
+  }
+  // Píer da Roda-Gigante em Vice Beach
   if (x >= 342 && x <= 515 && Math.abs(z - (-140)) <= 15) {
     return true;
   }
@@ -239,14 +458,22 @@ export function isOnBridge(x, z) {
 }
 
 export function isLandMassAt(x, z) {
-  // 1. Ilha Norte: Palm Bay City
-  if (x >= -330 && x <= 235 && z >= -795 && z <= -582) return true;
+  // 1. Cidade Norte: Palm Bay City
+  if (x >= -335 && x <= 245 && z >= -845 && z <= -628) return true;
   // 2. Ilha Sul: Vice Keys
-  if (x >= 25 && x <= 315 && z >= 582 && z <= 795) return true;
-  // 3. Continente Principal Oeste (Downtown + Porto)
+  if (x >= 25 && x <= 315 && z >= 628 && z <= 845) return true;
+  // 3. Península do Aeroporto Internacional (Oeste)
+  if (x >= AIRPORT_DATA.landXMin && x <= AIRPORT_DATA.landXMax && z >= AIRPORT_DATA.landZMin && z <= AIRPORT_DATA.landZMax) return true;
+  // 4. Continente Oeste (Downtown + Porto)
   if (x >= -555 && x < CANAL_MIN_X && z >= -492 && z <= 485) return true;
-  // 4. Ilha Principal Leste (Midtown + Strip + Ocean Drive + Areia da Praia até a linha d'água!)
+  // 5. Continente Leste (Midtown + Strip + Ocean Drive + Areia da Praia)
   if (x > CANAL_MAX_X && x < OCEAN_WATER_X + 2.5 && z >= -492 && z <= 485) return true;
+  // 6. Ilhas do Arquipélago Atlântico a Leste!
+  for (const isl of OFFSHORE_ISLANDS) {
+    const nx = (x - isl.x) / isl.rx;
+    const nz = (z - isl.z) / isl.rz;
+    if (nx * nx + nz * nz <= 1.0) return true;
+  }
   return false;
 }
 
@@ -257,13 +484,23 @@ export function isWaterAt(x, z) {
 }
 
 export function isBeachSandAt(x, z) {
-  // Areia de Vice Beach + orla arenosa de Vice Keys!
   if (x >= BEACH_SAND_X && x <= OCEAN_WATER_X + 2 && z >= -485 && z <= 480) {
-    // Exclui o tablado de madeira do Píer em Z = -140
     if (x >= 345 && Math.abs(z - (-140)) <= 13) return false;
     return true;
   }
-  if (x >= 245 && x <= 315 && z >= 600 && z <= 785) return true;
+  if (x >= 245 && x <= 315 && z >= 640 && z <= 835) return true;
+  return false;
+}
+
+export function isNarrowRoadAt(x, z, extra = 0) {
+  for (const nr of NARROW_ROADS) {
+    const half = nr.width * 0.54 + extra;
+    if (nr.axis === 'z') {
+      if (Math.abs(x - nr.x) <= half && z >= nr.zMin - extra && z <= nr.zMax + extra) return true;
+    } else if (Math.abs(z - nr.z) <= half && x >= nr.xMin - extra && x <= nr.xMax + extra) {
+      return true;
+    }
+  }
   return false;
 }
 
@@ -282,35 +519,42 @@ export function isScenicRoadAt(x, z, extraMargin = 0) {
 }
 
 export function isRoadAt(x, z) {
-  const half = ROAD_WIDTH * 0.52;
   for (const ax of AVENUES_X) {
-    if (Math.abs(x - ax) <= half && z >= -475 && z <= 465) return true;
+    if (Math.abs(x - ax) <= getAvenueWidth(ax) * 0.52 && z >= -475 && z <= 465) return true;
   }
   for (const sz of STREETS_Z) {
-    if (Math.abs(z - sz) <= half && x >= -465 && x <= 335) {
+    if (Math.abs(z - sz) <= getStreetWidth(sz) * 0.52 && x >= -465 && x <= 335) {
       if (x >= CANAL_MIN_X && x <= CANAL_MAX_X && !BRIDGE_ZS.includes(sz)) continue;
       return true;
     }
   }
   for (const br of INTERCITY_BRIDGES) {
-    if (z >= br.zMin && z <= br.zMax && Math.abs(x - br.x) <= br.width * 0.55) return true;
+    if (br.isEastWest) {
+      if (x >= br.xMin && x <= br.xMax && Math.abs(z - br.z) <= br.width * 0.55) return true;
+    } else if (z >= br.zMin && z <= br.zMax && Math.abs(x - br.x) <= br.width * 0.55) {
+      return true;
+    }
   }
+  if (isNarrowRoadAt(x, z, 0)) return true;
   if (isScenicRoadAt(x, z, 0)) return true;
   return false;
 }
 
 export const POINTS_OF_INTEREST = Object.freeze([
   { id: 'hotel-colony', name: 'Hotel Ocean Star (Safehouse)', kind: 'safehouse', x: 274, z: 36, color: '#ff4fa3', icon: 'H' },
-  { id: 'bank-leonida', name: 'Banco Nacional de Leonida (Entrar & Roubar Cofre!)', kind: 'bank', x: -252, z: -65, color: '#ffd166', icon: '🏦' },
-  { id: 'corvette-container', name: 'Container Especial do Corvette (Porto)', kind: 'container', x: -446, z: 320, color: '#00f5d4', icon: '📦' },
+  { id: 'bank-leonida', name: 'Edifício Banco Nacional (Cofre 6★)', kind: 'bank', x: -254, z: -65, color: '#ffd166', icon: '🏦' },
+  { id: 'airport-via', name: 'Aeroporto Internacional Leonida', kind: 'airport', x: -632, z: -140, color: '#38d6ff', icon: '✈️' },
+  { id: 'train-central', name: 'Estação Central de Trem Metrorail', kind: 'station', x: -62, z: -62, color: '#00f5d4', icon: '🚆' },
+  { id: 'shop-vice-mart-poi', name: 'Loja 24/7 Vice Mart (Entrável)', kind: 'shop', x: 284, z: -28, color: '#06d6a0', icon: '🛒' },
+  { id: 'shop-ammu-poi', name: 'Loja Ammu-Nation (Entrável)', kind: 'shop', x: 186, z: 48, color: '#ff2a85', icon: '🔫' },
+  { id: 'shop-boutique-poi', name: 'Loja Neon Threads (Entrável)', kind: 'shop', x: 24, z: 62, color: '#ffd166', icon: '👕' },
+  { id: 'corvette-container', name: 'Container do Corvette (Porto)', kind: 'container', x: -446, z: 320, color: '#00f5d4', icon: '📦' },
   { id: 'ferris-pier', name: 'Roda-Gigante Vice Pier ($70)', kind: 'ferris', x: 454, z: -140, color: '#ff2a85', icon: '🎡' },
-  { id: 'pay-spray-mid', name: 'Oficina Neon Customs (Pintura & Limpar Polícia)', kind: 'garage', x: 40, z: -68, color: '#2ee59d', icon: '🔧' },
-  { id: 'pay-spray-west', name: 'Westside Customs', kind: 'garage', x: -240, z: 70, color: '#2ee59d', icon: '🔧' },
-  { id: 'palm-bay-plaza', name: 'Centro de Palm Bay City (Cidade Norte)', kind: 'city', x: 40, z: -650, color: '#00f5d4', icon: '🏙' },
-  { id: 'vice-keys-lighthouse', name: 'Farol & Resort de Vice Keys (Ilha Sul)', kind: 'city', x: 245, z: 690, color: '#ffd166', icon: '🏝' },
+  { id: 'pay-spray-mid', name: 'Oficina Neon Customs', kind: 'garage', x: 40, z: -102, color: '#2ee59d', icon: '🔧' },
+  { id: 'palm-bay-plaza', name: 'Palm Bay City & Estação Norte', kind: 'city', x: 40, z: -690, color: '#00f5d4', icon: '🏙' },
+  { id: 'vice-keys-lighthouse', name: 'Ilha de Vice Keys (Sul)', kind: 'city', x: 245, z: 730, color: '#ffd166', icon: '🏝' },
   { id: 'vice-pd', name: 'Delegacia Central VCPD', kind: 'police', x: -90, z: -210, color: '#4da3ff', icon: '★' },
-  { id: 'hospital-leonida', name: 'Hospital Central de Leonida', kind: 'hospital', x: 40, z: 210, color: '#ff5c77', icon: '+' },
-  { id: 'club-malibu', name: 'Boate Babylon Club', kind: 'club', x: 170, z: -205, color: '#d06bff', icon: '♪' }
+  { id: 'hospital-leonida', name: 'Hospital Central de Leonida', kind: 'hospital', x: 40, z: 210, color: '#ff5c77', icon: '+' }
 ]);
 
 function seeded(seed) {
@@ -354,50 +598,59 @@ const HOUSE_PALETTE = [
 let cachedCityLayout = null;
 
 function overlapsAnyRoadOrSpecial(cx, cz, w, d) {
-  const rx = w * 0.5 + 4;
-  const rz = d * 0.5 + 4;
+  const rx = w * 0.5 + 4.5;
+  const rz = d * 0.5 + 4.5;
   for (const ax of AVENUES_X) {
-    if (Math.abs(cx - ax) < ROAD_WIDTH * 0.5 + rx && Math.abs(cz) < 485) return true;
+    if (Math.abs(cx - ax) < getAvenueWidth(ax) * 0.5 + rx && Math.abs(cz) < 485) return true;
   }
   for (const sz of STREETS_Z) {
-    if (Math.abs(cz - sz) < ROAD_WIDTH * 0.5 + rz && cx > -475 && cx < 345) return true;
+    if (Math.abs(cz - sz) < getStreetWidth(sz) * 0.5 + rz && cx > -485 && cx < 345) return true;
   }
+  if (isNarrowRoadAt(cx, cz, Math.max(rx, rz))) return true;
   if (isScenicRoadAt(cx, cz, Math.max(rx, rz))) return true;
-  // Reserva área livre para o Banco Nacional (-274, -65), Oficina (40, -68) e Pátio do Container (-446, 320)!
-  if (Math.abs(cx - BANK_INTERIOR.centerX) < 34 && Math.abs(cz - BANK_INTERIOR.centerZ) < 28) return true;
-  if (Math.hypot(cx - 40, cz - (-68)) < 26) return true;
+  // Linha de Trem Metrorail (X = -62) + Estações
+  if (Math.abs(cx - TRAIN_LINE.trackX) < 8 + rx && cz >= TRAIN_LINE.zMin - 15 && cz <= TRAIN_LINE.zMax + 15) return true;
+  // Reserva espaço livre para o Banco Nacional, Lojas Entráveis, Túneis, Oficina e Container!
+  if (Math.abs(cx - BANK_INTERIOR.centerX) < 36 && Math.abs(cz - BANK_INTERIOR.centerZ) < 30) return true;
+  for (const sh of ENTERABLE_SHOPS) {
+    if (Math.abs(cx - sh.centerX) < sh.width * 0.5 + rx + 4 && Math.abs(cz - sh.centerZ) < sh.depth * 0.5 + rz + 4) return true;
+  }
+  for (const tn of ROAD_TUNNELS) {
+    if (Math.abs(cx - tn.x) < tn.width + rx + 8 && cz >= tn.zMin - 14 && cz <= tn.zMax + 14) return true;
+  }
+  if (Math.hypot(cx - 40, cz - (-102)) < 26) return true;
   if (Math.hypot(cx - CORVETTE_CONTAINER.x, cz - CORVETTE_CONTAINER.z) < 26) return true;
   return false;
 }
 
 export function generateCityLayout() {
   if (cachedCityLayout) return cachedCityLayout;
-  const rand = seeded(6022026);
+  const rand = seeded(6072026);
   const buildings = [];
   const houses = [];
   const palms = [];
   const trees = [];
   const streetlights = [];
-  const beachSets = [];     // { x, z, color, chairYaw } -> guarda-sol + 2 cadeiras de sol
-  const beachCourts = [];   // { x, z, kind: 'volleyball' | 'altinha' }
-  const beachAccesses = []; // Rampas / passarelas de madeira do calçadão até a areia!
+  const beachSets = [];
+  const beachCourts = [];
+  const beachAccesses = [];
 
   const xBands = [
     { xMin: -515, xMax: -442, zone: 'downtown' },
-    { xMin: -398, xMax: -262, zone: 'downtown' },
+    { xMin: -398, xMax: -264, zone: 'downtown' },
     { xMin: -218, xMax: -188, zone: 'canal-west' },
     { xMin: -120, xMax: -104, zone: 'canal-villas' },
-    { xMin: -68, xMax: 18, zone: 'midtown' },
-    { xMin: 62, xMax: 148, zone: 'strip' },
+    { xMin: -46, xMax: 18, zone: 'midtown' },
+    { xMin: 64, xMax: 148, zone: 'strip' },
     { xMin: 192, xMax: 278, zone: 'ocean-west' },
-    { xMin: 320, xMax: 340, zone: 'beachfront' }
+    { xMin: 322, xMax: 340, zone: 'beachfront' }
   ];
 
   const zBands = [];
   for (let i = 0; i < STREETS_Z.length - 1; i += 1) {
     zBands.push({
-      zMin: STREETS_Z[i] + ROAD_WIDTH * 0.5 + 8,
-      zMax: STREETS_Z[i + 1] - ROAD_WIDTH * 0.5 - 8
+      zMin: STREETS_Z[i] + getStreetWidth(STREETS_Z[i]) * 0.5 + 8,
+      zMax: STREETS_Z[i + 1] - getStreetWidth(STREETS_Z[i + 1]) * 0.5 - 8
     });
   }
 
@@ -437,7 +690,6 @@ export function generateCityLayout() {
       }
 
       if (xb.zone === 'beachfront') {
-        // Deixa corredores livres para acesso aberto à praia e coloca postos salva-vidas espaçados
         const cz = (zb.zMin + zb.zMax) * 0.5;
         if (Math.abs(cz - (-140)) > 30 && rand() < 0.55) {
           const pal = ART_DECO_PALETTE[Math.floor(rand() * ART_DECO_PALETTE.length)];
@@ -471,8 +723,8 @@ export function generateCityLayout() {
           for (let r = 0; r < hRows; r += 1) {
             const cx = xb.xMin + cW * (c + 0.5);
             const cz = zb.zMin + cD * (r + 0.5);
-            const hw = Math.min(21, cW * 0.62);
-            const hd = Math.min(21, cD * 0.60);
+            const hw = Math.min(20, cW * 0.60);
+            const hd = Math.min(20, cD * 0.58);
             if (overlapsAnyRoadOrSpecial(cx, cz, hw, hd)) continue;
             const hp = HOUSE_PALETTE[Math.floor(rand() * HOUSE_PALETTE.length)];
             const house = {
@@ -505,8 +757,8 @@ export function generateCityLayout() {
         for (let r = 0; r < rows; r += 1) {
           const cx = xb.xMin + cellW * (c + 0.5);
           const cz = zb.zMin + cellD * (r + 0.5);
-          const w = Math.max(16, Math.min(44, cellW * (0.66 + rand() * 0.14)));
-          const d = Math.max(16, Math.min(46, cellD * (0.64 + rand() * 0.16)));
+          const w = Math.max(15, Math.min(40, cellW * (0.64 + rand() * 0.14)));
+          const d = Math.max(15, Math.min(42, cellD * (0.62 + rand() * 0.14)));
           if (overlapsAnyRoadOrSpecial(cx, cz, w, d)) continue;
 
           let h = 18;
@@ -550,13 +802,13 @@ export function generateCityLayout() {
     }
   }
 
-  // Prédios e casas da Cidade Norte (PALM BAY CITY)
+  // Prédios e casas da Cidade Norte (PALM BAY CITY — fora dos eixos das avenidas!)
   const palmBaySpots = [
-    [-290, -630, 32, 30, 48, 'skyscraper'], [-290, -700, 28, 28, 38, 'midtown'],
-    [-165, -615, 30, 26, 44, 'skyscraper'], [-55, -612, 32, 28, 54, 'skyscraper'],
-    [-150, -705, 26, 26, 30, 'art-deco'], [-35, -705, 28, 26, 34, 'art-deco'],
-    [92, -608, 26, 24, 28, 'art-deco'], [205, -635, 22, 22, 22, 'art-deco'],
-    [72, -702, 20, 20, 8, 'house'], [202, -730, 20, 20, 7.5, 'house']
+    [-292, -665, 32, 30, 52, 'skyscraper'], [-292, -745, 28, 28, 38, 'midtown'],
+    [-165, -655, 30, 26, 46, 'skyscraper'], [-152, -748, 26, 26, 32, 'art-deco'],
+    [-18, -748, 28, 26, 36, 'art-deco'], [96, -652, 26, 24, 30, 'art-deco'],
+    [206, -675, 22, 22, 24, 'art-deco'], [82, -745, 20, 20, 8, 'house'],
+    [204, -772, 20, 20, 7.5, 'house']
   ];
   for (const [bx, bz, bw, bd, bh, st] of palmBaySpots) {
     if (isScenicRoadAt(bx, bz, Math.max(bw, bd) * 0.55)) continue;
@@ -572,11 +824,11 @@ export function generateCityLayout() {
     buildings.push(obj);
   }
 
-  // Resorts e bangalôs tropicais da Ilha Sul (VICE KEYS)
+  // Resorts e bangalôs tropicais da Ilha Sul (VICE KEYS — fora dos eixos das avenidas!)
   const viceKeysSpots = [
-    [132, 668, 22, 20, 14, 'art-deco'], [192, 682, 24, 22, 16, 'art-deco'],
-    [125, 712, 18, 18, 7.2, 'house'], [198, 722, 18, 18, 7.4, 'house'],
-    [95, 695, 16, 16, 6.8, 'house'], [282, 695, 14, 14, 24, 'art-deco'] // Farol / Torre Costeira!
+    [132, 708, 22, 20, 14, 'art-deco'], [206, 722, 24, 22, 16, 'art-deco'],
+    [125, 752, 18, 18, 7.2, 'house'], [208, 762, 18, 18, 7.4, 'house'],
+    [95, 735, 16, 16, 6.8, 'house'], [282, 735, 14, 14, 24, 'art-deco']
   ];
   for (const [bx, bz, bw, bd, bh, st] of viceKeysSpots) {
     if (isScenicRoadAt(bx, bz, Math.max(bw, bd) * 0.55)) continue;
@@ -592,53 +844,67 @@ export function generateCityLayout() {
     buildings.push(obj);
   }
 
-  // Palmeiras costeiras + Árvores copadas urbanas nos parques, calçadas e nas outras cidades!
+  // Palmeiras costeiras + Árvores copadas nos boulevards amplos, parques e ilhas oceânicas!
   let palmStep = 0;
   for (let z = -440; z <= 440; z += 34) {
-    if (STREETS_Z.some(sz => Math.abs(z - sz) < 15)) continue;
+    if (STREETS_Z.some(sz => Math.abs(z - sz) < 18)) continue;
     palmStep += 1;
-    palms.push({ x: 313, z, scale: 0.95 + rand() * 0.3 });
-    palms.push({ x: 287, z: z + 8, scale: 0.9 + rand() * 0.25 });
+    palms.push({ x: 315, z, scale: 0.95 + rand() * 0.3 });
+    palms.push({ x: 285, z: z + 8, scale: 0.9 + rand() * 0.25 });
     palms.push({ x: 350, z: z - 6, scale: 1.0 + rand() * 0.35 });
+    // Canteiros centrais arborizados das Avenidas Amplas (-240 e +40)!
+    if (z < -120 || z > -10) palms.push({ x: -240, z, scale: 0.92 + rand() * 0.2 });
+    if (z < -435 || z > -330) trees.push({ x: 40, z, scale: 0.92 + rand() * 0.25 });
+
     if (palmStep % 2 === 0) {
       trees.push({ x: 183, z: z + 6, scale: 0.95 + rand() * 0.35 });
-      trees.push({ x: 53, z: z - 6, scale: 1.0 + rand() * 0.3 });
       trees.push({ x: -103, z, scale: 0.9 + rand() * 0.3 });
     }
   }
-  // Palmeiras e árvores em Palm Bay e Vice Keys
   for (let i = 0; i < 24; i += 1) {
-    palms.push({ x: 80 + (i % 6) * 28, z: 610 + Math.floor(i / 6) * 44, scale: 1.0 + rand() * 0.3 });
-    trees.push({ x: -260 + (i % 6) * 72, z: -600 - Math.floor(i / 6) * 42, scale: 1.0 + rand() * 0.3 });
+    palms.push({ x: 80 + (i % 6) * 28, z: 650 + Math.floor(i / 6) * 44, scale: 1.0 + rand() * 0.3 });
+    trees.push({ x: -260 + (i % 6) * 72, z: -645 - Math.floor(i / 6) * 42, scale: 1.0 + rand() * 0.3 });
   }
-
-  // Postes de luz nas calçadas (iluminam a calçada e o asfalto à noite!)
-  for (const ax of AVENUES_X) {
-    for (let z = -420; z <= 420; z += 56) {
-      if (STREETS_Z.some(sz => Math.abs(z - sz) < 14)) continue;
-      streetlights.push({ x: ax + ROAD_WIDTH * 0.5 + 1.6, z, yaw: -Math.PI * 0.5 });
-      streetlights.push({ x: ax - ROAD_WIDTH * 0.5 - 1.6, z: z + 28, yaw: Math.PI * 0.5 });
+  // Palmeiras nas Ilhas Costeiras do Atlântico (para dar silhueta tropical linda vista da praia!)
+  for (const isl of OFFSHORE_ISLANDS) {
+    for (let k = 0; k < 10; k += 1) {
+      const ang = (k / 10) * Math.PI * 2;
+      palms.push({
+        x: isl.x + Math.cos(ang) * isl.rx * 0.45,
+        z: isl.z + Math.sin(ang) * isl.rz * 0.45,
+        scale: 1.35 + rand() * 0.35
+      });
     }
   }
-  // Postes nas pontes e no calçadão da praia
+
+  // Postes de luz nas calçadas das avenidas, ruas estreitas, pontes monumentais e aeroporto!
+  for (const ax of AVENUES_X) {
+    const hw = getAvenueWidth(ax) * 0.5 + 1.6;
+    for (let z = -420; z <= 420; z += 56) {
+      if (STREETS_Z.some(sz => Math.abs(z - sz) < 18)) continue;
+      streetlights.push({ x: ax + hw, z, yaw: -Math.PI * 0.5 });
+      streetlights.push({ x: ax - hw, z: z + 28, yaw: Math.PI * 0.5 });
+    }
+  }
   for (let z = -420; z <= 420; z += 64) {
     streetlights.push({ x: 342, z, yaw: 0 });
   }
   for (const br of INTERCITY_BRIDGES) {
-    for (let z = br.zMin + 15; z <= br.zMax - 15; z += 36) {
-      streetlights.push({ x: br.x + br.width * 0.5 + 1.2, z, yaw: -Math.PI * 0.5 });
+    if (!br.isEastWest) {
+      for (let z = br.zMin + 16; z <= br.zMax - 16; z += 34) {
+        streetlights.push({ x: br.x + br.width * 0.5 + 1.2, z, yaw: -Math.PI * 0.5 });
+        streetlights.push({ x: br.x - br.width * 0.5 - 1.2, z, yaw: Math.PI * 0.5 });
+      }
     }
   }
 
-  // Passarelas de madeira de acesso direto da Ocean Drive para a Areia de Vice Beach!
   for (const az of [-280, -60, 32, 140, 280]) {
     beachAccesses.push({ x: 344, z: az, width: 8.5, length: 24 });
   }
 
-  // Conjuntos de Praia em Vice Beach: Guarda-sol colorido + 2 Cadeiras Espreguiçadeiras voltadas para o mar!
   const umbrellaColors = ['#ff4fa3', '#00e5ff', '#ffd166', '#06d6a0', '#ff6b6b', '#9b6bff'];
   for (let z = -390; z <= 390; z += 34) {
-    if (Math.abs(z - (-140)) < 26) continue; // corredor livre do Píer da Roda-Gigante
+    if (Math.abs(z - (-140)) < 26) continue;
     beachSets.push({
       x: 398 + (rand() - 0.5) * 28,
       z: z + (rand() - 0.5) * 10,
@@ -647,7 +913,6 @@ export function generateCityLayout() {
     });
   }
 
-  // Quadras de Vôlei de Praia e Rodas de Altinha na areia!
   beachCourts.push(
     { x: 378, z: 18, kind: 'volleyball' },
     { x: 382, z: -72, kind: 'altinha' },

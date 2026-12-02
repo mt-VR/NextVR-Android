@@ -1,21 +1,25 @@
-// Construção 3D otimizada (60 FPS Mobile, InstancedMesh para zero travamento!) do Estado de Leonida:
-// - Três cidades conectadas por pontes estaiadas (Vice Leonida, Palm Bay City ao Norte e Ilha de Vice Keys ao Sul);
-// - Rodovias curvas e diagonais reais (`SCENIC_ROADS`) além das avenidas urbanas;
-// - Praia de Vice Beach realista: acesso aberto por passarelas, areia texturizada + areia molhada reflexiva,
-//   oceano turquesa com cáusticas em movimento, 3 faixas de ondas 3D quebrando na beira e pegadas na areia (`addFootprint`)!
-// - Vida na praia: guarda-sóis, cadeiras de sol, quadras de vôlei de praia com rede + bola voando e rodas de altinha!
-// - Roda-Gigante 3D real no Píer de Vice Beach ($70 para entrar na cabine e dar a volta panorâmica completa!);
-// - Banco Nacional de Leonida com interior caminhável (portas abertas, colunas, balcões e COFRE nos fundos!);
-// - Container marítimo especial aberto no Porto guardando o Corvette Stingray exclusivo;
-// - Postes de luz nas calçadas (`InstancedMesh`) que acendem automaticamente à noite e iluminam a rua!
-// - Suporte automático a `.glb` extras de árvore, palmeira e prédio enviados pelo usuário!
+// Construção 3D otimizada (60 FPS Mobile, InstancedMesh para zero travamento!) do Estado de Leonida — v0.7.0:
+// - OCEANO REALISTA: malha subdividida com ondas vértice a vértice animadas, cáusticas e 4 ondas 3D rolando/quebrando com espuma!
+// - ARQUIPÉLAGO no horizonte leste (ilhas com colinas, faróis girando, resorts, espuma na orla e veleiros balançando) — fim do "só água vazia"!
+// - Três cidades conectadas por GRANDES PONTES ESTAIADAS Monumentais (torres H-frame, estais em leque, guarda-neon e iluminação);
+// - Rodovias curvas e diagonais reais (`SCENIC_ROADS`) + 3 larguras de via: Avenidas AMPLAS com canteiro central, Normais e RUAS ESTREITAS/Becos!
+// - TÚNEIS rodoviários iluminados com portal de concreto, luzes âmbar internas e morro paisagístico por cima!
+// - TREM EXPRESSO METRORAIL em movimento com 2 ESTAÇÕES de trem caminháveis (plataformas, cobertura, bancos e letreiro)!
+// - AEROPORTO Internacional de Leonida (pista zebrada, jatos 3D, torre com radar girando, terminal entrável e avião voando no circuito!);
+// - LOJAS ENTRÁVEIS A PÉ (24/7 Vice Mart, Ammu-Nation, Neon Threads) com interior completo e balcão de compra!
+// - BANCO NACIONAL MONUMENTAL: pedra neoclássica texturizada, colunas, frontão, torre espelhada de vidro dourada e COFRE nos fundos!
+// - Píer de Vice Beach com Roda-Gigante 3D ($70), Container secreto do Corvette, Postes de luz noturnos e Pegadas na areia!
 
 import {
   THREE,
   buildingFacadeTexture,
   createRoadTexture,
   createSandTexture,
-  createOceanWaterTexture
+  createOceanWaterTexture,
+  createBankStoneTexture,
+  createMarbleFloorTexture,
+  createRunwayTexture,
+  makeCanvasTexture
 } from './engine.js';
 import { loadGlbOnce, resolveEnvironmentPropGlbs } from './glb-loader.js';
 import {
@@ -30,12 +34,50 @@ import {
   BRIDGE_ZS,
   INTERCITY_BRIDGES,
   SCENIC_ROADS,
+  NARROW_ROADS,
+  OFFSHORE_ISLANDS,
+  ROAD_TUNNELS,
+  AIRPORT_DATA,
+  TRAIN_LINE,
+  ENTERABLE_SHOPS,
   BANK_INTERIOR,
   CORVETTE_CONTAINER,
   FERRIS_WHEEL,
   POINTS_OF_INTEREST,
-  generateCityLayout
+  generateCityLayout,
+  getAvenueWidth,
+  getStreetWidth
 } from '../data/city.js';
+
+// Viga cilíndrica orientada entre dois pontos (estais das pontes, mastros, antenas!)
+function beamBetween(a, b, thickness, material, radialSegments = 6) {
+  const dir = new THREE.Vector3().subVectors(b, a);
+  const len = Math.max(0.001, dir.length());
+  const mesh = new THREE.Mesh(new THREE.CylinderGeometry(thickness, thickness, len, radialSegments), material);
+  mesh.position.copy(a).addScaledVector(dir, 0.5);
+  mesh.quaternion.setFromUnitVectors(new THREE.Vector3(0, 1, 0), dir.normalize());
+  return mesh;
+}
+
+// Placa de texto em canvas para letreiros neon e placas de estação/aeroporto!
+function makeSignTexture(text, { w = 512, h = 128, bg = '#070b14', fg = '#00f5d4', font = '900 64px Arial Black, sans-serif' } = {}) {
+  return makeCanvasTexture(w, h, (ctx, cw, ch) => {
+    ctx.fillStyle = bg;
+    ctx.fillRect(0, 0, cw, ch);
+    ctx.strokeStyle = fg;
+    ctx.lineWidth = 6;
+    ctx.strokeRect(8, 8, cw - 16, ch - 16);
+    ctx.shadowColor = fg;
+    ctx.shadowBlur = 26;
+    ctx.fillStyle = fg;
+    ctx.font = font;
+    ctx.textAlign = 'center';
+    ctx.textBaseline = 'middle';
+    ctx.fillText(text, cw * 0.5, ch * 0.54);
+    ctx.shadowBlur = 0;
+    ctx.fillText(text, cw * 0.5, ch * 0.54);
+  });
+}
 
 export function buildCityScene(scene, { shadows = false } = {}) {
   const root = new THREE.Group();
@@ -44,20 +86,24 @@ export function buildCityScene(scene, { shadows = false } = {}) {
   const layout = generateCityLayout();
   const colliders = []; // Caixas { minX, maxX, minZ, maxZ } para colisão rápida
 
-  // 1. Oceano Atlântico Cristalino + Cáusticas Animadas + Areia Molhada + 3 Ondas Quebrando!
+  // 1. OCEANO ATLÂNTICO REALISTA: malha densa com ondas vértice a vértice + cáusticas + reflexo especular intenso!
   const waterTex = createOceanWaterTexture();
-  const waterGeo = new THREE.PlaneGeometry(3400, 3400);
+  const waterGeo = new THREE.PlaneGeometry(3600, 3600, 80, 80);
   const waterMat = new THREE.MeshStandardMaterial({
     map: waterTex || null,
-    color: '#00a6d6',
-    roughness: 0.14,
-    metalness: 0.42,
-    envMapIntensity: 1.55
+    color: '#0a8db8',
+    roughness: 0.055,
+    metalness: 0.62,
+    envMapIntensity: 2.1,
+    transparent: true,
+    opacity: 0.97
   });
   const water = new THREE.Mesh(waterGeo, waterMat);
   water.rotation.x = -Math.PI / 2;
-  water.position.y = -0.32;
+  water.position.y = -0.62; // manter abaixo do topo do solo (y=0) mesmo na crista máxima!
   root.add(water);
+  // Guarda a posição original dos vértices para deslocar as ondas a cada frame!
+  const waterBasePositions = Float32Array.from(waterGeo.attributes.position.array);
 
   // Água rasa turquesa translúcida junto à arrebentação da praia
   const shallowMat = new THREE.MeshStandardMaterial({
@@ -112,6 +158,13 @@ export function buildCityScene(scene, { shadows = false } = {}) {
   keysGrassCore.position.set(145, -0.38, 688);
   root.add(keysGrassCore);
 
+  // PENÍNSULA DO AEROPORTO INTERNACIONAL DE LEONIDA (aterro a oeste de Downtown!)
+  const airportLandW = AIRPORT_DATA.landXMax - AIRPORT_DATA.landXMin;
+  const airportLandD = AIRPORT_DATA.landZMax - AIRPORT_DATA.landZMin;
+  const airportLand = new THREE.Mesh(new THREE.BoxGeometry(airportLandW, 0.8, airportLandD), grassMat);
+  airportLand.position.set((AIRPORT_DATA.landXMin + AIRPORT_DATA.landXMax) * 0.5, -0.4, (AIRPORT_DATA.landZMin + AIRPORT_DATA.landZMax) * 0.5);
+  root.add(airportLand);
+
   // Faixa de Areia Principal de Vice Beach (X = 344 até 462, nivelada suavemente para acesso livre!)
   const sandWidth = OCEAN_WATER_X - BEACH_SAND_X;
   const beachMesh = new THREE.Mesh(new THREE.BoxGeometry(sandWidth, 0.76, 976), sandMat);
@@ -125,33 +178,187 @@ export function buildCityScene(scene, { shadows = false } = {}) {
   wetSand.position.set(OCEAN_WATER_X - 4.2, 0.015, 0);
   root.add(wetSand);
 
-  // 3 Faixas de Ondas 3D rolantes + espuma branca chegando na areia!
+  // 2.5 ARQUIPÉLAGO OCEÂNICO NO HORIZONTE — adeus, "água atrás de água"!
+  const islandGrassMat = new THREE.MeshStandardMaterial({ color: '#2e6b4f', roughness: 0.88 });
+  const islandHillMat = new THREE.MeshStandardMaterial({ color: '#24503a', roughness: 0.92 });
+  const islandSandMat = new THREE.MeshStandardMaterial({ map: sandTex || null, color: '#efd9a4', roughness: 0.85 });
+  const foamRingMat = new THREE.MeshBasicMaterial({ color: '#eefcff', transparent: true, opacity: 0.6, depthWrite: false });
+  const lighthouseWhite = new THREE.MeshStandardMaterial({ color: '#f8f9fa', roughness: 0.55 });
+  const lighthouseRed = new THREE.MeshStandardMaterial({ color: '#d62828', roughness: 0.55 });
+  const lighthouseGlass = new THREE.MeshBasicMaterial({ color: '#ffe066' });
+  const resortMat = new THREE.MeshStandardMaterial({ color: '#fdf6ec', roughness: 0.5 });
+  const resortRoofMat = new THREE.MeshStandardMaterial({ color: '#e07a5f', roughness: 0.6 });
+  const poolGlowMat = new THREE.MeshBasicMaterial({ color: '#19e3c6' });
+  const lighthouseBeams = [];
+  const sailboats = [];
+
+  for (const isl of OFFSHORE_ISLANDS) {
+    const isleGroup = new THREE.Group();
+    isleGroup.position.set(isl.x, 0, isl.z);
+
+    // Orla de areia elíptica + espuma quebrando ao redor da ilha!
+    const sandDisc = new THREE.Mesh(new THREE.CylinderGeometry(1, 1.14, 2.1, 26), islandSandMat);
+    sandDisc.scale.set(isl.rx, 1, isl.rz);
+    sandDisc.position.y = -0.55;
+    isleGroup.add(sandDisc);
+    const foamRing = new THREE.Mesh(new THREE.RingGeometry(0.94, 1.13, 36), foamRingMat);
+    foamRing.rotation.x = -Math.PI / 2;
+    foamRing.scale.set(isl.rx, isl.rz, 1);
+    foamRing.position.y = 0.09;
+    isleGroup.add(foamRing);
+
+    // Domo/colina verde da ilha (quanto maior a altura declarada, mais monumental a colina!)
+    const domeH = Math.max(2.6, isl.height * 0.62);
+    const dome = new THREE.Mesh(new THREE.SphereGeometry(1, 22, 14, 0, Math.PI * 2, 0, Math.PI * 0.52), islandGrassMat);
+    dome.scale.set(isl.rx * 0.82, domeH, isl.rz * 0.82);
+    dome.position.y = 0.55;
+    isleGroup.add(dome);
+    const hill = new THREE.Mesh(new THREE.ConeGeometry(1, 1, 9), islandHillMat);
+    hill.scale.set(isl.rx * 0.42, isl.height, isl.rz * 0.42);
+    hill.position.set(isl.rx * 0.08, isl.height * 0.5 + 0.4, -isl.rz * 0.06);
+    isleGroup.add(hill);
+
+    // FAROIL com feixe de luz giratório (visto de Vice Beach à noite!)
+    if (isl.hasLighthouse) {
+      const lh = new THREE.Group();
+      const lhBaseY = isl.height + 0.4;
+      const towerH = 11.5;
+      const segH = towerH / 5;
+      for (let s = 0; s < 5; s += 1) {
+        const seg = new THREE.Mesh(new THREE.CylinderGeometry(1.5 - s * 0.14, 1.66 - s * 0.14, segH + 0.08, 12), s % 2 === 0 ? lighthouseRed : lighthouseWhite);
+        seg.position.y = lhBaseY + segH * (s + 0.5);
+        lh.add(seg);
+      }
+      const lhCap = new THREE.Mesh(new THREE.CylinderGeometry(1.15, 1.5, 1.15, 12), new THREE.MeshStandardMaterial({ color: '#1b1e27', roughness: 0.6 }));
+      lhCap.position.y = lhBaseY + towerH + 0.55;
+      const lhLamp = new THREE.Mesh(new THREE.SphereGeometry(0.95, 12, 8), lighthouseGlass);
+      lhLamp.position.y = lhBaseY + towerH + 1.45;
+      const lhRoof = new THREE.Mesh(new THREE.ConeGeometry(1.3, 1.6, 12), new THREE.MeshStandardMaterial({ color: '#d62828', roughness: 0.5 }));
+      lhRoof.position.y = lhBaseY + towerH + 2.6;
+      // Feixe de luz rotativo (dois cones opostos translúcidos)
+      const beamGroup = new THREE.Group();
+      beamGroup.position.y = lhBaseY + towerH + 1.45;
+      const beamMat = new THREE.MeshBasicMaterial({ color: '#fff7ae', transparent: true, opacity: 0.32, depthWrite: false, side: THREE.DoubleSide });
+      for (const side of [1, -1]) {
+        const beam = new THREE.Mesh(new THREE.ConeGeometry(2.6, 34, 10, 1, true), beamMat);
+        beam.rotation.z = side * (Math.PI / 2 + 0.06);
+        beam.position.x = side * 17;
+        beamGroup.add(beam);
+      }
+      lh.add(lhCap, lhLamp, lhRoof, beamGroup);
+      lh.position.set(-isl.rx * 0.28, 0, isl.rz * 0.22);
+      isleGroup.add(lh);
+      lighthouseBeams.push(beamGroup);
+    }
+
+    // RESORT TROPICAL com piscina turquesa de borda infinita!
+    if (isl.hasResort) {
+      const resort = new THREE.Group();
+      const resortHeights = [9, 14, 6.5];
+      const resortOffsets = [[-16, -8], [2, 6], [17, -14]];
+      for (let rIdx = 0; rIdx < 3; rIdx += 1) {
+        const rh = resortHeights[rIdx];
+        const tower = new THREE.Mesh(new THREE.BoxGeometry(9.5, rh, 8), resortMat);
+        tower.position.set(resortOffsets[rIdx][0], rh * 0.5 + domeH * 0.32, resortOffsets[rIdx][1]);
+        const roof = new THREE.Mesh(new THREE.BoxGeometry(10.2, 0.7, 8.7), resortRoofMat);
+        roof.position.set(resortOffsets[rIdx][0], rh + domeH * 0.32 + 0.35, resortOffsets[rIdx][1]);
+        resort.add(tower, roof);
+      }
+      const pool = new THREE.Mesh(new THREE.PlaneGeometry(12, 6.5), poolGlowMat);
+      pool.rotation.x = -Math.PI / 2;
+      pool.position.set(0, domeH * 0.34 + 0.06, -1);
+      resort.add(pool);
+      isleGroup.add(resort);
+    }
+    root.add(isleGroup);
+
+    // Veleiros balançando perto da ilha (casco + mastro + vela triangular!)
+    for (let b = 0; b < 2; b += 1) {
+      const boat = new THREE.Group();
+      const hull = new THREE.Mesh(new THREE.CylinderGeometry(0.75, 0.42, 4.6, 8, 1), new THREE.MeshStandardMaterial({ color: b === 0 ? '#8d6346' : '#f8f9fa', roughness: 0.6 }));
+      hull.rotation.x = Math.PI / 2;
+      hull.scale.set(1, 1, 0.55);
+      hull.position.y = 0.16;
+      const mast = new THREE.Mesh(new THREE.CylinderGeometry(0.08, 0.1, 4.6, 6), new THREE.MeshStandardMaterial({ color: '#5a4632' }));
+      mast.position.y = 2.4;
+      const sailShape = new THREE.Shape();
+      sailShape.moveTo(0, 0);
+      sailShape.lineTo(0, 3.9);
+      sailShape.lineTo(2.35, 0.25);
+      sailShape.closePath();
+      const sail = new THREE.Mesh(new THREE.ShapeGeometry(sailShape), new THREE.MeshBasicMaterial({ color: '#ffffff', side: THREE.DoubleSide }));
+      sail.position.set(0.12, 0.55, 0);
+      boat.add(hull, mast, sail);
+      const ang = (b * 2.4 + isl.z * 0.01) % (Math.PI * 2);
+      boat.position.set(isl.x + Math.cos(ang) * (isl.rx + 16 + b * 9), 0, isl.z + Math.sin(ang) * (isl.rz + 13 + b * 7));
+      boat.rotation.y = ang + 1.2;
+      root.add(boat);
+      sailboats.push({ group: boat, phase: ang * 3, baseYaw: boat.rotation.y });
+    }
+  }
+
+  // 2.6 SERRAS COSTEIRAS NO HORIZONTE DISTANTE (silhuetas azuis esmaecidas ao longe!)
+  const mountainMat = new THREE.MeshStandardMaterial({ color: '#1a2f42', roughness: 0.95, flatShading: true });
+  const mountainSpots = [
+    [1420, -760, 210, 260], [1550, -180, 260, 320], [1380, 330, 180, 240], [1520, 830, 230, 290], [1250, 1080, 200, 250]
+  ];
+  for (const [mx, mz, mRadius, mHeight] of mountainSpots) {
+    const mountain = new THREE.Mesh(new THREE.ConeGeometry(1, 1, 7), mountainMat);
+    mountain.scale.set(mRadius, mHeight, mRadius * 0.8);
+    mountain.position.set(mx, mHeight * 0.5 - 6, mz);
+    root.add(mountain);
+  }
+
+  // 4 Faixas de Ondas 3D rolantes/quebrando com espuma branca volumétrica + contrafluxo na beira d'água!
   const waveCrests = [];
   const waveBodyMat = new THREE.MeshStandardMaterial({
-    color: '#00b4d8',
-    roughness: 0.12,
-    metalness: 0.3,
+    color: '#0aa4cc',
+    roughness: 0.08,
+    metalness: 0.35,
     transparent: true,
-    opacity: 0.82
+    opacity: 0.9,
+    emissive: '#013b52',
+    emissiveIntensity: 0.35
+  });
+  const waveFaceMat = new THREE.MeshStandardMaterial({
+    color: '#5fd4e8',
+    roughness: 0.05,
+    metalness: 0.2,
+    transparent: true,
+    opacity: 0.72,
+    emissive: '#0b4b63',
+    emissiveIntensity: 0.6
   });
   const foamMat = new THREE.MeshBasicMaterial({
-    color: '#f1fcff',
+    color: '#f4feff',
     transparent: true,
-    opacity: 0.82
+    opacity: 0.85,
+    depthWrite: false
   });
 
-  for (let wIdx = 0; wIdx < 3; wIdx += 1) {
+  for (let wIdx = 0; wIdx < 4; wIdx += 1) {
     const wg = new THREE.Group();
-    const waveTube = new THREE.Mesh(new THREE.CylinderGeometry(0.42, 0.65, 970, 8), waveBodyMat);
+    // Corpo principal da onda: tubo cilíndrico achatado e alongado (cristas oceânicas!)
+    const waveTube = new THREE.Mesh(new THREE.CylinderGeometry(0.52, 0.78, 975, 12, 1), waveBodyMat);
     waveTube.rotation.x = Math.PI / 2;
-    waveTube.scale.set(1.8, 1, 0.62);
-    const foamStrip = new THREE.Mesh(new THREE.PlaneGeometry(4.6, 970), foamMat.clone());
+    waveTube.scale.set(2.1, 1, 0.58);
+    // Face côncava vítrea voltada para a praia (reflexo turquesa-esmeralda!)
+    const waveFace = new THREE.Mesh(new THREE.CylinderGeometry(0.62, 0.62, 975, 12, 1, true, Math.PI * 1.15, Math.PI * 0.7), waveFaceMat);
+    waveFace.rotation.x = Math.PI / 2;
+    waveFace.scale.set(1.9, 1, 0.55);
+    waveFace.position.set(0.55, 0.12, 0);
+    // Espuma quebrando na crista
+    const foamStrip = new THREE.Mesh(new THREE.PlaneGeometry(5.4, 975), foamMat.clone());
     foamStrip.rotation.x = -Math.PI / 2;
-    foamStrip.position.set(-1.8, 0.08, 0);
-    wg.add(waveTube, foamStrip);
-    wg.position.set(OCEAN_WATER_X + wIdx * 9, -0.04, 0);
+    foamStrip.position.set(-2.1, 0.1, 0);
+    // Borrifo branco acima da crista
+    const sprayStrip = new THREE.Mesh(new THREE.PlaneGeometry(2.1, 975), foamMat.clone());
+    sprayStrip.rotation.x = -Math.PI / 2;
+    sprayStrip.position.set(0.35, 0.34, 0);
+    wg.add(waveTube, waveFace, foamStrip, sprayStrip);
+    wg.position.set(OCEAN_WATER_X + 14 + wIdx * 10.5, -0.02, 0);
     root.add(wg);
-    waveCrests.push({ group: wg, foam: foamStrip, phaseOffset: (wIdx / 3) * Math.PI * 2 });
+    waveCrests.push({ group: wg, foam: foamStrip, spray: sprayStrip, phaseOffset: (wIdx / 4) * Math.PI * 2 });
   }
 
   // Calçadão rosa/pastel estilo Ocean Drive + Rampas largas de madeira até a areia!
@@ -285,85 +492,302 @@ export function buildCityScene(scene, { shadows = false } = {}) {
   const roadMatEW = new THREE.MeshStandardMaterial({ map: roadTexEW, color: '#ffffff', roughness: 0.82 });
   const asphaltDarkMat = new THREE.MeshStandardMaterial({ color: '#262936', roughness: 0.82 });
 
+  // 4. MALHA VIÁRIA COM 3 LARGURAS: Avenidas AMPLAS (28m, canteiro central), NORMAIS (18m) e RUAS ESTREITAS (9m)!
+  const medianMat = new THREE.MeshStandardMaterial({ color: '#3b6e52', roughness: 0.9 });
+  const medianCurbMat = new THREE.MeshStandardMaterial({ color: '#ced4da', roughness: 0.7 });
+  const medianStripeMat = new THREE.MeshBasicMaterial({ color: '#ffd166' });
+
   for (const ax of AVENUES_X) {
+    const axWidth = getAvenueWidth(ax);
+    const isWide = axWidth >= 24;
     const sidewalk = new THREE.Mesh(
-      new THREE.BoxGeometry(ROAD_WIDTH + SIDEWALK_WIDTH * 2, 0.14, 950),
+      new THREE.BoxGeometry(axWidth + SIDEWALK_WIDTH * 2, 0.14, 950),
       concreteMat
     );
     sidewalk.position.set(ax, 0.04, 0);
     root.add(sidewalk);
 
-    const road = new THREE.Mesh(new THREE.PlaneGeometry(ROAD_WIDTH, 945), roadMatNS);
-    road.rotation.x = -Math.PI / 2;
-    road.position.set(ax, 0.125, 0);
-    root.add(road);
+    if (isWide) {
+      // Avenida AMPLA: duas pistas separadas por CANTEIRO CENTRAL ajardinado com meio-fio e faixas amarelas!
+      const laneW = (axWidth - 3.6) * 0.5;
+      for (const side of [-1, 1]) {
+        const lane = new THREE.Mesh(new THREE.PlaneGeometry(laneW, 945), roadMatNS);
+        lane.rotation.x = -Math.PI / 2;
+        lane.position.set(ax + side * (3.6 * 0.5 + laneW * 0.5), 0.125, 0);
+        root.add(lane);
+      }
+      const median = new THREE.Mesh(new THREE.BoxGeometry(3.6, 0.3, 945), medianMat);
+      median.position.set(ax, 0.15, 0);
+      root.add(median);
+      for (const side of [-1, 1]) {
+        const curb = new THREE.Mesh(new THREE.BoxGeometry(0.42, 0.34, 945), medianCurbMat);
+        curb.position.set(ax + side * 1.85, 0.16, 0);
+        const yellowLine = new THREE.Mesh(new THREE.PlaneGeometry(0.28, 945), medianStripeMat);
+        yellowLine.rotation.x = -Math.PI / 2;
+        yellowLine.position.set(ax + side * 2.35, 0.132, 0);
+        root.add(curb, yellowLine);
+      }
+    } else {
+      const road = new THREE.Mesh(new THREE.PlaneGeometry(axWidth, 945), roadMatNS);
+      road.rotation.x = -Math.PI / 2;
+      road.position.set(ax, 0.125, 0);
+      root.add(road);
+    }
   }
 
   for (const sz of STREETS_Z) {
+    const szWidth = getStreetWidth(sz);
     const hasBridge = BRIDGE_ZS.includes(sz);
     if (hasBridge) {
       const len = 335 - (-455);
       const cx = (-455 + 335) * 0.5;
-      const road = new THREE.Mesh(new THREE.PlaneGeometry(len, ROAD_WIDTH), roadMatEW);
+      const road = new THREE.Mesh(new THREE.PlaneGeometry(len, szWidth), roadMatEW);
       road.rotation.x = -Math.PI / 2;
       road.position.set(cx, 0.135, sz);
       root.add(road);
 
       const bridgeLen = CANAL_MAX_X - CANAL_MIN_X + 16;
       const bridgeCx = (CANAL_MIN_X + CANAL_MAX_X) * 0.5;
-      const bridgeDeck = new THREE.Mesh(new THREE.BoxGeometry(bridgeLen, 0.8, ROAD_WIDTH + 6), concreteMat);
+      const bridgeDeck = new THREE.Mesh(new THREE.BoxGeometry(bridgeLen, 0.8, szWidth + 6), concreteMat);
       bridgeDeck.position.set(bridgeCx, -0.18, sz);
       root.add(bridgeDeck);
 
       const railMat = new THREE.MeshBasicMaterial({ color: sz === 0 ? '#ff2a85' : '#00f5d4' });
       for (const side of [-1, 1]) {
         const rail = new THREE.Mesh(new THREE.BoxGeometry(bridgeLen, 1.35, 0.6), railMat);
-        rail.position.set(bridgeCx, 0.82, sz + side * (ROAD_WIDTH * 0.5 + 2.2));
+        rail.position.set(bridgeCx, 0.82, sz + side * (szWidth * 0.5 + 2.2));
         root.add(rail);
+      }
+    } else if (szWidth >= 24) {
+      // Rua Leste-Oeste AMPLA (eixo monumental): canteiro central ajardinado também!
+      const eastLen = 335 - (-116);
+      const westLen = -190 - (-455);
+      const laneW = (szWidth - 3.6) * 0.5;
+      for (const seg of [[-116, 335], [-455, -190]]) {
+        const segLen = seg[1] - seg[0];
+        const segCx = (seg[0] + seg[1]) * 0.5;
+        for (const side of [-1, 1]) {
+          const lane = new THREE.Mesh(new THREE.PlaneGeometry(segLen, laneW), roadMatEW);
+          lane.rotation.x = -Math.PI / 2;
+          lane.position.set(segCx, 0.128, sz + side * (3.6 * 0.5 + laneW * 0.5));
+          root.add(lane);
+        }
+        const medianEW = new THREE.Mesh(new THREE.BoxGeometry(segLen, 0.28, 3.6), medianMat);
+        medianEW.position.set(segCx, 0.155, sz);
+        root.add(medianEW);
+        for (const side of [-1, 1]) {
+          const guardLine = new THREE.Mesh(new THREE.PlaneGeometry(segLen, 0.26), medianStripeMat);
+          guardLine.rotation.x = -Math.PI / 2;
+          guardLine.position.set(segCx, 0.135, sz + side * 2.32);
+          root.add(guardLine);
+        }
       }
     } else {
       const eastLen = 335 - (-116);
-      const eastRoad = new THREE.Mesh(new THREE.PlaneGeometry(eastLen, ROAD_WIDTH), roadMatEW);
+      const eastRoad = new THREE.Mesh(new THREE.PlaneGeometry(eastLen, szWidth), roadMatEW);
       eastRoad.rotation.x = -Math.PI / 2;
       eastRoad.position.set((-116 + 335) * 0.5, 0.13, sz);
       root.add(eastRoad);
 
       const westLen = -190 - (-455);
-      const westRoad = new THREE.Mesh(new THREE.PlaneGeometry(westLen, ROAD_WIDTH), roadMatEW);
+      const westRoad = new THREE.Mesh(new THREE.PlaneGeometry(westLen, szWidth), roadMatEW);
       westRoad.rotation.x = -Math.PI / 2;
       westRoad.position.set((-455 + -190) * 0.5, 0.13, sz);
       root.add(westRoad);
     }
   }
 
-  // Pontes Estaiadas Monumentais ligando Vice Leonida a Palm Bay City (Norte) e Vice Keys (Sul)!
+  // RUAS ESTREITAS E BECOS URBANOS (9m — asfalto escuro sem calçada, atalhos de fuga!)
+  const narrowRoadMat = new THREE.MeshStandardMaterial({ color: '#1e212b', roughness: 0.88 });
+  const narrowLineMat = new THREE.MeshBasicMaterial({ color: '#e9ecef' });
+  for (const nr of NARROW_ROADS) {
+    if (nr.axis === 'z') {
+      const len = nr.zMax - nr.zMin;
+      const alley = new THREE.Mesh(new THREE.PlaneGeometry(nr.width, len), narrowRoadMat);
+      alley.rotation.x = -Math.PI / 2;
+      alley.position.set(nr.x, 0.118, (nr.zMin + nr.zMax) * 0.5);
+      root.add(alley);
+      const dashCount = Math.floor(len / 9);
+      for (let d = 0; d < dashCount; d += 1) {
+        const dash = new THREE.Mesh(new THREE.PlaneGeometry(0.24, 2.6), narrowLineMat);
+        dash.rotation.x = -Math.PI / 2;
+        dash.position.set(nr.x, 0.126, nr.zMin + 6 + d * 9);
+        root.add(dash);
+      }
+    } else {
+      const len = nr.xMax - nr.xMin;
+      const alley = new THREE.Mesh(new THREE.PlaneGeometry(len, nr.width), narrowRoadMat);
+      alley.rotation.x = -Math.PI / 2;
+      alley.position.set((nr.xMin + nr.xMax) * 0.5, 0.118, nr.z);
+      root.add(alley);
+      const dashCount = Math.floor(len / 9);
+      for (let d = 0; d < dashCount; d += 1) {
+        const dash = new THREE.Mesh(new THREE.PlaneGeometry(2.6, 0.24), narrowLineMat);
+        dash.rotation.x = -Math.PI / 2;
+        dash.position.set(nr.xMin + 6 + d * 9, 0.126, nr.z);
+        root.add(dash);
+      }
+    }
+  }
+
+  // GRANDES PONTES ESTAIADAS MONUMENTAIS INTERLIGANDO AS 3 CIDADES
+  // Torres H-frame altíssimas + estais em leque, vigas de concreto, guarda-neon e iluminação de ponte!
+  const pylonMat = new THREE.MeshStandardMaterial({ color: '#eef1f5', roughness: 0.42, metalness: 0.22 });
+  const trussMat = new THREE.MeshStandardMaterial({ color: '#495057', roughness: 0.5, metalness: 0.6 });
+
   for (const br of INTERCITY_BRIDGES) {
-    const bLen = br.zMax - br.zMin + 12;
-    const bCz = (br.zMin + br.zMax) * 0.5;
-    const deck = new THREE.Mesh(new THREE.BoxGeometry(br.width + 6, 0.9, bLen), concreteMat);
-    deck.position.set(br.x, -0.22, bCz);
-    const roadSurface = new THREE.Mesh(new THREE.PlaneGeometry(br.width, bLen), roadMatNS);
+    const horiz = !!br.isEastWest; // Ponte Leste-Oeste (Viaduto do Aeroporto)
+    const bLen = horiz ? (br.xMax - br.xMin + 14) : (br.zMax - br.zMin + 14);
+    const bCz = horiz ? br.z : (br.zMin + br.zMax) * 0.5;
+    const bCx = horiz ? (br.xMin + br.xMax) * 0.5 : br.x;
+    const pylonH = br.pylonHeight || 42;
+    const cableMat = new THREE.MeshBasicMaterial({ color: br.color });
+    const acrossSigns = [-1, 1];
+
+    // Tabuleiro + pista + longarinas laterais metálicas
+    const deckGeo = horiz ? new THREE.BoxGeometry(bLen, 1.15, br.width + 6) : new THREE.BoxGeometry(br.width + 6, 1.15, bLen);
+    const deck = new THREE.Mesh(deckGeo, concreteMat);
+    deck.position.set(bCx, -0.18, bCz);
+    const roadSurface = new THREE.Mesh(
+      horiz ? new THREE.PlaneGeometry(bLen, br.width) : new THREE.PlaneGeometry(br.width, bLen),
+      horiz ? roadMatEW : roadMatNS
+    );
     roadSurface.rotation.x = -Math.PI / 2;
-    roadSurface.position.set(br.x, 0.25, bCz);
+    roadSurface.position.set(bCx, 0.43, bCz);
     root.add(deck, roadSurface);
 
-    // Torres estaiadas ("H-Pylons") e cabos luminosos!
-    const pylonMat = new THREE.MeshStandardMaterial({ color: '#e9ecef', roughness: 0.5 });
-    const cableMat = new THREE.MeshBasicMaterial({ color: br.color });
-    for (const zTower of [bCz - bLen * 0.24, bCz + bLen * 0.24]) {
-      for (const side of [-1, 1]) {
-        const tower = new THREE.Mesh(new THREE.BoxGeometry(1.8, 24, 2.2), pylonMat);
-        tower.position.set(br.x + side * (br.width * 0.5 + 1.8), 11.5, zTower);
-        root.add(tower);
-      }
-      const crossBeam = new THREE.Mesh(new THREE.BoxGeometry(br.width + 5.5, 1.6, 2.0), cableMat);
-      crossBeam.position.set(br.x, 21.5, zTower);
-      root.add(crossBeam);
+    // Longarinas + guarda-corpos em neon cor da ponte
+    for (const side of acrossSigns) {
+      const truss = new THREE.Mesh(
+        horiz ? new THREE.BoxGeometry(bLen, 1.5, 0.55) : new THREE.BoxGeometry(0.55, 1.5, bLen),
+        trussMat
+      );
+      truss.position.set(
+        horiz ? bCx : bCx + side * (br.width * 0.5 + 0.4),
+        1.05,
+        horiz ? bCz + side * (br.width * 0.5 + 0.4) : bCz
+      );
+      const guard = new THREE.Mesh(
+        horiz ? new THREE.BoxGeometry(bLen, 0.5, 0.42) : new THREE.BoxGeometry(0.42, 0.5, bLen),
+        cableMat
+      );
+      guard.position.set(
+        horiz ? bCx : bCx + side * (br.width * 0.5 + 2.6),
+        1.95,
+        horiz ? bCz + side * (br.width * 0.5 + 2.6) : bCz
+      );
+      const guardNeon = new THREE.Mesh(
+        horiz ? new THREE.BoxGeometry(bLen, 0.16, 0.2) : new THREE.BoxGeometry(0.2, 0.16, bLen),
+        cableMat
+      );
+      guardNeon.position.set(
+        horiz ? bCx : bCx + side * (br.width * 0.5 + 2.6),
+        2.28,
+        horiz ? bCz + side * (br.width * 0.5 + 2.6) : bCz
+      );
+      root.add(truss, guard, guardNeon);
     }
-    for (const side of [-1, 1]) {
-      const guard = new THREE.Mesh(new THREE.BoxGeometry(0.65, 1.3, bLen), cableMat);
-      guard.position.set(br.x + side * (br.width * 0.5 + 2.2), 0.9, bCz);
-      root.add(guard);
+
+    // Duas TORRES H-FRAME gigantes com vigas de contraventamento e neon no topo!
+    const towerOffsets = [-bLen * 0.24, bLen * 0.24];
+    const stays = []; // {ax,ay,az, bx,by,bz} para InstancedMesh
+    for (const towerAlong of towerOffsets) {
+      const tAlong = towerAlong; // relativo ao centro do vão
+      const tWorld = (off, across) => horiz
+        ? [bCx + tAlong + off, across] : [bCx + across, bCz + tAlong + off];
+
+      for (const side of acrossSigns) {
+        const acrossOff = side * (br.width * 0.5 + 2.45);
+        const [colX, colZ] = tWorld(0, acrossOff);
+        const column = new THREE.Mesh(new THREE.BoxGeometry(2.5, pylonH, 3.1), pylonMat);
+        column.position.set(colX, pylonH * 0.5 + 0.4, colZ);
+        root.add(column);
+        // Capitel neon no topo da coluna
+        const cap = new THREE.Mesh(new THREE.BoxGeometry(3.0, 0.7, 3.6), cableMat);
+        cap.position.set(colX, pylonH + 0.75, colZ);
+        root.add(cap);
+        // Colisor da coluna para Rafael não atravessar
+        colliders.push(horiz
+          ? { minX: colX - 1.4, maxX: colX + 1.4, minZ: colZ - 1.7, maxZ: colZ + 1.7, height: pylonH }
+          : { minX: colX - 1.4, maxX: colX + 1.4, minZ: colZ - 1.7, maxZ: colZ + 1.7, height: pylonH });
+      }
+      // Vigas de contraventamento (H-frame): uma acima do tabuleiro, uma no topo!
+      const [midBeamX, midBeamZ] = tWorld(0, 0);
+      const midBeam = new THREE.Mesh(
+        horiz ? new THREE.BoxGeometry(3.1, 2.1, br.width + 9.4) : new THREE.BoxGeometry(br.width + 9.4, 2.1, 3.1),
+        pylonMat
+      );
+      midBeam.position.set(midBeamX, pylonH * 0.52, midBeamZ);
+      const topBeam = new THREE.Mesh(
+        horiz ? new THREE.BoxGeometry(2.6, 2.6, br.width + 10.2) : new THREE.BoxGeometry(br.width + 10.2, 2.6, 2.6),
+        cableMat
+      );
+      topBeam.position.set(midBeamX, pylonH * 0.88, midBeamZ);
+      root.add(midBeam, topBeam);
+
+      // ESTAIS EM LEQUE: do topo da torre até o tabuleiro dos dois lados (cada lado do vão!)
+      for (const side of acrossSigns) {
+        const acrossOff = side * (br.width * 0.5 + 2.45);
+        const [topX, topZ] = tWorld(0, acrossOff);
+        const topY = pylonH - 0.4;
+        const fanStep = (bLen * 0.5 - 5) / 5;
+        for (const dir of [-1, 1]) {
+          for (let k = 1; k <= 5; k += 1) {
+            const attach = 4 + k * fanStep;
+            const [ax2, az2] = tWorld(dir * attach, acrossOff * 0.62);
+            stays.push({ ax: topX, ay: topY, az: topZ, bx: ax2, by: 1.35, bz: az2 });
+          }
+        }
+      }
+    }
+
+    // Estalhos como InstancedMesh (uma única draw call por ponte!)
+    const stayGeo = new THREE.CylinderGeometry(0.09, 0.09, 1, 5);
+    const stayInst = new THREE.InstancedMesh(stayGeo, cableMat, stays.length);
+    const dummyStay = new THREE.Object3D();
+    const upVec = new THREE.Vector3(0, 1, 0);
+    const stayA = new THREE.Vector3();
+    const stayB = new THREE.Vector3();
+    stays.forEach((s, i) => {
+      stayA.set(s.ax, s.ay, s.az);
+      stayB.set(s.bx, s.by, s.bz);
+      const dirVec = new THREE.Vector3().subVectors(stayB, stayA);
+      const len = dirVec.length();
+      dummyStay.position.copy(stayA).addScaledVector(dirVec, 0.5);
+      dummyStay.quaternion.setFromUnitVectors(upVec, dirVec.normalize());
+      dummyStay.scale.set(1, len, 1);
+      dummyStay.updateMatrix();
+      stayInst.setMatrixAt(i, dummyStay.matrix);
+    });
+    root.add(stayInst);
+
+    // Luzes de iluminação do tabuleiro (bico de luz a cada 12m nos dois lados)
+    const lightEvery = 12;
+    const lightCount = Math.floor(bLen / lightEvery) * 2;
+    const lampGeo = new THREE.SphereGeometry(0.32, 6, 5);
+    const lampInst = new THREE.InstancedMesh(lampGeo, new THREE.MeshBasicMaterial({ color: '#fff3c4' }), lightCount);
+    let lampIdx = 0;
+    for (let li = 0; li < Math.floor(bLen / lightEvery); li += 1) {
+      const alongPos = -bLen * 0.5 + 6 + li * lightEvery;
+      for (const side of acrossSigns) {
+        const acrossOff = side * (br.width * 0.5 + 0.4);
+        if (horiz) dummyStay.position.set(bCx + alongPos, 1.9, bCz + acrossOff);
+        else dummyStay.position.set(bCx + acrossOff, 1.9, bCz + alongPos);
+        dummyStay.rotation.set(0, 0, 0);
+        dummyStay.scale.set(1, 1, 1);
+        dummyStay.updateMatrix();
+        lampInst.setMatrixAt(lampIdx, dummyStay.matrix);
+        lampIdx += 1;
+      }
+    }
+    root.add(lampInst);
+
+    // Faróis vermelhos de aviação no topo das torres
+    for (const towerAlong of towerOffsets) {
+      const [topX, topZ] = horiz ? [bCx + towerAlong, bCz] : [bCx, bCz + towerAlong];
+      const beacon = new THREE.Mesh(new THREE.SphereGeometry(0.42, 8, 6), new THREE.MeshBasicMaterial({ color: '#ff3b3b' }));
+      beacon.position.set(topX, pylonH + 1.6, topZ);
+      root.add(beacon);
     }
   }
 
@@ -422,10 +846,12 @@ export function buildCityScene(scene, { shadows = false } = {}) {
   }
   root.add(interInst);
 
-  // 5. BANCO NACIONAL DE LEONIDA (Interior 3D real em que entramos a pé e roubamos o Cofre -> 6 Estrelas!)
+  // 5. BANCO NACIONAL DE LEONIDA MONUMENTAL (pedra neoclássica texturizada, colunas, frontão e TORRE de vidro espelhada!)
   const bankGroup = new THREE.Group();
-  const marbleMat = new THREE.MeshStandardMaterial({ color: '#f2efe9', roughness: 0.45, metalness: 0.12 });
-  const marbleFloorMat = new THREE.MeshStandardMaterial({ color: '#d8e2dc', roughness: 0.25, metalness: 0.25 });
+  const bankStoneTex = createBankStoneTexture();
+  const marbleFloorTex = createMarbleFloorTexture();
+  const marbleMat = new THREE.MeshStandardMaterial({ map: bankStoneTex || null, color: '#ffffff', roughness: 0.5, metalness: 0.14 });
+  const marbleFloorMat = new THREE.MeshStandardMaterial({ map: marbleFloorTex || null, color: '#ffffff', roughness: 0.18, metalness: 0.42, envMapIntensity: 1.4 });
   const goldVaultMat = new THREE.MeshStandardMaterial({ color: '#ffd166', roughness: 0.22, metalness: 0.85 });
   const steelVaultMat = new THREE.MeshStandardMaterial({ color: '#495057', roughness: 0.32, metalness: 0.82 });
   const cashGreenMat = new THREE.MeshStandardMaterial({ color: '#2b9348', roughness: 0.7 });
@@ -468,18 +894,87 @@ export function buildCityScene(scene, { shadows = false } = {}) {
   frontRight.position.set(bxMax, bh * 0.5, bzMax - frontWingLen * 0.5);
   colliders.push({ minX: bxMax - 0.8, maxX: bxMax + 0.8, minZ: bzMax - frontWingLen, maxZ: bzMax, height: bh });
 
-  // Verga superior + Letreiro Dourado "BANCO NACIONAL DE LEONIDA" + 4 Colunas Clássicas na entrada!
+  // Verga superior + FRIEZE DOURADO "BANCO NACIONAL DE LEONIDA" + escadaria e tapete vermelho!
   const lintel = new THREE.Mesh(new THREE.BoxGeometry(wallThick * 1.3, 3.2, 10.6), marbleMat);
   lintel.position.set(bxMax, bh - 1.6, BANK_INTERIOR.centerZ);
-  const bankSign = new THREE.Mesh(new THREE.BoxGeometry(0.6, 1.4, 18), new THREE.MeshBasicMaterial({ color: '#ffd166' }));
-  bankSign.position.set(bxMax + 0.9, bh + 0.2, BANK_INTERIOR.centerZ);
-  bankGroup.add(wallNorth, wallSouth, wallWest, frontLeft, frontRight, lintel, bankSign);
+  const friezeTex = makeSignTexture('BANCO NACIONAL DE LEONIDA', { w: 1024, h: 96, fg: '#ffd166', bg: '#141109', font: '900 52px Georgia, serif' });
+  const frieze = friezeTex
+    ? new THREE.Mesh(new THREE.PlaneGeometry(24, 2.3), new THREE.MeshBasicMaterial({ map: friezeTex }))
+    : new THREE.Mesh(new THREE.BoxGeometry(0.4, 1.4, 18), new THREE.MeshBasicMaterial({ color: '#ffd166' }));
+  frieze.position.set(bxMax + 0.95, bh - 1.55, BANK_INTERIOR.centerZ);
+  if (friezeTex) frieze.rotation.y = Math.PI / 2;
+  bankGroup.add(wallNorth, wallSouth, wallWest, frontLeft, frontRight, lintel, frieze);
 
-  const colGeo = new THREE.CylinderGeometry(0.55, 0.65, bh, 12);
-  for (const czCol of [-76, -70.8, -59.2, -54]) {
+  // Escadaria monumental na frente + tapete vermelho até a porta!
+  const stairSteps = [
+    { offset: 1.1, width: 16, height: 0.42 },
+    { offset: 2.5, width: 13, height: 0.26 },
+    { offset: 3.8, width: 10, height: 0.13 }
+  ];
+  for (const step of stairSteps) {
+    const stepMesh = new THREE.Mesh(new THREE.BoxGeometry(2.1, step.height, step.width), marbleMat);
+    stepMesh.position.set(bxMax + step.offset, step.height * 0.5, BANK_INTERIOR.centerZ);
+    bankGroup.add(stepMesh);
+  }
+  const redCarpet = new THREE.Mesh(new THREE.PlaneGeometry(9.5, 5.4), new THREE.MeshStandardMaterial({ color: '#8d0801', roughness: 0.85 }));
+  redCarpet.rotation.x = -Math.PI / 2;
+  redCarpet.position.set(bxMax + 8.1, 0.02, BANK_INTERIOR.centerZ);
+  bankGroup.add(redCarpet);
+
+  // 6 COLUNAS CORÍNTIAS colossais (fuste estriado + capitel duplo + base) flanqueando a porta!
+  const colGeo = new THREE.CylinderGeometry(0.6, 0.74, bh * 0.9, 14);
+  const capGeo = new THREE.BoxGeometry(1.75, 0.62, 1.75);
+  const baseGeo = new THREE.BoxGeometry(1.7, 0.5, 1.7);
+  for (const czCol of [-77.6, -72.4, -57.6, -52.4]) {
     const col = new THREE.Mesh(colGeo, marbleMat);
-    col.position.set(bxMax + 1.8, bh * 0.5, czCol);
-    bankGroup.add(col);
+    col.position.set(bxMax + 2.1, bh * 0.45, czCol);
+    const capital = new THREE.Mesh(capGeo, marbleMat);
+    capital.position.set(bxMax + 2.1, bh * 0.9 + 0.3, czCol);
+    const colBase = new THREE.Mesh(baseGeo, marbleMat);
+    colBase.position.set(bxMax + 2.1, 0.25, czCol);
+    bankGroup.add(col, capital, colBase);
+  }
+
+  // FRONTÃO TRIANGULAR clássico acima da entrada (extrusão do triângulo neoclássico)!
+  const pedimentShape = new THREE.Shape();
+  pedimentShape.moveTo(-19, 0);
+  pedimentShape.lineTo(19, 0);
+  pedimentShape.lineTo(0, 5.6);
+  pedimentShape.closePath();
+  const pedimentGeo = new THREE.ExtrudeGeometry(pedimentShape, { depth: 2.3, bevelEnabled: false });
+  pedimentGeo.rotateY(Math.PI / 2);
+  const pediment = new THREE.Mesh(pedimentGeo, marbleMat);
+  pediment.position.set(bxMax + 1.05, bh + 1.15, BANK_INTERIOR.centerZ);
+  bankGroup.add(pediment);
+  // Disco solar dourado no centro do frontão
+  const sunDisc = new THREE.Mesh(new THREE.CylinderGeometry(1.55, 1.55, 0.35, 18), goldVaultMat);
+  sunDisc.rotation.z = Math.PI / 2;
+  sunDisc.position.set(bxMax + 2.35, bh + 2.6, BANK_INTERIOR.centerZ);
+  bankGroup.add(sunDisc);
+
+  // TORRE CORPORATIVA DE VIDRO ESPELHADO erguendo-se acima do pódio de granito (skyline de Leônida!)
+  const towerHeight = BANK_INTERIOR.towerHeight || 42;
+  const bankTowerTex = buildingFacadeTexture({ wall: '#121c2e', accent: '#24344f', neon: '#ffd166', style: 'skyscraper' });
+  const bankTowerMat = new THREE.MeshStandardMaterial({ map: bankTowerTex || null, color: '#9db8d6', roughness: 0.16, metalness: 0.78, envMapIntensity: 1.7 });
+  const towerBody = new THREE.Mesh(new THREE.BoxGeometry(30, towerHeight, 22), bankTowerMat);
+  towerBody.position.set(BANK_INTERIOR.centerX, bh + 1.2 + towerHeight * 0.5, BANK_INTERIOR.centerZ);
+  bankGroup.add(towerBody);
+  const towerSetback = new THREE.Mesh(new THREE.BoxGeometry(21, 9, 15), bankTowerMat);
+  towerSetback.position.set(BANK_INTERIOR.centerX, bh + 1.2 + towerHeight + 4.5, BANK_INTERIOR.centerZ);
+  bankGroup.add(towerSetback);
+  // Antena dourada + farol de aviação no topo (blink na tickCity!)
+  const antenna = new THREE.Mesh(new THREE.CylinderGeometry(0.32, 0.55, 10.5, 8), goldVaultMat);
+  antenna.position.set(BANK_INTERIOR.centerX, bh + 1.2 + towerHeight + 9 + 4.5, BANK_INTERIOR.centerZ);
+  const bankBeacon = new THREE.Mesh(new THREE.SphereGeometry(0.55, 10, 8), new THREE.MeshBasicMaterial({ color: '#ff3b3b' }));
+  bankBeacon.position.set(BANK_INTERIOR.centerX, bh + 1.2 + towerHeight + 9 + 9.9, BANK_INTERIOR.centerZ);
+  bankGroup.add(antenna, bankBeacon);
+
+  // Lustres de cristal no saguão do banco (brilho quente sobre o mármore!)
+  const chandelierMat = new THREE.MeshStandardMaterial({ color: '#fff3c4', emissive: '#ffd166', emissiveIntensity: 1.6, roughness: 0.3 });
+  for (const chandZ of [BANK_INTERIOR.centerZ - 9, BANK_INTERIOR.centerZ + 9]) {
+    const chandelier = new THREE.Mesh(new THREE.IcosahedronGeometry(0.85, 0), chandelierMat);
+    chandelier.position.set(BANK_INTERIOR.centerX, bh - 1.5, chandZ);
+    bankGroup.add(chandelier);
   }
 
   // Balcões de atendimento internos (nas laterais para deixar corredor livre até o cofre!)
@@ -572,6 +1067,732 @@ export function buildCityScene(scene, { shadows = false } = {}) {
     { minX: CORVETTE_CONTAINER.x + cw * 0.5 - 0.3, maxX: CORVETTE_CONTAINER.x + cw * 0.5 + 0.3, minZ: CORVETTE_CONTAINER.z - cl * 0.5, maxZ: CORVETTE_CONTAINER.z + cl * 0.5, height: ch },
     { minX: CORVETTE_CONTAINER.x - cw * 0.5, maxX: CORVETTE_CONTAINER.x + cw * 0.5, minZ: CORVETTE_CONTAINER.z - cl * 0.5 - 0.3, maxZ: CORVETTE_CONTAINER.z - cl * 0.5 + 0.3, height: ch }
   );
+
+  // 6.5 TÚNEIS RODOVIÁRIOS ILUMINADOS (portal de concreto + arco, luzes âmbar e morro paisagístico por cima!)
+  const tunnelConcrete = new THREE.MeshStandardMaterial({ color: '#8f96a3', roughness: 0.72 });
+  const tunnelDarkMat = new THREE.MeshStandardMaterial({ color: '#20242e', roughness: 0.95, side: THREE.BackSide });
+  const tunnelLightMat = new THREE.MeshBasicMaterial({ color: '#ffc46b' });
+  const tunnelHillMat = new THREE.MeshStandardMaterial({ color: '#3b6e52', roughness: 0.9 });
+  const tunnelTreeMat = new THREE.MeshStandardMaterial({ color: '#2d936c', roughness: 0.75 });
+
+  for (const tn of ROAD_TUNNELS) {
+    const tLen = tn.zMax - tn.zMin;
+    const tCz = (tn.zMin + tn.zMax) * 0.5;
+    const tTop = tn.height;
+
+    // Interior escuro do túnel (box aberto dos dois lados)
+    const inner = new THREE.Mesh(new THREE.BoxGeometry(tn.width, tTop, tLen), tunnelDarkMat);
+    inner.position.set(tn.x, tTop * 0.5, tCz);
+    root.add(inner);
+
+    // Luzes âmbar do teto a cada 8 metros + fitas laterais guia!
+    const lightCount = Math.floor(tLen / 8);
+    for (let li = 0; li < lightCount; li += 1) {
+      const lz = tn.zMin + 4 + li * 8;
+      const ceilLight = new THREE.Mesh(new THREE.BoxGeometry(3.4, 0.16, 1.15), tunnelLightMat);
+      ceilLight.position.set(tn.x, tTop - 0.32, lz);
+      root.add(ceilLight);
+      for (const side of [-1, 1]) {
+        const wallStrip = new THREE.Mesh(new THREE.BoxGeometry(0.18, 0.3, 5.4), tunnelLightMat);
+        wallStrip.position.set(tn.x + side * (tn.width * 0.5 - 0.35), 1.15, lz);
+        root.add(wallStrip);
+      }
+    }
+
+    // Portais monumentais de concreto nas duas bocas + semicírculo do arco
+    for (const [portalZ, facing] of [[tn.zMin, -1], [tn.zMax, 1]]) {
+      for (const side of [-1, 1]) {
+        const pillar = new THREE.Mesh(new THREE.BoxGeometry(2.5, tTop + 3.6, 2.1), tunnelConcrete);
+        pillar.position.set(tn.x + side * (tn.width * 0.5 + 1.25), (tTop + 3.6) * 0.5, portalZ);
+        root.add(pillar);
+      }
+      const lintel = new THREE.Mesh(new THREE.BoxGeometry(tn.width + 7.2, 2.5, 2.3), tunnelConcrete);
+      lintel.position.set(tn.x, tTop + 1.25, portalZ);
+      root.add(lintel);
+      // Faixa neon âmbar sob a verga (iluminação de bocal do túnel!)
+      const archGlow = new THREE.Mesh(new THREE.BoxGeometry(tn.width + 2.4, 0.42, 0.34), tunnelLightMat);
+      archGlow.position.set(tn.x, tTop - 0.28, portalZ + facing * 0.9);
+      root.add(archGlow);
+      // Placa luminosa do túnel acima do portal (voltada para fora!)
+      const signTex = makeSignTexture(tn.name.toUpperCase(), { w: 640, h: 96, fg: '#ffc46b', bg: '#120d04', font: '900 46px Arial Black, sans-serif' });
+      if (signTex) {
+        const sign = new THREE.Mesh(new THREE.PlaneGeometry(tn.width * 0.88, 1.35), new THREE.MeshBasicMaterial({ map: signTex }));
+        sign.position.set(tn.x, tTop + 1.32, portalZ + facing * 1.22);
+        if (facing < 0) sign.rotation.y = Math.PI;
+        root.add(sign);
+      }
+    }
+
+    // MORRO PAISAGÍSTICO por cima do túnel (gramado + coqueiros e pinheiros!)
+    const mound = new THREE.Mesh(new THREE.SphereGeometry(1, 18, 12, 0, Math.PI * 2, 0, Math.PI * 0.5), tunnelHillMat);
+    mound.scale.set(tn.width * 0.92, tTop * 1.05, tLen * 0.6);
+    mound.position.set(tn.x, 0, tCz);
+    root.add(mound);
+    for (let k = 0; k < 6; k += 1) {
+      const ang = (k / 6) * Math.PI * 2 + 0.4;
+      const tree = new THREE.Mesh(new THREE.ConeGeometry(1.7, 4.6, 6), tunnelTreeMat);
+      tree.position.set(tn.x + Math.cos(ang) * tn.width * 0.55, tTop + 0.9 + (k % 2) * 0.8, tCz + Math.sin(ang) * tLen * 0.3);
+      root.add(tree);
+    }
+
+    // Colisores das paredes laterais (as bocas continuam abertas para carros e o Rafael!)
+    colliders.push(
+      { minX: tn.x - tn.width * 0.5 - 0.6, maxX: tn.x - tn.width * 0.5 + 0.7, minZ: tn.zMin, maxZ: tn.zMax, height: tTop },
+      { minX: tn.x + tn.width * 0.5 - 0.7, maxX: tn.x + tn.width * 0.5 + 0.6, minZ: tn.zMin, maxZ: tn.zMax, height: tTop }
+    );
+  }
+
+  // 6.6 LINHA DE TREM EXPRESSO METRORAIL + 2 ESTAÇÕES CAMINHÁVEIS!
+  const trackLen = TRAIN_LINE.zMax - TRAIN_LINE.zMin;
+  const trackCz = (TRAIN_LINE.zMin + TRAIN_LINE.zMax) * 0.5;
+  const trackX = TRAIN_LINE.trackX;
+
+  // Lastro + dormentes (InstancedMesh) + trilhos de aço gêmeos
+  const ballast = new THREE.Mesh(new THREE.BoxGeometry(7.4, 0.26, trackLen), new THREE.MeshStandardMaterial({ color: '#343a45', roughness: 0.95 }));
+  ballast.position.set(trackX, 0.13, trackCz);
+  root.add(ballast);
+  const sleeperGeo = new THREE.BoxGeometry(2.7, 0.14, 0.62);
+  const sleeperMat = new THREE.MeshStandardMaterial({ color: '#4a3b2a', roughness: 0.9 });
+  const sleeperCount = Math.floor(trackLen / 2.4);
+  const sleeperInst = new THREE.InstancedMesh(sleeperGeo, sleeperMat, sleeperCount);
+  const dummySleeper = new THREE.Object3D();
+  for (let sIdx = 0; sIdx < sleeperCount; sIdx += 1) {
+    dummySleeper.position.set(trackX, 0.3, TRAIN_LINE.zMin + 1.2 + sIdx * 2.4);
+    dummySleeper.rotation.set(0, 0, 0);
+    dummySleeper.scale.set(1, 1, 1);
+    dummySleeper.updateMatrix();
+    sleeperInst.setMatrixAt(sIdx, dummySleeper.matrix);
+  }
+  root.add(sleeperInst);
+  const railMat2 = new THREE.MeshStandardMaterial({ color: '#d5dae2', roughness: 0.25, metalness: 0.92 });
+  for (const railOff of [-1.06, 1.06]) {
+    const rail = new THREE.Mesh(new THREE.BoxGeometry(0.17, 0.16, trackLen), railMat2);
+    rail.position.set(trackX + railOff, 0.42, trackCz);
+    root.add(rail);
+  }
+  // Postes catenária a cada 26m
+  const catenaryMat = new THREE.MeshStandardMaterial({ color: '#2b2d42', roughness: 0.6, metalness: 0.5 });
+  const poleCount = Math.floor(trackLen / 26);
+  const catenaryInst = new THREE.InstancedMesh(new THREE.CylinderGeometry(0.13, 0.18, 6.4, 6), catenaryMat, poleCount);
+  for (let pIdx = 0; pIdx < poleCount; pIdx += 1) {
+    dummySleeper.position.set(trackX + 4.6, 3.2, TRAIN_LINE.zMin + 13 + pIdx * 26);
+    dummySleeper.rotation.set(0, 0, 0);
+    dummySleeper.scale.set(1, 1, 1);
+    dummySleeper.updateMatrix();
+    catenaryInst.setMatrixAt(pIdx, dummySleeper.matrix);
+  }
+  root.add(catenaryInst);
+
+  // ESTAÇÕES: plataformas duplas, cobertura com neon, bancos, letreiro luminoso e escadas!
+  const platformMat = new THREE.MeshStandardMaterial({ color: '#aeb4bf', roughness: 0.6 });
+  const platformEdgeMat = new THREE.MeshBasicMaterial({ color: '#ffd166' });
+  const canopyMat = new THREE.MeshStandardMaterial({ color: '#f2f4f8', roughness: 0.38, metalness: 0.35 });
+  const canopyNeonMat = new THREE.MeshBasicMaterial({ color: '#00f5d4' });
+  const benchMat = new THREE.MeshStandardMaterial({ color: '#5a4632', roughness: 0.8 });
+  const pillarMat = new THREE.MeshStandardMaterial({ color: '#e9ecef', roughness: 0.5 });
+
+  for (const st of TRAIN_LINE.stations) {
+    const stationGroup = new THREE.Group();
+    const halfLen = st.platformLength * 0.5;
+    for (const side of [-1, 1]) {
+      const platX = trackX + side * (2.5 + st.platformWidth * 0.5);
+      const platform = new THREE.Mesh(new THREE.BoxGeometry(st.platformWidth, 0.44, st.platformLength), platformMat);
+      platform.position.set(platX, 0.22, st.z);
+      stationGroup.add(platform);
+      const edge = new THREE.Mesh(new THREE.BoxGeometry(0.5, 0.06, st.platformLength), platformEdgeMat);
+      edge.position.set(trackX + side * 2.5, 0.455, st.z);
+      stationGroup.add(edge);
+
+      // Cobertura (canopy) sobre a plataforma com fileira de pilares e friso neon!
+      const canopy = new THREE.Mesh(new THREE.BoxGeometry(st.platformWidth + 1.6, 0.24, st.platformLength * 0.66), canopyMat);
+      canopy.position.set(platX, 4.35, st.z);
+      stationGroup.add(canopy);
+      const neonTrim = new THREE.Mesh(new THREE.BoxGeometry(st.platformWidth + 1.9, 0.18, st.platformLength * 0.66), canopyNeonMat);
+      neonTrim.position.set(platX, 4.18, st.z);
+      stationGroup.add(neonTrim);
+      for (const pillarAlong of [-halfLen * 0.55, 0, halfLen * 0.55]) {
+        for (const pillarAcross of [-st.platformWidth * 0.32, st.platformWidth * 0.32]) {
+          const pillar = new THREE.Mesh(new THREE.CylinderGeometry(0.2, 0.2, 4.25, 8), pillarMat);
+          pillar.position.set(platX + pillarAcross, 2.12, st.z + pillarAlong);
+          stationGroup.add(pillar);
+        }
+      }
+      // Bancos de espera
+      for (const benchAlong of [-halfLen * 0.3, halfLen * 0.3]) {
+        const bench = new THREE.Mesh(new THREE.BoxGeometry(0.7, 0.42, 3.4), benchMat);
+        bench.position.set(platX + side * st.platformWidth * 0.28, 0.65, st.z + benchAlong);
+        stationGroup.add(bench);
+      }
+    }
+    // Letreiro luminoso da estação (dos dois lados, voltado para os trilhos)
+    const stationTex = makeSignTexture(st.name.toUpperCase(), { w: 900, h: 110, fg: '#00f5d4', bg: '#04141a', font: '900 44px Arial Black, sans-serif' });
+    if (stationTex) {
+      for (const side of [-1, 1]) {
+        const sign = new THREE.Mesh(new THREE.PlaneGeometry(9.5, 1.15), new THREE.MeshBasicMaterial({ map: stationTex, side: THREE.DoubleSide }));
+        sign.position.set(trackX + side * 4.4, 3.15, st.z);
+        sign.rotation.y = side > 0 ? -Math.PI / 2 : Math.PI / 2;
+        stationGroup.add(sign);
+      }
+    }
+    // Escada/rampa de acesso nas duas pontas da plataforma
+    for (const rampEnd of [-1, 1]) {
+      const ramp = new THREE.Mesh(new THREE.BoxGeometry(st.platformWidth * 2 + 5.5, 0.3, 5), platformMat);
+      ramp.position.set(trackX, 0.16, st.z + rampEnd * (halfLen + 2.4));
+      stationGroup.add(ramp);
+    }
+    root.add(stationGroup);
+  }
+
+  // O TREM: locomotiva + 3 carros de passageiros com janelas quentes acesas!
+  const trainGroup = new THREE.Group();
+  const trainBodyMat = new THREE.MeshStandardMaterial({ color: '#eef2f6', roughness: 0.32, metalness: 0.55 });
+  const trainStripeMat = new THREE.MeshBasicMaterial({ color: '#00f5d4' });
+  const trainGlassMat = new THREE.MeshStandardMaterial({ color: '#141a26', roughness: 0.12, metalness: 0.8, emissive: '#ffd88a', emissiveIntensity: 0.85 });
+  const trainDarkMat = new THREE.MeshStandardMaterial({ color: '#1b1e27', roughness: 0.7 });
+  const trainNoseMat = new THREE.MeshStandardMaterial({ color: '#00b4d8', roughness: 0.35, metalness: 0.4 });
+
+  function buildTrainCar(carLen, isLocomotive) {
+    const car = new THREE.Group();
+    const body = new THREE.Mesh(new THREE.BoxGeometry(3.35, 2.55, carLen), trainBodyMat);
+    body.position.y = 1.95;
+    car.add(body);
+    const stripe = new THREE.Mesh(new THREE.BoxGeometry(3.42, 0.42, carLen * 0.96), trainStripeMat);
+    stripe.position.y = 1.52;
+    car.add(stripe);
+    const windowBand = new THREE.Mesh(new THREE.BoxGeometry(3.42, 0.72, carLen * 0.78), trainGlassMat);
+    windowBand.position.y = 2.35;
+    car.add(windowBand);
+    const roofBox = new THREE.Mesh(new THREE.BoxGeometry(2.5, 0.34, carLen * 0.55), trainDarkMat);
+    roofBox.position.y = 3.4;
+    car.add(roofBox);
+    if (isLocomotive) {
+      const nose = new THREE.Mesh(new THREE.BoxGeometry(3.2, 2.1, 2.6), trainNoseMat);
+      nose.position.set(0, 1.75, carLen * 0.5 + 1.05);
+      car.add(nose);
+      const windshield = new THREE.Mesh(new THREE.BoxGeometry(2.7, 0.85, 0.2), trainGlassMat);
+      windshield.position.set(0, 2.35, carLen * 0.5 + 1.62);
+      car.add(windshield);
+      // Faróis do metrô acesos
+      for (const side of [-1, 1]) {
+        const headlight = new THREE.Mesh(new THREE.SphereGeometry(0.22, 8, 6), new THREE.MeshBasicMaterial({ color: '#fffbe0' }));
+        headlight.position.set(side * 1.05, 1.15, carLen * 0.5 + 2.36);
+        car.add(headlight);
+      }
+    }
+    // Bogies escuros
+    for (const bogieAlong of [-carLen * 0.32, carLen * 0.32]) {
+      const bogie = new THREE.Mesh(new THREE.BoxGeometry(2.6, 0.55, 2.4), trainDarkMat);
+      bogie.position.set(0, 0.62, bogieAlong);
+      car.add(bogie);
+    }
+    return car;
+  }
+
+  const locomotive = buildTrainCar(15.5, true);
+  trainGroup.add(locomotive);
+  const carOffsets = [-17.6, -33.2, -48.8];
+  for (const carOff of carOffsets) {
+    const car = buildTrainCar(13.5, false);
+    car.position.z = carOff;
+    trainGroup.add(car);
+  }
+  trainGroup.position.set(trackX, 0, TRAIN_LINE.zMin + 60);
+  root.add(trainGroup);
+  const trainState = {
+    z: TRAIN_LINE.zMin + 60,
+    dir: 1,
+    speed: 0,
+    dwell: 0,
+    halfLength: 33,
+    lastStopId: null,
+    hornCooldown: 0,
+    hornNeeded: false
+  };
+
+  // 6.7 AEROPORTO INTERNACIONAL DE VICE LEONIDA (pista zebrada, jatos, torre e terminal entrável!)
+  const airportGroup = new THREE.Group();
+  const runwayLen = AIRPORT_DATA.runwayZMax - AIRPORT_DATA.runwayZMin;
+  const runwayCz = (AIRPORT_DATA.runwayZMin + AIRPORT_DATA.runwayZMax) * 0.5;
+  const apronMat = new THREE.MeshStandardMaterial({ color: '#434a56', roughness: 0.82 });
+  const taxiwayMat = new THREE.MeshStandardMaterial({ color: '#2b2e38', roughness: 0.85 });
+
+  // Pista de pouso listrada com textura zebrada (repeat longitudinal)
+  const runwayTex = createRunwayTexture();
+  if (runwayTex) {
+    runwayTex.repeat.set(1, 7);
+  }
+  const runway = new THREE.Mesh(
+    new THREE.PlaneGeometry(AIRPORT_DATA.runwayWidth, runwayLen),
+    new THREE.MeshStandardMaterial({ map: runwayTex || null, color: '#ffffff', roughness: 0.78 })
+  );
+  runway.rotation.x = -Math.PI / 2;
+  runway.position.set(AIRPORT_DATA.runwayX, 0.135, runwayCz);
+  airportGroup.add(runway);
+
+  // Taxiway ligando a pista ao pátio do terminal + pátio de aeronaves
+  const taxiway = new THREE.Mesh(new THREE.PlaneGeometry(96, 17), taxiwayMat);
+  taxiway.rotation.x = -Math.PI / 2;
+  taxiway.position.set(-714, 0.13, -140);
+  airportGroup.add(taxiway);
+  const apron = new THREE.Mesh(new THREE.BoxGeometry(150, 0.14, 170), apronMat);
+  apron.position.set(-664, 0.07, -138);
+  airportGroup.add(apron);
+
+  // Luzes de borda da pista (brancas) + luzes de aproximação vermelhas nas cabeceiras!
+  const edgeLightGeo = new THREE.SphereGeometry(0.3, 6, 5);
+  const edgeLightMat = new THREE.MeshBasicMaterial({ color: '#f1f8ff' });
+  const edgeLightCount = Math.floor(runwayLen / 13) * 2;
+  const edgeLightInst = new THREE.InstancedMesh(edgeLightGeo, edgeLightMat, edgeLightCount);
+  let edgeIdx = 0;
+  for (let li = 0; li < Math.floor(runwayLen / 13); li += 1) {
+    const lz = AIRPORT_DATA.runwayZMin + 7 + li * 13;
+    for (const side of [-1, 1]) {
+      dummySleeper.position.set(AIRPORT_DATA.runwayX + side * (AIRPORT_DATA.runwayWidth * 0.5 + 1.6), 0.42, lz);
+      dummySleeper.rotation.set(0, 0, 0);
+      dummySleeper.scale.set(1, 1, 1);
+      dummySleeper.updateMatrix();
+      edgeLightInst.setMatrixAt(edgeIdx, dummySleeper.matrix);
+      edgeIdx += 1;
+    }
+  }
+  airportGroup.add(edgeLightInst);
+  const approachMat = new THREE.MeshBasicMaterial({ color: '#ff4d4d' });
+  for (const endZ of [AIRPORT_DATA.runwayZMin - 3, AIRPORT_DATA.runwayZMax + 3]) {
+    for (let k = -2; k <= 2; k += 1) {
+      const appLight = new THREE.Mesh(new THREE.SphereGeometry(0.42, 8, 6), approachMat);
+      appLight.position.set(AIRPORT_DATA.runwayX + k * 4.2, 0.5, endZ);
+      airportGroup.add(appLight);
+    }
+  }
+
+  // TORRE DE CONTROLE (fuste de concreto texturizado + cabine de vidro + radar giratório!)
+  const towerX = AIRPORT_DATA.towerX;
+  const towerZ = AIRPORT_DATA.towerZ;
+  const towerStoneTex = createBankStoneTexture();
+  const towerShaft = new THREE.Mesh(
+    new THREE.CylinderGeometry(2.5, 3.4, 30, 12),
+    new THREE.MeshStandardMaterial({ map: towerStoneTex || null, color: '#dcd6c8', roughness: 0.65 })
+  );
+  towerShaft.position.set(towerX, 15, towerZ);
+  airportGroup.add(towerShaft);
+  const towerCab = new THREE.Mesh(
+    new THREE.CylinderGeometry(4.3, 3.1, 3.6, 12),
+    new THREE.MeshStandardMaterial({ color: '#bfe9ff', roughness: 0.12, metalness: 0.55, emissive: '#59c2ff', emissiveIntensity: 0.75 })
+  );
+  towerCab.position.set(towerX, 31.8, towerZ);
+  airportGroup.add(towerCab);
+  const towerRoof = new THREE.Mesh(new THREE.CylinderGeometry(1.1, 4.35, 1.7, 12), new THREE.MeshStandardMaterial({ color: '#1b1e27', roughness: 0.55 }));
+  towerRoof.position.set(towerX, 34.4, towerZ);
+  airportGroup.add(towerRoof);
+  const radarBar = new THREE.Mesh(new THREE.BoxGeometry(6.4, 0.38, 0.66), new THREE.MeshStandardMaterial({ color: '#e9ecef', roughness: 0.4 }));
+  radarBar.position.set(towerX, 35.6, towerZ);
+  airportGroup.add(radarBar);
+  const towerBeacon = new THREE.Mesh(new THREE.SphereGeometry(0.4, 8, 6), new THREE.MeshBasicMaterial({ color: '#ff3b3b' }));
+  towerBeacon.position.set(towerX, 37.1, towerZ);
+  airportGroup.add(towerBeacon);
+  colliders.push({ minX: towerX - 3.2, maxX: towerX + 3.2, minZ: towerZ - 3.2, maxZ: towerZ + 3.2, height: 30 });
+
+  // FABRICANTE DE JATOS 3D (fuselagem, asas, estabilizador, motores, janelas quentes e trem de pouso)!
+  function buildJet(scale, livery, tailColor) {
+    const jet = new THREE.Group();
+    const fusMat = new THREE.MeshStandardMaterial({ color: livery, roughness: 0.28, metalness: 0.62 });
+    const tailMat = new THREE.MeshStandardMaterial({ color: tailColor, roughness: 0.34, metalness: 0.45 });
+    const darkMat = new THREE.MeshStandardMaterial({ color: '#10141c', roughness: 0.15, metalness: 0.8 });
+    const hotWindowMat = new THREE.MeshStandardMaterial({ color: '#141a26', emissive: '#ffd88a', emissiveIntensity: 0.7, roughness: 0.2 });
+
+    const fus = new THREE.Mesh(new THREE.CylinderGeometry(1.55 * scale, 1.85 * scale, 13.5 * scale, 14), fusMat);
+    fus.rotation.x = Math.PI / 2;
+    fus.position.y = 2.6 * scale;
+    jet.add(fus);
+    const nose = new THREE.Mesh(new THREE.SphereGeometry(1.55 * scale, 14, 10), fusMat);
+    nose.scale.set(1, 0.94, 1.45);
+    nose.position.set(0, 2.6 * scale, 6.4 * scale);
+    jet.add(nose);
+    const cockpit = new THREE.Mesh(new THREE.BoxGeometry(1.5 * scale, 0.62 * scale, 1.15 * scale), darkMat);
+    cockpit.position.set(0, 3.35 * scale, 5.6 * scale);
+    jet.add(cockpit);
+    const windowStrip = new THREE.Mesh(new THREE.BoxGeometry(3.16 * scale, 0.34 * scale, 8.6 * scale), hotWindowMat);
+    windowStrip.position.set(0, 3.05 * scale, -0.6 * scale);
+    jet.add(windowStrip);
+    // Asas principais enflechadas
+    const wing = new THREE.Mesh(new THREE.BoxGeometry(16.2 * scale, 0.3 * scale, 3.4 * scale), fusMat);
+    wing.position.set(0, 2.35 * scale, 0.4 * scale);
+    wing.rotation.y = 0.06;
+    jet.add(wing);
+    // Estabilizadores horizontais + deriva vertical com a cor da cia!
+    const hStab = new THREE.Mesh(new THREE.BoxGeometry(6.2 * scale, 0.24 * scale, 1.7 * scale), fusMat);
+    hStab.position.set(0, 3.15 * scale, -6.1 * scale);
+    jet.add(hStab);
+    const vStab = new THREE.Mesh(new THREE.BoxGeometry(0.34 * scale, 3.4 * scale, 2.5 * scale), tailMat);
+    vStab.position.set(0, 4.7 * scale, -6.0 * scale);
+    jet.add(vStab);
+    // Motores turbofan sob as asas
+    for (const side of [-1, 1]) {
+      const engine = new THREE.Mesh(new THREE.CylinderGeometry(0.62 * scale, 0.66 * scale, 2.4 * scale, 10), tailMat);
+      engine.rotation.x = Math.PI / 2;
+      engine.position.set(side * 4.6 * scale, 1.62 * scale, 1.1 * scale);
+      jet.add(engine);
+    }
+    // Trem de pouso simples
+    const gearMat = new THREE.MeshStandardMaterial({ color: '#21252d', roughness: 0.5, metalness: 0.6 });
+    for (const [gx, gz] of [[0, 4.6], [-2.2, -1.2], [2.2, -1.2]]) {
+      const gear = new THREE.Mesh(new THREE.CylinderGeometry(0.16 * scale, 0.16 * scale, 1.5 * scale, 6), gearMat);
+      gear.position.set(gx * scale, 0.75 * scale, gz * scale);
+      jet.add(gear);
+    }
+    return jet;
+  }
+
+  const parkedJet1 = buildJet(1.0, '#f4f7fb', '#ff2a85');   // Jato comercial rosa/white
+  parkedJet1.position.set(-700, 0, -196);
+  parkedJet1.rotation.y = 0.42;
+  airportGroup.add(parkedJet1);
+  const parkedJet2 = buildJet(0.92, '#f4f7fb', '#00b4d8');  // Jato comercial ciano/white
+  parkedJet2.position.set(-688, 0, -82);
+  parkedJet2.rotation.y = -0.35;
+  airportGroup.add(parkedJet2);
+  const privateJet = buildJet(0.58, '#fff3d6', '#9b5de5');  // Jato executivo dourado/roxo
+  privateJet.position.set(-652, 0, -158);
+  privateJet.rotation.y = 1.05;
+  airportGroup.add(privateJet);
+  colliders.push(
+    { minX: -710, maxX: -690, minZ: -212, maxZ: -180, height: 6 },
+    { minX: -698, maxX: -678, minZ: -98, maxZ: -66, height: 6 },
+    { minX: -660, maxX: -644, minZ: -167, maxZ: -149, height: 4 }
+  );
+
+  // AVIÃO VOANDO O CIRCUITO DE TRÁFEGO (decola e some no horizonte em loop!)
+  const flyingPlane = buildJet(0.85, '#f4f7fb', '#ffd166');
+  airportGroup.add(flyingPlane);
+
+  // Caminhão de combustível + contêineres de carga no pátio
+  const fuelTruck = new THREE.Group();
+  const truckBody = new THREE.Mesh(new THREE.BoxGeometry(2.3, 1.5, 4.6), new THREE.MeshStandardMaterial({ color: '#ffd166', roughness: 0.5 }));
+  truckBody.position.y = 1.35;
+  const truckCab = new THREE.Mesh(new THREE.BoxGeometry(2.2, 1.25, 1.5), new THREE.MeshStandardMaterial({ color: '#f8f9fa', roughness: 0.5 }));
+  truckCab.position.set(0, 1.05, 3.05);
+  fuelTruck.add(truckBody, truckCab);
+  fuelTruck.position.set(-668, 0, -118);
+  fuelTruck.rotation.y = 0.9;
+  airportGroup.add(fuelTruck);
+  const cargoColors = ['#0f4c81', '#2b9348', '#d62828'];
+  cargoColors.forEach((cc, cIdx) => {
+    const cargo = new THREE.Mesh(new THREE.BoxGeometry(2.5, 2.5, 6.1), new THREE.MeshStandardMaterial({ color: cc, roughness: 0.6, metalness: 0.35 }));
+    cargo.position.set(-626 - (cIdx % 2) * 3.1, 1.25 + cIdx * 0.02, -188 + cIdx * 7.2);
+    airportGroup.add(cargo);
+  });
+  root.add(airportGroup);
+
+  // 6.7.1 TERMINAL DE PASSAGEIROS ENTRÁVEL A PÉ (balcões de check-in, assentos e letreiro VIA!)
+  const terminalGroup = new THREE.Group();
+  const tx = AIRPORT_DATA.terminalX;
+  const tz = AIRPORT_DATA.terminalZ;
+  const tW = AIRPORT_DATA.terminalW;   // 36 (X)
+  const tD = AIRPORT_DATA.terminalD;   // 74 (Z)
+  const tH = 9.2;
+  const termWallMat = new THREE.MeshStandardMaterial({ color: '#e8e4da', roughness: 0.55, metalness: 0.12 });
+  const termFloorMat = new THREE.MeshStandardMaterial({ color: '#cdd3dd', roughness: 0.18, metalness: 0.4 });
+  const termRoofMat = new THREE.MeshStandardMaterial({ color: '#2b2e38', roughness: 0.6 });
+
+  const termFloor = new THREE.Mesh(new THREE.BoxGeometry(tW, 0.24, tD), termFloorMat);
+  termFloor.position.set(tx, 0.1, tz);
+  const termRoof = new THREE.Mesh(new THREE.BoxGeometry(tW + 2, 0.4, tD + 2), termRoofMat);
+  termRoof.position.set(tx, tH + 0.2, tz);
+  terminalGroup.add(termFloor, termRoof);
+
+  // Parede oeste completa + norte/sul completas
+  const tWest = new THREE.Mesh(new THREE.BoxGeometry(0.7, tH, tD), termWallMat);
+  tWest.position.set(tx - tW * 0.5, tH * 0.5, tz);
+  const tNorth = new THREE.Mesh(new THREE.BoxGeometry(tW, tH, 0.7), termWallMat);
+  tNorth.position.set(tx, tH * 0.5, tz - tD * 0.5);
+  const tSouth = new THREE.Mesh(new THREE.BoxGeometry(tW, tH, 0.7), termWallMat);
+  tSouth.position.set(tx, tH * 0.5, tz + tD * 0.5);
+  terminalGroup.add(tWest, tNorth, tSouth);
+  colliders.push(
+    { minX: tx - tW * 0.5 - 0.6, maxX: tx - tW * 0.5 + 0.6, minZ: tz - tD * 0.5, maxZ: tz + tD * 0.5, height: tH },
+    { minX: tx - tW * 0.5, maxX: tx + tW * 0.5, minZ: tz - tD * 0.5 - 0.6, maxZ: tz - tD * 0.5 + 0.6, height: tH },
+    { minX: tx - tW * 0.5, maxX: tx + tW * 0.5, minZ: tz + tD * 0.5 - 0.6, maxZ: tz + tD * 0.5 + 0.6, height: tH }
+  );
+  // Fachada leste COM PORTAL ABERTO de 7m no centro (entrada do terminal!)
+  const tDoorGap = 7;
+  const tWingLen = (tD - tDoorGap) * 0.5;
+  for (const side of [-1, 1]) {
+    const wing = new THREE.Mesh(new THREE.BoxGeometry(0.7, tH, tWingLen), termWallMat);
+    const wingZ = tz + side * (tDoorGap * 0.5 + tWingLen * 0.5);
+    wing.position.set(tx + tW * 0.5, tH * 0.5, wingZ);
+    terminalGroup.add(wing);
+    colliders.push({ minX: tx + tW * 0.5 - 0.6, maxX: tx + tW * 0.5 + 0.6, minZ: wingZ - tWingLen * 0.5, maxZ: wingZ + tWingLen * 0.5, height: tH });
+  }
+  const tLintel = new THREE.Mesh(new THREE.BoxGeometry(0.9, tH - 5.4, tDoorGap + 0.8), termWallMat);
+  tLintel.position.set(tx + tW * 0.5, 5.4 + (tH - 5.4) * 0.5, tz);
+  terminalGroup.add(tLintel);
+
+  // Letreiro VIA acima do portal + faixa de vidro azul-turquesa na fachada
+  const viaTex = makeSignTexture('VIA · AEROPORTO', { w: 720, h: 110, fg: '#38d6ff', bg: '#04141c', font: '900 52px Arial Black, sans-serif' });
+  if (viaTex) {
+    const viaSign = new THREE.Mesh(new THREE.PlaneGeometry(tDoorGap + 3, 1.7), new THREE.MeshBasicMaterial({ map: viaTex }));
+    viaSign.position.set(tx + tW * 0.5 + 0.42, tH - 1.15, tz);
+    viaSign.rotation.y = Math.PI / 2;
+    terminalGroup.add(viaSign);
+  }
+  const glassBand = new THREE.Mesh(new THREE.BoxGeometry(0.18, 1.5, tD * 0.9), new THREE.MeshStandardMaterial({ color: '#7fd7ff', roughness: 0.08, metalness: 0.65, emissive: '#1c6a8a', emissiveIntensity: 0.5 }));
+  glassBand.position.set(tx + tW * 0.5 + 0.06, 3.6, tz);
+  terminalGroup.add(glassBand);
+
+  // Interior: balcões de check-in em fileira, assentos, painéis de partida acesos!
+  const counterMat = new THREE.MeshStandardMaterial({ color: '#33415c', roughness: 0.4, metalness: 0.4 });
+  for (let cIdx = 0; cIdx < 5; cIdx += 1) {
+    const counter = new THREE.Mesh(new THREE.BoxGeometry(2.4, 1.12, 3.6), counterMat);
+    counter.position.set(tx - tW * 0.22, 0.56, tz - 22 + cIdx * 11);
+    terminalGroup.add(counter);
+  }
+  const seatMat = new THREE.MeshStandardMaterial({ color: '#ff2a85', roughness: 0.5 });
+  for (let sRow = 0; sRow < 3; sRow += 1) {
+    for (let sCol = 0; sCol < 6; sCol += 1) {
+      const seat = new THREE.Mesh(new THREE.BoxGeometry(0.85, 0.5, 0.85), seatMat);
+      seat.position.set(tx + 4 + sCol * 2.1, 0.32, tz - 16 + sRow * 15);
+      terminalGroup.add(seat);
+    }
+  }
+  const departureTex = makeCanvasTexture(512, 256, (ctx, cw, ch) => {
+    ctx.fillStyle = '#04141a';
+    ctx.fillRect(0, 0, cw, ch);
+    ctx.fillStyle = '#38d6ff';
+    ctx.font = '900 40px monospace';
+    ctx.fillText('PARTIDAS · DEPARTURES', 18, 52);
+    ctx.font = '700 30px monospace';
+    ctx.fillStyle = '#a9f0ff';
+    ctx.fillText('VLC → SÃO PAULO   10:25', 18, 112);
+    ctx.fillText('VLC → MIAMI       11:40', 18, 158);
+    ctx.fillText('VLC → TÓQUIO      13:15', 18, 204);
+  });
+  if (departureTex) {
+    const departure = new THREE.Mesh(new THREE.PlaneGeometry(7.6, 3.8), new THREE.MeshBasicMaterial({ map: departureTex }));
+    departure.position.set(tx - tW * 0.5 + 0.42, 5.6, tz);
+    departure.rotation.y = Math.PI / 2;
+    terminalGroup.add(departure);
+  }
+  root.add(terminalGroup);
+
+  // 6.8 LOJAS ENTRÁVEIS A PÉ (portais abertos, interiores completos e balcão de compra!)
+  const shopCounterMat = new THREE.MeshStandardMaterial({ color: '#3a3f4d', roughness: 0.35, metalness: 0.5 });
+  const clerkSkinMat = new THREE.MeshStandardMaterial({ color: '#c98d64', roughness: 0.7 });
+  const clerkDarkMat = new THREE.MeshStandardMaterial({ color: '#22252e', roughness: 0.7 });
+
+  const buildEnterableShop = (shop) => {
+    const sW = shop.width;
+    const sD = shop.depth;
+    const sH = shop.height;
+    const cx = shop.centerX;
+    const cz = shop.centerZ;
+    const doorEast = shop.doorSide === 'east';
+    const shopGroup = new THREE.Group();
+
+    const wallMat = new THREE.MeshStandardMaterial({ color: shop.wallColor, roughness: 0.68, metalness: 0.08 });
+    const roofMat = new THREE.MeshStandardMaterial({ color: '#23262f', roughness: 0.6 });
+    const floorMat = new THREE.MeshStandardMaterial({ color: '#2f3542', roughness: 0.22, metalness: 0.35 });
+    const neonMat = new THREE.MeshBasicMaterial({ color: shop.neonColor });
+
+    const floor = new THREE.Mesh(new THREE.BoxGeometry(sW, 0.22, sD), floorMat);
+    floor.position.set(cx, 0.09, cz);
+    const roof = new THREE.Mesh(new THREE.BoxGeometry(sW + 1.2, 0.32, sD + 1.2), roofMat);
+    roof.position.set(cx, sH + 0.16, cz);
+    shopGroup.add(floor, roof);
+
+    // Parede oposta à porta (completa)
+    const backWall = new THREE.Mesh(
+      doorEast ? new THREE.BoxGeometry(0.7, sH, sD) : new THREE.BoxGeometry(0.7, sH, sD),
+      wallMat
+    );
+    backWall.position.set(doorEast ? cx - sW * 0.5 : cx + sW * 0.5, sH * 0.5, cz);
+    shopGroup.add(backWall);
+    colliders.push({
+      minX: backWall.position.x - 0.5, maxX: backWall.position.x + 0.5,
+      minZ: cz - sD * 0.5, maxZ: cz + sD * 0.5, height: sH
+    });
+
+    // Paredes laterais (completas)
+    for (const side of [-1, 1]) {
+      const sideWall = new THREE.Mesh(new THREE.BoxGeometry(sW, sH, 0.7), wallMat);
+      const sideZ = cz + side * (sD * 0.5);
+      sideWall.position.set(cx, sH * 0.5, sideZ);
+      shopGroup.add(sideWall);
+      colliders.push({ minX: cx - sW * 0.5, maxX: cx + sW * 0.5, minZ: sideZ - 0.5, maxZ: sideZ + 0.5, height: sH });
+    }
+
+    // Parede da porta: dois blocos laterais deixando vão aberto de 4.6m + verga superior!
+    const doorGap = 4.6;
+    const doorWingLen = (sD - doorGap) * 0.5;
+    const doorWallX = doorEast ? cx + sW * 0.5 : cx - sW * 0.5;
+    for (const side of [-1, 1]) {
+      const wingZ = cz + side * (doorGap * 0.5 + doorWingLen * 0.5);
+      const wing = new THREE.Mesh(new THREE.BoxGeometry(0.7, sH, doorWingLen), wallMat);
+      wing.position.set(doorWallX, sH * 0.5, wingZ);
+      shopGroup.add(wing);
+      colliders.push({ minX: doorWallX - 0.5, maxX: doorWallX + 0.5, minZ: wingZ - doorWingLen * 0.5, maxZ: wingZ + doorWingLen * 0.5, height: sH });
+    }
+    const doorLintel = new THREE.Mesh(new THREE.BoxGeometry(0.8, sH - 4.0, doorGap + 0.7), wallMat);
+    doorLintel.position.set(doorWallX, 4.0 + (sH - 4.0) * 0.5, cz);
+    shopGroup.add(doorLintel);
+    // Moldura neon em volta da porta aberta
+    for (const side of [-1, 1]) {
+      const doorTrim = new THREE.Mesh(new THREE.BoxGeometry(0.28, 4.1, 0.3), neonMat);
+      doorTrim.position.set(doorWallX + (doorEast ? 0.42 : -0.42), 2.05, cz + side * (doorGap * 0.5 + 0.1));
+      shopGroup.add(doorTrim);
+    }
+    const doorTrimTop = new THREE.Mesh(new THREE.BoxGeometry(0.28, 0.3, doorGap + 0.6), neonMat);
+    doorTrimTop.position.set(doorWallX + (doorEast ? 0.42 : -0.42), 4.15, cz);
+    shopGroup.add(doorTrimTop);
+
+    // Letreiro neon luminoso com o nome da loja acima da porta!
+    const signTex = makeSignTexture(shop.name.toUpperCase(), { w: 720, h: 120, fg: shop.neonColor, bg: '#05070d', font: '900 44px Arial Black, sans-serif' });
+    if (signTex) {
+      const sign = new THREE.Mesh(new THREE.PlaneGeometry(sD * 0.82, 1.9), new THREE.MeshBasicMaterial({ map: signTex }));
+      sign.position.set(doorWallX + (doorEast ? 0.44 : -0.44), sH - 1.15, cz);
+      sign.rotation.y = doorEast ? Math.PI / 2 : -Math.PI / 2;
+      shopGroup.add(sign);
+    }
+
+    // Painéis de luz do teto (interior aceso e convidativo!)
+    for (const panelZ of [-sD * 0.28, 0, sD * 0.28]) {
+      const panel = new THREE.Mesh(new THREE.PlaneGeometry(sW * 0.42, 1.35), new THREE.MeshBasicMaterial({ color: '#fffbe8' }));
+      panel.rotation.x = Math.PI / 2;
+      panel.position.set(cx, sH - 0.12, cz + panelZ);
+      shopGroup.add(panel);
+    }
+
+    // BALCÃO DE ATENDIMENTO + REGISTRADOR + ATENDENTE (Clérigo de camisa neon!)
+    const counterX = doorEast ? cx - sW * 0.26 : cx + sW * 0.26;
+    const counter = new THREE.Mesh(new THREE.BoxGeometry(2.1, 1.12, 5.2), shopCounterMat);
+    counter.position.set(counterX, 0.66, cz);
+    shopGroup.add(counter);
+    const register = new THREE.Mesh(new THREE.BoxGeometry(0.85, 0.5, 0.7), clerkDarkMat);
+    register.position.set(counterX, 1.5, cz - 1.2);
+    shopGroup.add(register);
+    // Atendente (corpo cápsula + cabeça) atrás do balcão
+    const clerkBody = new THREE.Mesh(new THREE.CylinderGeometry(0.36, 0.46, 1.28, 8), new THREE.MeshStandardMaterial({ color: shop.neonColor, roughness: 0.62 }));
+    clerkBody.position.set(counterX + (doorEast ? -1.15 : 1.15), 1.28, cz + 0.6);
+    const clerkHead = new THREE.Mesh(new THREE.SphereGeometry(0.33, 10, 8), clerkSkinMat);
+    clerkHead.position.set(counterX + (doorEast ? -1.15 : 1.15), 2.2, cz + 0.6);
+    const clerkCap = new THREE.Mesh(new THREE.CylinderGeometry(0.35, 0.35, 0.16, 10), clerkDarkMat);
+    clerkCap.position.set(counterX + (doorEast ? -1.15 : 1.15), 2.47, cz + 0.6);
+    shopGroup.add(clerkBody, clerkHead, clerkCap);
+
+    // INTERIOR POR TIPO DE LOJA
+    if (shop.kind === 'market') {
+      // 3 corredores com prateleiras e produtos COLORIDOS (supermercado real!)
+      const productColors = ['#ff6b6b', '#ffd93d', '#6bcb77', '#4d96ff', '#ff9ff3', '#f368e0', '#48dbfb', '#ff9f43'];
+      for (let aisle = -1; aisle <= 1; aisle += 1) {
+        const aisleZ = cz + aisle * (sD * 0.3);
+        const shelf = new THREE.Mesh(new THREE.BoxGeometry(sW * 0.42, 2.0, 1.15), new THREE.MeshStandardMaterial({ color: '#dee3ea', roughness: 0.5 }));
+        shelf.position.set(cx + (doorEast ? 2.2 : -2.2), 1.1, aisleZ);
+        shopGroup.add(shelf);
+        for (let p = 0; p < 8; p += 1) {
+          const prod = new THREE.Mesh(
+            new THREE.BoxGeometry(0.52, 0.46, 0.4),
+            new THREE.MeshStandardMaterial({ color: productColors[(aisle * 8 + p + 4) % productColors.length], roughness: 0.55 })
+          );
+          prod.position.set(cx + (doorEast ? 2.2 : -2.2) - sW * 0.19 + (p % 4) * (sW * 0.125), 1.05 + Math.floor(p / 4) * 0.82, aisleZ + (p % 2 === 0 ? 0.62 : -0.62));
+          shopGroup.add(prod);
+        }
+      }
+      // Parede de geladeiras/freezers com frente luminosa no fundo
+      const fridgeMat = new THREE.MeshStandardMaterial({ color: '#dfe9f3', roughness: 0.25, metalness: 0.55, emissive: '#bfefff', emissiveIntensity: 0.4 });
+      for (let fIdx = 0; fIdx < 3; fIdx += 1) {
+        const fridge = new THREE.Mesh(new THREE.BoxGeometry(0.85, 2.6, 2.5), fridgeMat);
+        fridge.position.set(doorEast ? cx - sW * 0.5 + 0.65 : cx + sW * 0.5 - 0.65, 1.3, cz - 6 + fIdx * 6);
+        shopGroup.add(fridge);
+      }
+    } else if (shop.kind === 'weapons') {
+      // Painéis de rifles na parede do fundo (silhuetas de armas!)
+      const rackMat = new THREE.MeshStandardMaterial({ color: '#151a24', roughness: 0.55 });
+      const gunMat = new THREE.MeshStandardMaterial({ color: '#5c677d', roughness: 0.3, metalness: 0.85 });
+      for (let rIdx = 0; rIdx < 3; rIdx += 1) {
+        const rackZ = cz - 6.4 + rIdx * 6.4;
+        const rack = new THREE.Mesh(new THREE.BoxGeometry(0.34, 2.5, 4.6), rackMat);
+        rack.position.set(doorEast ? cx - sW * 0.5 + 0.34 : cx + sW * 0.5 - 0.34, 1.6, rackZ);
+        shopGroup.add(rack);
+        for (let g = 0; g < 4; g += 1) {
+          const rifle = new THREE.Mesh(new THREE.BoxGeometry(0.12, 0.22, 1.55), gunMat);
+          rifle.position.set(doorEast ? cx - sW * 0.5 + 0.56 : cx + sW * 0.5 - 0.56, 1.05 + g * 0.44, rackZ - 1.5 + (g % 2) * 3);
+          rifle.rotation.x = (g % 2 === 0 ? 1 : -1) * 0.16;
+          shopGroup.add(rifle);
+        }
+      }
+      // 2 balcões de vidro com armas curtas em exposição
+      const glassMat = new THREE.MeshStandardMaterial({ color: '#cfe8ff', roughness: 0.06, metalness: 0.4, transparent: true, opacity: 0.38 });
+      for (const caseZ of [-2.2, 2.2]) {
+        const display = new THREE.Mesh(new THREE.BoxGeometry(1.25, 1.05, 3.1), glassMat);
+        display.position.set(cx + (doorEast ? 1.6 : -1.6), 1.05, cz + caseZ);
+        shopGroup.add(display);
+        for (let pIdx = 0; pIdx < 3; pIdx += 1) {
+          const pistol = new THREE.Mesh(new THREE.BoxGeometry(0.18, 0.14, 0.62), gunMat);
+          pistol.position.set(cx + (doorEast ? 1.6 : -1.6), 1.62, cz + caseZ - 1 + pIdx);
+          shopGroup.add(pistol);
+        }
+      }
+      // Caixas de munição militares empilhadas
+      const ammoMat = new THREE.MeshStandardMaterial({ color: '#3a4031', roughness: 0.7 });
+      for (const [ax2, az2] of [[-3.1, -3.4], [-2.2, -4.6], [-3.4, 3.6]]) {
+        const ammoBox = new THREE.Mesh(new THREE.BoxGeometry(0.95, 0.65, 0.72), ammoMat);
+        ammoBox.position.set(cx + ax2 * (doorEast ? 1 : -1), 0.56, cz + az2);
+        shopGroup.add(ammoBox);
+      }
+      const ammoSignTex = makeSignTexture('MUNIÇÃO & ARMAS', { w: 560, h: 80, fg: '#ff2a85', bg: '#14040c', font: '900 42px Arial Black, sans-serif' });
+      if (ammoSignTex) {
+        const ammoSign = new THREE.Mesh(new THREE.PlaneGeometry(4.6, 0.68), new THREE.MeshBasicMaterial({ map: ammoSignTex }));
+        ammoSign.position.set(doorEast ? cx - sW * 0.5 + 0.42 : cx + sW * 0.5 - 0.42, 3.4, cz);
+        ammoSign.rotation.y = doorEast ? Math.PI / 2 : -Math.PI / 2;
+        shopGroup.add(ammoSign);
+      }
+    } else if (shop.kind === 'clothing') {
+      // Araras com roupas de neon penduradas (boutique!)
+      const clothColors = ['#ff2a85', '#00f5d4', '#ffd166', '#9b5de5', '#00bbf9', '#f72585'];
+      for (const rackZ of [-sD * 0.22, sD * 0.18]) {
+        const rail = new THREE.Mesh(new THREE.CylinderGeometry(0.07, 0.07, sW * 0.4, 8), new THREE.MeshStandardMaterial({ color: '#e9ecef', metalness: 0.8, roughness: 0.3 }));
+        rail.rotation.z = Math.PI / 2;
+        rail.position.set(cx + (doorEast ? 1.9 : -1.9), 1.62, cz + rackZ);
+        shopGroup.add(rail);
+        for (const postOff of [-sW * 0.19, sW * 0.19]) {
+          const post = new THREE.Mesh(new THREE.CylinderGeometry(0.06, 0.06, 1.7, 6), new THREE.MeshStandardMaterial({ color: '#e9ecef', metalness: 0.8, roughness: 0.3 }));
+          post.position.set(cx + (doorEast ? 1.9 : -1.9) + postOff, 0.85, cz + rackZ);
+          shopGroup.add(post);
+        }
+        for (let cIdx = 0; cIdx < 6; cIdx += 1) {
+          const garment = new THREE.Mesh(
+            new THREE.ConeGeometry(0.34, 1.15, 7),
+            new THREE.MeshStandardMaterial({ color: clothColors[(cIdx * 2 + (rackZ > 0 ? 3 : 0)) % clothColors.length], roughness: 0.62 })
+          );
+          garment.position.set(cx + (doorEast ? 1.9 : -1.9) - sW * 0.17 + cIdx * (sW * 0.068), 1.02, cz + rackZ);
+          shopGroup.add(garment);
+        }
+      }
+      // Manequins de vitrine + espelhos dourados
+      for (const manZ of [-1.6, 0, 1.6]) {
+        const mannequin = new THREE.Group();
+        const base = new THREE.Mesh(new THREE.CylinderGeometry(0.42, 0.5, 0.14, 10), clerkDarkMat);
+        base.position.y = 0.07;
+        const torso = new THREE.Mesh(new THREE.CylinderGeometry(0.3, 0.42, 1.25, 10), new THREE.MeshStandardMaterial({ color: '#f8f9fa', roughness: 0.35 }));
+        torso.position.y = 0.85;
+        const head = new THREE.Mesh(new THREE.SphereGeometry(0.21, 8, 6), new THREE.MeshStandardMaterial({ color: '#f8f9fa', roughness: 0.35 }));
+        head.position.y = 1.62;
+        mannequin.add(base, torso, head);
+        mannequin.position.set(doorEast ? cx + sW * 0.5 - 1.6 : cx - sW * 0.5 + 1.6, 0, cz + manZ + (sD * 0.32));
+        shopGroup.add(mannequin);
+      }
+      const mirrorMat = new THREE.MeshBasicMaterial({ color: '#fdf3d8' });
+      for (const mirZ of [-3.4, 3.4]) {
+        const mirror = new THREE.Mesh(new THREE.PlaneGeometry(1.7, 3.4), mirrorMat);
+        mirror.position.set(doorEast ? cx - sW * 0.5 + 0.42 : cx + sW * 0.5 - 0.42, 1.9, cz + mirZ);
+        mirror.rotation.y = doorEast ? Math.PI / 2 : -Math.PI / 2;
+        shopGroup.add(mirror);
+      }
+    }
+    root.add(shopGroup);
+  };
+  for (const shop of ENTERABLE_SHOPS) {
+    buildEnterableShop(shop);
+  }
 
   // 7. Prédios Art Déco, Midtown, Arranha-céus e Casas (com cache de materiais para zero lag!)
   const neonStrips = [];
@@ -977,21 +2198,126 @@ export function buildCityScene(scene, { shadows = false } = {}) {
 
   let ferrisWheelAngle = 0;
 
+  let lastTickElapsed = 0;
+
   function tickCity(elapsed, { nightFactor = 0, focusX = 300, focusZ = 28 } = {}) {
-    // 1. Movimento da textura cáustica do mar + 3 ondas quebrando na areia de Vice Beach!
+    const tickDt = Math.min(0.05, Math.max(0.001, elapsed - lastTickElapsed));
+    lastTickElapsed = elapsed;
+
+    // 0. ONDAS OCEÂNICAS VÉRTICE A VÉRTICE (maré viva com swell longo + ondulação cruzada!)
+    const wPos = waterGeo.attributes.position;
+    const wArr = wPos.array;
+    const wTime = elapsed * 1.32;
+    for (let i = 0; i < wPos.count; i += 1) {
+      const bx = waterBasePositions[i * 3];
+      const by = waterBasePositions[i * 3 + 1];
+      wArr[i * 3 + 2] =
+        Math.sin(bx * 0.016 + wTime * 1.18) * 0.19
+        + Math.sin(by * 0.023 - wTime * 0.9) * 0.15
+        + Math.sin((bx + by) * 0.011 + wTime * 0.66) * 0.17
+        + Math.sin(Math.hypot(bx * 0.8, by) * 0.019 - wTime * 1.55) * 0.09;
+    }
+    wPos.needsUpdate = true;
+    waterGeo.computeVertexNormals();
+
+    // 1. Movimento da textura cáustica do mar + ondas quebrando na areia de Vice Beach!
     if (waterTex) {
       waterTex.offset.x = (elapsed * 0.018) % 1;
       waterTex.offset.y = Math.sin(elapsed * 0.35) * 0.04;
     }
     for (const wc of waveCrests) {
-      const cycle = ((elapsed * 0.38 + wc.phaseOffset / (Math.PI * 2)) % 1);
-      // A onda vem de +18m no mar até a areia molhada (-2.5m) e se dissolve em espuma branca!
-      const distFromShore = 18 * (1 - cycle) - 2.5;
-      const crestH = Math.sin(cycle * Math.PI) * 0.55;
+      const cycle = ((elapsed * 0.34 + wc.phaseOffset / (Math.PI * 2)) % 1);
+      // A onda nasce lá fora (+26m), ganha altura ao se aproximar e arrebenta na arrebentação (-3m)!
+      const distFromShore = 26 * (1 - cycle) - 3;
+      const shoaling = Math.pow(cycle, 1.35); // steepening antes de quebrar!
+      const crestH = Math.sin(Math.min(1, cycle * 1.06) * Math.PI) * (0.42 + shoaling * 0.5);
       wc.group.position.x = OCEAN_WATER_X + distFromShore;
-      wc.group.position.y = -0.22 + crestH * 0.45;
-      wc.foam.material.opacity = Math.sin(cycle * Math.PI) * 0.85;
+      wc.group.position.y = -0.18 + crestH * 0.5;
+      // Inclinação frontal progressiva da face da onda
+      wc.group.rotation.z = -shoaling * 0.24;
+      const foamPeak = Math.sin(cycle * Math.PI);
+      wc.foam.material.opacity = Math.pow(foamPeak, 1.6) * 0.95;
+      wc.spray.material.opacity = Math.pow(foamPeak, 2.6) * 0.8;
+      wc.spray.scale.y = 1;
+      wc.spray.position.y = 0.34 + foamPeak * 0.22;
     }
+
+    // 1.5 ARQUIPÉLAGO: faróis girando + veleiros balançando suavemente nas ondas!
+    for (const beam of lighthouseBeams) {
+      beam.rotation.y = elapsed * 0.85;
+    }
+    for (const boat of sailboats) {
+      boat.group.position.y = Math.sin(elapsed * 1.6 + boat.phase) * 0.16 - 0.05;
+      boat.group.rotation.x = Math.sin(elapsed * 1.35 + boat.phase * 1.7) * 0.055;
+      boat.group.rotation.z = Math.cos(elapsed * 1.1 + boat.phase) * 0.07;
+      boat.group.rotation.y = boat.baseYaw + Math.sin(elapsed * 0.4 + boat.phase) * 0.14;
+    }
+
+    // 1.6 TREM EXPRESSO METRORAIL em movimento com paradas nas estações!
+    const T = trainState;
+    if (T.hornCooldown > 0) T.hornCooldown = Math.max(0, T.hornCooldown - tickDt);
+    if (T.dwell > 0) {
+      T.dwell -= tickDt;
+      T.speed = 0;
+    } else {
+      // Desacelera ao se aproximar da próxima estação ou do fim da linha
+      let targetSpeed = 23;
+      let distToStop = Infinity;
+      let stopStation = null;
+      for (const st of TRAIN_LINE.stations) {
+        const ahead = (st.z - T.z) * T.dir;
+        if (ahead > 0 && ahead < distToStop) {
+          distToStop = ahead;
+          stopStation = st;
+        }
+      }
+      const endZ = T.dir > 0 ? TRAIN_LINE.zMax : TRAIN_LINE.zMin;
+      const distToEnd = (endZ - T.z) * T.dir;
+      if (stopStation && distToStop < 110) {
+        targetSpeed = Math.max(0, (distToStop - 2.5) * 0.30);
+      }
+      if (distToEnd < 80) {
+        targetSpeed = Math.min(targetSpeed, Math.max(0, distToEnd * 0.35));
+      }
+      const accel = targetSpeed >= T.speed ? 9.5 : 17;
+      T.speed += Math.sign(targetSpeed - T.speed) * Math.min(Math.abs(targetSpeed - T.speed), accel * tickDt);
+      T.z += T.dir * T.speed * tickDt;
+
+      // Chegou na estação: para 3.4s (embarque/desembarque!)
+      if (stopStation && distToStop <= 3.2 && T.speed < 1.6 && T.lastStopId !== stopStation.id) {
+        T.dwell = 3.4;
+        T.speed = 0;
+        T.lastStopId = stopStation.id;
+      }
+      // Fim da linha: inverte a direção com uma paradinha
+      if (distToEnd <= 2.5) {
+        T.dir *= -1;
+        T.dwell = 2.4;
+        T.lastStopId = null;
+      }
+      // Apita ao cruzar perto do jogador!
+      const distToPlayer = Math.hypot(focusX - trackX, focusZ - T.z);
+      if (distToPlayer < 42 && T.hornCooldown <= 0 && T.speed > 4) {
+        T.hornNeeded = true;
+        T.hornCooldown = 6.5;
+      }
+    }
+    trainGroup.position.z = T.z;
+    trainGroup.rotation.y = T.dir > 0 ? 0 : Math.PI;
+
+    // 1.7 Radar do aeroporto girando + faróis de aviação piscando!
+    radarBar.rotation.y = elapsed * 1.5;
+    const beaconBlink = (elapsed % 1.15) < 0.62;
+    towerBeacon.visible = beaconBlink;
+    bankBeacon.visible = beaconBlink;
+
+    // 1.8 Avião comercial no circuito de tráfego (decola, sobe e arrodeia a cidade!)
+    const planeAngle = elapsed * 0.085 + 2.1;
+    const planeRadius = 430 + Math.sin(elapsed * 0.05) * 90;
+    const planeAlt = 120 + Math.sin(elapsed * 0.11 + 1.3) * 42;
+    flyingPlane.position.set(Math.cos(planeAngle) * planeRadius, planeAlt, Math.sin(planeAngle) * planeRadius * 1.25 - 60);
+    flyingPlane.rotation.y = -planeAngle - Math.PI / 2 + Math.PI;
+    flyingPlane.rotation.z = 0.16;
 
     // 2. Rotação contínua da Roda-Gigante e nivelamento gravimétrico das 10 cabines!
     ferrisWheelAngle = (elapsed * 0.24) % (Math.PI * 2);
@@ -1068,6 +2394,22 @@ export function buildCityScene(scene, { shadows = false } = {}) {
     addSandFootprint,
     getFootprintCount: () => footprintTotalAdded,
     setBeaconTarget,
+    train: {
+      trackX: TRAIN_LINE.trackX,
+      zMin: TRAIN_LINE.zMin,
+      zMax: TRAIN_LINE.zMax,
+      halfLength: trainState.halfLength,
+      stations: TRAIN_LINE.stations,
+      getZ: () => trainState.z,
+      getSpeed: () => trainState.speed,
+      consumeHorn: () => {
+        if (trainState.hornNeeded) {
+          trainState.hornNeeded = false;
+          return true;
+        }
+        return false;
+      }
+    },
     tickCity
   };
 }
