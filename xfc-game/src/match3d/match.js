@@ -38,7 +38,7 @@ import { kickSound, netRattle } from '../audio.js';
 import { createGltfPlayer, gltfPlayersEnabled } from './models.js';
 import { installAnimationApi } from './animation.js';
 import { createTeamAI } from './ai.js';
-import { steerPlayer, faceTowards, faceVelocity, playerSpeed, clampToPitch } from './movement.js';
+import { drivePlayer, steerPlayer, faceTowards, faceVelocity, playerSpeed } from './movement.js';
 import { PITCH, GOAL, BALL, FORMATION_433, applyPitchLayout } from './constants.js';
 import {
   BROADCAST_CAMERA_LIMITS,
@@ -4445,36 +4445,21 @@ export function createMatch(options = {}) {
     const speed = (((controls.sprint || bursting) ? HUMAN_SPRINT * (bursting ? 1.12 : 1) : HUMAN_SPEED)
       * careerPace * surface.movement);
     const magnitude = Math.hypot(controls.moveX, controls.moveZ);
-    if (magnitude > 0.12) {
-      const movement = stickWorldDirection(side);
-      let targetX = player.x + movement.x * 6;
-      let targetZ = player.z + movement.z * 6;
-      const loose = !ball.state.owner && ball.state.position.y < 1.45;
-      if (loose) {
-        const toBallX = ball.state.position.x - player.x;
-        const toBallZ = ball.state.position.z - player.z;
-        const dist = Math.hypot(toBallX, toBallZ);
-        const toward = dist > 0.05 ? (movement.x * toBallX + movement.z * toBallZ) / dist : 0;
-        // Vai na bola em linha reta: sem orbitar em volta tentando pegá-la.
-        if (dist < 9 && dist > 0.18 && toward > 0.12) {
-          targetX = ball.state.position.x;
-          targetZ = ball.state.position.z;
-        }
-      }
-      steerPlayer(player, targetX, targetZ, dt, speed * Math.min(1, magnitude), {
-        arrive: 0.2, turn: 10 * surface.traction, traction: surface.traction
-      });
-    } else {
-      const damping = Math.exp(-dt * 8.5 * surface.traction);
-      player.vx *= damping;
-      player.vz *= damping;
-      player.x += player.vx * dt;
-      player.z += player.vz * dt;
-      clampToPitch(player, 1.2);
-      if (Math.hypot(player.vx, player.vz) < 0.035) player.vx = player.vz = 0;
-    }
+    const movement = magnitude > 0.12 ? stickWorldDirection(side) : { x: 0, z: 0 };
+    // Integra a intenção do analógico diretamente. Antes o controle perseguia
+    // um ponto seis metros à frente e esse ponto era trocado pela bola solta;
+    // isso criava puxões laterais e órbitas que o usuário não pediu.
+    drivePlayer(player, movement.x, movement.z, dt, speed, {
+      sprint: Boolean(controls.sprint || bursting),
+      traction: surface.traction
+    });
     player.sprint = Boolean(controls.sprint && magnitude > 0.12);
-    if (!player.gkDiving && !faceVelocity(player, dt, 11)) faceTowards(player, ball.state.position.x, ball.state.position.z, dt, 10);
+    const currentSpeed = playerSpeed(player);
+    // Em velocidade alta o tronco precisa de alguns passos para completar a
+    // curva; andando, continua responsivo. A orientação segue o deslocamento,
+    // enquanto cabeça/olhar continuam acompanhando a bola no modelo.
+    const bodyTurn = 7.2 + (1 - Math.min(1, currentSpeed / HUMAN_SPRINT)) * 4.2;
+    if (!player.gkDiving && !faceVelocity(player, dt, bodyTurn)) faceTowards(player, ball.state.position.x, ball.state.position.z, dt, 10);
   }
 
   function updateRainbow(dt) {

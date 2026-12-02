@@ -25,7 +25,6 @@ export function createTeamAI({ side, world, tempo = 1 }) {
   // `tempo` < 1 deixa o lado do usuário um pouco mais lento (dificuldade
   // Difícil) e > 1 não é usado. 1 = ritmo cheio.
   const pace = Math.max(.7, Math.min(1.15, Number(tempo) || 1));
-  let movementTime=0;
   const attackSign = attackSignOf(side);
   const goalX = attackedGoalX(side);
   const tactics=world.teams?.[side]?.info?.tactics||{height:0,press:1,pass:1};
@@ -343,7 +342,6 @@ export function createTeamAI({ side, world, tempo = 1 }) {
   }
 
   function update(dt) {
-    if(world.isPlayable())movementTime+=dt;
     const movementFactor = Number(world.movementFactor) || 1;
     const traction = Math.max(0.45, Math.min(1.2, Number(world.traction) || 1));
     const ball = world.ball.state;
@@ -557,24 +555,19 @@ export function createTeamAI({ side, world, tempo = 1 }) {
         }
       }
 
-      // Apoio e cobertura em movimento, não quatro defensores estacionados
-      // nas coordenadas iniciais. Reajustes curtos e defasados preservam a linha.
+      // Apoio e cobertura respondem à bola e à formação. A versão anterior
+      // somava seno/cosseno ao alvo de todos os atletas para mantê-los sempre
+      // andando; isso produzia deslocamentos laterais sem causa e linhas que
+      // balançavam como robôs. Agora só há movimento quando existe distância
+      // tática real a corrigir.
       if(world.isPlayable()&&player!==chaser&&!player.tacticalCustom){
-        const phase=movementTime*.65+player.index*1.7;
-        const back=['CB','LB','RB'].includes(shape.role),keeper=player.isGK||player.isKeeper;
+        const back=['CB','LB','RB'].includes(shape.role);
         if(back&&owner?.side===side&&player.instruction!=='hold'){
           const supportLine=Math.max(-32,Math.min(8,ball.position.x*attackSign-23));
           targetX=targetX*.55+supportLine*attackSign*.45;
         }
-        // Todo atleta se mexe o tempo todo: quem não é o perseguidor continua
-        // ajustando posição (marcação, cobertura, amplitude) em vez de ficar
-        // congelado na coordenada da formação.
-        targetX+=Math.sin(phase)*(keeper?.5:back?2.6:2.1)*attackSign;
-        targetZ+=Math.cos(phase*.83)*(keeper?.5:back?2.3:1.9);
-        // Quem está muito longe do alvo dá um pique curto para reentrar na
-        // linha, senão a oscilação vira só um balanço no lugar.
-        const drift=Math.hypot(targetX-player.x,targetZ-player.z);
-        if(drift>4.5)speed=Math.max(speed,SPRINT_SPEED);
+        const tacticalGap=Math.hypot(targetX-player.x,targetZ-player.z);
+        if(tacticalGap>4.5)speed=Math.max(speed,SPRINT_SPEED);
       }
       // Um único perseguidor pressiona a bola; os demais mantêm distância dos
       // companheiros e ocupam os canais laterais/centrais da formação.

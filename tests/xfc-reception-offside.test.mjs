@@ -30,15 +30,18 @@ test('contato varre o segmento, escolhe primeiro corpo e ignora posição atrasa
  // Altura no ponto de contato, não altura no fim do frame.
  assert.equal(firstBallContact({x:0,y:3,z:0},{x:10,y:0,z:0},[near,far]).player,far);
 });
-test('os quatro defensores continuam ajustando apoio depois de chegar à formação; humano imóvel',()=>{
+test('linha defensiva repousa sem balanço artificial e reage quando a jogada muda; humano imóvel',()=>{
  const make=(slot,index,side)=>({...slot,index,side,id:side+index,active:true,isKeeper:slot.role==='GK',isGK:slot.role==='GK',x:slot.x*(side==='home'?1:-1),vx:0,vz:0,facing:{x:1,z:0},facingAngle:Math.PI/2,root:{rotation:{y:0}}});
  const home=FORMATION_433.map((s,i)=>make(s,i,'home')),away=FORMATION_433.map((s,i)=>make(s,i,'away')),owner=home.find(p=>p.role==='ST');
  const world={members:s=>s==='home'?home:away,ball:{state:{owner,position:{x:30,y:.11,z:5},velocity:{x:0,y:0,z:0}}},isPlayable:()=>true,isUserControlled:p=>p===owner,rng:()=>.5,openSpace:()=>10,kickBall(){},shootBall(){},tackle(){},diveKeeper(){}};
  const ai=createTeamAI({side:'home',world}),backs=home.filter(p=>['CB','LB','RB'].includes(p.role));assert.equal(backs.length,4);
  for(let i=0;i<900;i++)ai.update(1/60);
- const start=backs.map(p=>({x:p.x,z:p.z})),human={x:owner.x,z:owner.z},travel=backs.map(()=>0);
- for(let i=0;i<300;i++){ai.update(1/60);backs.forEach((p,j)=>{travel[j]+=Math.hypot(p.x-start[j].x,p.z-start[j].z);start[j]={x:p.x,z:p.z};});}
- for(const d of travel)assert.ok(d>1,`defensor acompanha a jogada: ${d}`);assert.deepEqual({x:owner.x,z:owner.z},human);
+ const human={x:owner.x,z:owner.z};
+ const measure=frames=>{const start=backs.map(p=>({x:p.x,z:p.z})),travel=backs.map(()=>0);for(let i=0;i<frames;i++){ai.update(1/60);backs.forEach((p,j)=>{travel[j]+=Math.hypot(p.x-start[j].x,p.z-start[j].z);start[j]={x:p.x,z:p.z};});}return travel;};
+ for(const d of measure(300))assert.ok(d<.05,`sem oscilação lateral involuntária: ${d}`);
+ world.ball.state.position.x=5;world.ball.state.position.z=-14;
+ for(const d of measure(180))assert.ok(d>5,`defensor reage à nova jogada: ${d}`);
+ assert.deepEqual({x:owner.x,z:owner.z},human);
 });
 test('partida: passes de 95m chegam, adversário intercepta, bandeira acompanha impedido e apita na recepção',{timeout:120000},async t=>{
  const {server,url}=await startXfcServer();const b=await launchOrSkip(t);if(!b){server.close();return;}
