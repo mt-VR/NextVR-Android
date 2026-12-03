@@ -104,6 +104,9 @@ test('a partida usa somente o Low Poly, inclusive nos goleiros', async () => {
   assert.match(models, /applyUploadedTeamKit\(model/);
   assert.match(models, /xfcKitZone/);
   assert.match(models, /float originalCloth = smoothstep/);
+  const brandTool = await readFile('xfc-game/tools/remove-forgol-brand.mjs', 'utf8');
+  assert.match(brandTool, /FORGOL removido; uniforme original preservado/);
+  assert.match(brandTool, /if \(r > 70 && \(g > 45 \|\| b > 45\)\)/);
   assert.doesNotMatch(models, /xfcSecondary/);
   assert.match(models, /teamKitApplied = true/);
   assert.match(models, /if \(playerPack === pack\) athleticLimbs\(model\)/);

@@ -22,6 +22,6 @@
       "runtimeStatus": "removed from matches at the project owner's request"
     }
   ],
-  "modifications": "The active Low Poly mobile derivative has reduced mesh/textures, 1.88 m normalized height, an XFC humanoid skeleton, tightened knee weights, natural elbow/forearm binding, and native locomotion clips. Its source T pose was converted to the standing XFC bind pose. Runtime recolors only red pixels from the original uniform texture, preserving logos, number, trim, skin and hair. The Yellow Jersey derivative was removed from runtime at the project owner's request.",
+  "modifications": "The active Low Poly mobile derivative has reduced mesh/textures, 1.88 m normalized height, an XFC humanoid skeleton, tightened knee weights, natural elbow/forearm binding, and native locomotion clips. Its source T pose was converted to the standing XFC bind pose. The FORGOL wordmark was removed from the shirt atlas at the project owner's request. Runtime recolors only red pixels from the remaining original uniform texture, preserving the jersey cut, number, trim, skin and hair. The Yellow Jersey derivative was removed from runtime at the project owner's request.",
   "metadataSource": "Titles, authors, source URLs and licenses are embedded in each supplied source GLB asset.extras metadata."
 }

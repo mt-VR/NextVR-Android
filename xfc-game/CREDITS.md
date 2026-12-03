@@ -298,8 +298,9 @@ normalizada para 1,88 m, rig e clipes de locomoção próprios do XFC. A pose T 
 convertida para a pose-base em pé; mãos/antebraços foram separados das pernas,
 os cotovelos receberam uma dobra natural e os pesos do joelho/amplitude da
 passada foram limitados para evitar pernas elásticas ou grossas. Em execução,
-apenas os pixels vermelhos do uniforme original recebem a cor da equipe; logos,
-número, costuras, pele e cabelo permanecem intactos. O Yellow Jersey foi retirado das
+a palavra FORGOL foi retirada do atlas a pedido do proprietário. Apenas os
+pixels vermelhos do jersey original recebem a cor da equipe; corte, número,
+costuras, pele e cabelo permanecem intactos. O Yellow Jersey foi retirado das
 partidas a pedido do proprietário; atletas de linha e goleiros usam o Low Poly.
 Metadados detalhados: `assets/players/models/uploaded-players.source.json`.
 
