@@ -59,6 +59,21 @@ for (const sourcePath of [ual1Path, ual2Path]) {
   }
 }
 
+// Keep XFC's established animation/accessory API compatible while preserving
+// the Quaternius hierarchy. glTF channels reference node objects, so this safe
+// rename also makes the imported clips bind to the compatibility names.
+const compatibilityNames = {
+  pelvis: 'mixamorigHips', spine_01: 'mixamorigSpine', spine_02: 'mixamorigSpine1', spine_03: 'mixamorigSpine2',
+  neck_01: 'mixamorigNeck', Head: 'mixamorigHead',
+  clavicle_l: 'mixamorigLeftShoulder', upperarm_l: 'mixamorigLeftArm', lowerarm_l: 'mixamorigLeftForeArm', hand_l: 'mixamorigLeftHand',
+  clavicle_r: 'mixamorigRightShoulder', upperarm_r: 'mixamorigRightArm', lowerarm_r: 'mixamorigRightForeArm', hand_r: 'mixamorigRightHand',
+  thigh_l: 'mixamorigLeftUpLeg', calf_l: 'mixamorigLeftLeg', foot_l: 'mixamorigLeftFoot', ball_l: 'mixamorigLeftToeBase',
+  thigh_r: 'mixamorigRightUpLeg', calf_r: 'mixamorigRightLeg', foot_r: 'mixamorigRightFoot', ball_r: 'mixamorigRightToeBase'
+};
+for (const node of targetRoot.listNodes()) {
+  if (compatibilityNames[node.getName()]) node.setName(compatibilityNames[node.getName()]);
+}
+
 for (const texture of targetRoot.listTextures()) {
   const bytes = texture.getImage();
   if (!bytes) continue;

@@ -46,20 +46,26 @@ function tattooMap(kind){
 }
 
 export function addPlayerAccessories(model,options,materials,ownedGeometries){
- let body;model.traverse(o=>{if(o.isSkinnedMesh&&[].concat(o.material).some(m=>m.name==='Micah | anatomical body.body'))body=o;});if(!body)return;
+ let body;model.traverse(o=>{
+  if(!o.isSkinnedMesh)return;
+  const micah=[].concat(o.material).some(m=>m.name==='Micah | anatomical body.body');
+  const openPitchbox=o.name==='SuperHero_Male'||[].concat(o.material).some(m=>m.name==='MI_Superhero_Male');
+  if(micah||openPitchbox)body=o;
+ });if(!body)return;
  const gloveColor=options.gloves===undefined&&options.isKeeper?'white':options.gloves;
  const professional=options.gloveModel==='pro'||options.isKeeper&&options.gloveModel!=='winter';
  if(gloveColor&&gloveColor!=='none'){
   const source=body.geometry.index?body.geometry.toNonIndexed():body.geometry,attrs=source.attributes,p=attrs.position,n=attrs.normal,si=attrs.skinIndex,sw=attrs.skinWeight;
   const values={position:[],normal:[],uv:[],skinIndex:[],skinWeight:[]};
-  const isHand=i=>{let w=0;for(let j=0;j<4;j++)if(/Hand$/.test(body.skeleton.bones[si.getComponent(i,j)]?.name||''))w+=sw.getComponent(i,j);return w>.55;};
+  const isHand=i=>{let w=0;for(let j=0;j<4;j++)if(/Hand$|hand_[lr]$/i.test(body.skeleton.bones[si.getComponent(i,j)]?.name||''))w+=sw.getComponent(i,j);return w>.55;};
   const read=i=>({p:new T.Vector3().fromBufferAttribute(p,i),n:new T.Vector3().fromBufferAttribute(n,i),uv:[attrs.uv.getX(i),attrs.uv.getY(i)],j:[0,1,2,3].map(k=>si.getComponent(i,k)),w:[0,1,2,3].map(k=>sw.getComponent(i,k))});
   function mix(a,b,t){const influence=new Map();for(const [v,f]of [[a,1-t],[b,t]])v.j.forEach((j,k)=>influence.set(j,(influence.get(j)||0)+v.w[k]*f));const list=[...influence].sort((a,b)=>b[1]-a[1]).slice(0,4);while(list.length<4)list.push([0,0]);const sum=list.reduce((s,p)=>s+p[1],0);return{p:a.p.clone().lerp(b.p,t),n:a.n.clone().lerp(b.n,t).normalize(),uv:a.uv.map((v,k)=>v+(b.uv[k]-v)*t),j:list.map(p=>p[0]),w:list.map(p=>p[1]/sum)};}
+  const handCutoff=body.name==='SuperHero_Male'?Infinity:1.063;
   for(let layer=0;layer<(professional?2:1);layer++)for(let i=0;i<p.count;i+=3){
    if(![i,i+1,i+2].some(isHand))continue;
-   if(layer&&![i,i+1,i+2].every(j=>n.getZ(j)<-.2&&p.getY(j)>.91))continue;
+   if(layer&&![i,i+1,i+2].every(j=>n.getZ(j)<-.2&&(handCutoff===Infinity||p.getY(j)>.91)))continue;
    const tri=[read(i),read(i+1),read(i+2)],poly=[];
-   for(let k=0;k<3;k++){const a=tri[k],b=tri[(k+1)%3],da=1.063-a.p.y,db=1.063-b.p.y;if(da>=0)poly.push(a);if((da>=0)!==(db>=0))poly.push(mix(a,b,da/(da-db)));}
+   for(let k=0;k<3;k++){const a=tri[k],b=tri[(k+1)%3],da=handCutoff-a.p.y,db=handCutoff-b.p.y;if(da>=0)poly.push(a);if((da>=0)!==(db>=0))poly.push(mix(a,b,da/(da-db)));}
    for(let k=1;k<poly.length-1;k++)for(const vertex of [poly[0],poly[k],poly[k+1]]){
     const padding=professional?.0045+layer*.0025:.002,out=vertex.p.clone().addScaledVector(vertex.n,padding);
     values.position.push(...out.toArray());values.normal.push(...vertex.n.toArray());values.uv.push(...vertex.uv);values.skinIndex.push(...vertex.j);values.skinWeight.push(...vertex.w);
@@ -81,7 +87,15 @@ export function addPlayerAccessories(model,options,materials,ownedGeometries){
    const padding=gloveColor&&gloveColor!=='none'?.009:.003,rx=(hiX-loX)/2+padding,rz=(hiZ-loZ)/2+padding;
    const g=new T.CylinderGeometry(1,1,.022,16,1,true);g.scale(rx,1,rz);
    const material=new T.MeshStandardMaterial({color:ACCESSORY_COLORS[options.wristband]||'#eeeede',roughness:1,metalness:0,side:T.DoubleSide}),band=new T.Mesh(g,material);
-   band.name=side==='Left'?'xfc-career-wristband':'xfc-career-wristband-right';const index=body.skeleton.bones.indexOf(hand);const bind=new T.Matrix4().makeTranslation((loX+hiX)/2,1.040,(loZ+hiZ)/2);body.skeleton.boneInverses[index].clone().multiply(bind).decompose(band.position,band.quaternion,band.scale);band.userData.bindWristY=1.040;hand.add(band);materials.push(material);ownedGeometries.push(g);
+   band.name=side==='Left'?'xfc-career-wristband':'xfc-career-wristband-right';
+   if(body.name==='SuperHero_Male'){
+    // Quaternius: a junta da mão já é o centro do punho e o antebraço corre
+    // no eixo local X. A pulseira fica filha do osso para acompanhar o mocap.
+    band.rotation.z=Math.PI/2;band.position.x=side==='Left'?.018:-.018;band.userData.bindWristY=0;
+   }else{
+    const index=body.skeleton.bones.indexOf(hand);const bind=new T.Matrix4().makeTranslation((loX+hiX)/2,1.040,(loZ+hiZ)/2);body.skeleton.boneInverses[index].clone().multiply(bind).decompose(band.position,band.quaternion,band.scale);band.userData.bindWristY=1.040;
+   }
+   hand.add(band);materials.push(material);ownedGeometries.push(g);
   }
  }
  const ink=options.tattoo&&options.tattoo!=='none'?options.tattoo:null;
