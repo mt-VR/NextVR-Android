@@ -147,10 +147,10 @@ function drawFacade(context, width, height, kind, baseColor) {
  */
 function drawPitchBase(context, width, height, lowPower = false, grassLevel = 'normal') {
   const grass = grassLevel === 'short'
-    ? { base: '#32883b', light: '#50bd55', dark: '#267a31', bands: 16, strokeFactor: 0.58, lengthFactor: 0.64 }
+    ? { base: '#287d35', light: '#3d9442', dark: '#267631', bands: 16, strokeFactor: 0.9, lengthFactor: 0.72 }
     : grassLevel === 'long'
-      ? { base: '#286f32', light: '#449d44', dark: '#21662a', bands: 10, strokeFactor: 1.38, lengthFactor: 1.32 }
-      : { base: '#2e8a34', light: '#4cbf52', dark: '#247a2c', bands: 14, strokeFactor: 1, lengthFactor: 1 };
+      ? { base: '#246b30', light: '#347d38', dark: '#205f29', bands: 10, strokeFactor: 1.55, lengthFactor: 1.32 }
+      : { base: '#287b34', light: '#398d3e', dark: '#24722e', bands: 14, strokeFactor: 1.35, lengthFactor: 1 };
   let seed = 0x27f00d;
   const rand = () => {
     seed = (Math.imul(seed, 1664525) + 1013904223) >>> 0;
@@ -196,14 +196,14 @@ function drawPitchBase(context, width, height, lowPower = false, grassLevel = 'n
 
   // Grão fino verde, sem pixels negros/escuros de contraste alto. O detalhe é
   // deliberadamente subpixel na câmera de transmissão para evitar cintilação.
-  const grassStrokes = Math.round((lowPower ? 3000 : 9800) * grass.strokeFactor);
+  const grassStrokes = Math.round((lowPower ? 6200 : 14800) * grass.strokeFactor);
   for (let index = 0; index < grassStrokes; index += 1) {
     const x = rand() * width;
     const y = rand() * height;
     const length = (5 + rand() * 13) * grass.lengthFactor;
     const angle = -0.36 + rand() * 0.72;
     const tint = Math.floor(rand() * 36);
-    const alpha = 0.022 + rand() * 0.038;
+    const alpha = 0.055 + rand() * 0.07;
     context.strokeStyle = rand() < 0.5
       ? `rgba(${48 + Math.floor(tint * 0.45)},${148 + tint},${46 + Math.floor(tint * 0.2)},${alpha})`
       : `rgba(${72 + Math.floor(tint * 0.35)},${176 + Math.floor(tint * 0.3)},${52 + Math.floor(tint * 0.15)},${alpha})`;
@@ -1000,6 +1000,9 @@ export function buildStadium(scene, options = {}) {
     albedo: null,
     preserveMaterials: true,
     hideMeshes: ['roundpitch'],
+    // Remove as placas laranja sólidas do estádio-fonte; o XFC não exibe
+    // retângulos sem publicidade/textura ao redor do campo.
+    hideMeshPrefixes: ['ad'],
     glbFit: { innerLength: 120, innerWidth: 80, exact: true }
   };
   const model = selectedStadium.model || {};
@@ -1056,7 +1059,7 @@ export function buildStadium(scene, options = {}) {
       #include <map_fragment>
       float turf=dot(texture2D(turfDetail,vMapUv*vec2(26.25,17.0)).rgb,vec3(.299,.587,.114));
       float paint=smoothstep(.46,.8,max(diffuseColor.r,max(diffuseColor.g,diffuseColor.b)));
-      diffuseColor.rgb*=mix(clamp(.72+turf*.65,.78,1.2),1.0,paint);
+      diffuseColor.rgb*=mix(clamp(.52+turf*.92,.64,1.32),1.0,paint);
     `);
   };
   pitchMaterial.customProgramCacheKey=()=> 'xfc-turf-detail-v1';

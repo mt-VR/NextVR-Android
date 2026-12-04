@@ -91,9 +91,13 @@ export function mountStadiumGlb(parent, stadium, pitch, onReady) {
     if (cancelled) return;
     const root = gltf.scene.clone(true);
     paintStadium(root, albedo, stadium.preserveMaterials);
-    if (stadium.hideMeshes) {
-      const hidden = new Set(stadium.hideMeshes.map(name => String(name).toLowerCase()));
-      root.traverse(object => { if (hidden.has(String(object.name).toLowerCase())) object.visible = false; });
+    if (stadium.hideMeshes || stadium.hideMeshPrefixes) {
+      const hidden = new Set((stadium.hideMeshes || []).map(name => String(name).toLowerCase()));
+      const prefixes = (stadium.hideMeshPrefixes || []).map(name => String(name).toLowerCase());
+      root.traverse(object => {
+        const name = String(object.name).toLowerCase();
+        if (hidden.has(name) || prefixes.some(prefix => name.startsWith(prefix))) object.visible = false;
+      });
     }
     holder.add(fitStadiumGlb(root, pitch, stadium.glbFit || {}));
     parent.traverse(object => {

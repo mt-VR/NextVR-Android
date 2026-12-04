@@ -11,5 +11,5 @@
   "characterAndAnimationLicense": "CC0-1.0",
   "integrationLicense": "MIT",
   "conversionTool": "tools/import-openpitchbox-player.mjs",
-  "mobileChanges": ["embedded selected clips", "textures capped at 512px", "unused animation data pruned"]
+  "mobileChanges": ["embedded selected clips", "retargeted animation rest transforms onto the character bind pose", "textures capped at 512px", "unused animation data pruned"]
 }

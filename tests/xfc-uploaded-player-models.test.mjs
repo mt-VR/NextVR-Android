@@ -99,6 +99,14 @@ test('o jogador móvel do OpenPitchbox preserva rig e animações selecionadas',
   assert.equal(root.listSkins().length, 1);
   assert.deepEqual(root.listAnimations().map(animation => animation.getName()).sort(),
     ['celebrate', 'fall', 'idle', 'jog', 'jump', 'recover', 'run', 'slide']);
+  const hips = root.listNodes().find(node => node.getName() === 'mixamorigHips');
+  const idle = root.listAnimations().find(animation => animation.getName() === 'idle');
+  const hipsRotation = idle.listChannels().find(channel => channel.getTargetNode() === hips && channel.getTargetPath() === 'rotation');
+  const values = hipsRotation.getSampler().getOutput().getArray();
+  const rest = hips.getRotation();
+  const dot = Math.abs(rest[0] * values[0] + rest[1] * values[1] + rest[2] * values[2] + rest[3] * values[3]);
+  const angularDifference = 2 * Math.acos(Math.min(1, dot));
+  assert.ok(angularDifference < 0.5, `retarget mantém o jogador em pé: ${angularDifference.toFixed(3)} rad`);
   let triangles = 0;
   for (const mesh of root.listMeshes()) for (const primitive of mesh.listPrimitives()) {
     triangles += Math.floor((primitive.getIndices()?.getCount() || primitive.getAttribute('POSITION').getCount()) / 3);

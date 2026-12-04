@@ -4,6 +4,7 @@ import { NodeIO } from '@gltf-transform/core';
 import { ALL_EXTENSIONS } from '@gltf-transform/extensions';
 import { dedup, prune } from '@gltf-transform/functions';
 import { createCanvas, loadImage } from '@napi-rs/canvas';
+import { Quaternion } from 'three';
 
 const [, , characterPath, ual1Path, ual2Path, output] = process.argv;
 if (!output) throw new Error('uso: import-openpitchbox-player.mjs character.gltf UAL1.glb UAL2.glb output.glb');
@@ -24,13 +25,41 @@ const wanted = new Map([
   ['Slide_Exit', 'recover']
 ]);
 
-function copyAccessor(source, name) {
+function copyAccessor(source, name, transform = null) {
   const array = source.getArray();
+  const copy = array.slice ? array.slice() : new array.constructor(array);
+  if (transform) transform(copy);
   return target.createAccessor(name)
     .setType(source.getType())
     .setNormalized(source.getNormalized())
-    .setArray(array.slice ? array.slice() : new array.constructor(array))
+    .setArray(copy)
     .setBuffer(buffer);
+}
+
+function retargetTransform(path, sourceNode, targetNode) {
+  if (path === 'rotation') {
+    const sourceRest = new Quaternion(...sourceNode.getRotation());
+    const targetRest = new Quaternion(...targetNode.getRotation());
+    const correction = targetRest.clone().multiply(sourceRest.clone().invert());
+    return array => {
+      for (let i = 0; i < array.length; i += 4) {
+        const pose = correction.clone().multiply(new Quaternion(array[i], array[i + 1], array[i + 2], array[i + 3])).normalize();
+        array[i] = pose.x; array[i + 1] = pose.y; array[i + 2] = pose.z; array[i + 3] = pose.w;
+      }
+    };
+  }
+  if (path === 'translation') {
+    const sourceRest = sourceNode.getTranslation();
+    const targetRest = targetNode.getTranslation();
+    return array => {
+      for (let i = 0; i < array.length; i += 3) {
+        array[i] = targetRest[0] + array[i] - sourceRest[0];
+        array[i + 1] = targetRest[1] + array[i + 1] - sourceRest[1];
+        array[i + 2] = targetRest[2] + array[i + 2] - sourceRest[2];
+      }
+    };
+  }
+  return null;
 }
 
 for (const sourcePath of [ual1Path, ual2Path]) {
@@ -41,18 +70,24 @@ for (const sourcePath of [ual1Path, ual2Path]) {
     const animation = target.createAnimation(alias);
     let channelIndex = 0;
     for (const sourceChannel of sourceAnimation.listChannels()) {
-      const targetNode = nodes.get(sourceChannel.getTargetNode()?.getName());
+      const sourceNode = sourceChannel.getTargetNode();
+      const targetNode = nodes.get(sourceNode?.getName());
       if (!targetNode) continue;
       const sourceSampler = sourceChannel.getSampler();
+      const targetPath = sourceChannel.getTargetPath();
       const sampler = target.createAnimationSampler(`${alias}-sampler-${channelIndex}`)
         .setInput(copyAccessor(sourceSampler.getInput(), `${alias}-time-${channelIndex}`))
-        .setOutput(copyAccessor(sourceSampler.getOutput(), `${alias}-value-${channelIndex}`))
+        .setOutput(copyAccessor(
+          sourceSampler.getOutput(),
+          `${alias}-value-${channelIndex}`,
+          retargetTransform(targetPath, sourceNode, targetNode)
+        ))
         .setInterpolation(sourceSampler.getInterpolation());
       animation.addSampler(sampler).addChannel(
         target.createAnimationChannel(`${alias}-channel-${channelIndex}`)
           .setSampler(sampler)
           .setTargetNode(targetNode)
-          .setTargetPath(sourceChannel.getTargetPath())
+          .setTargetPath(targetPath)
       );
       channelIndex += 1;
     }

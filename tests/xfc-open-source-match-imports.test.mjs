@@ -24,8 +24,10 @@ test('estádio móvel vem do League-Soccer e mantém o campo XFC livre', async (
   ]);
   assert.match(stadium, /glb: 'assets\/stadiums\/league-soccer-mobile\.glb'/);
   assert.match(stadium, /hideMeshes: \['roundpitch'\]/);
+  assert.match(stadium, /hideMeshPrefixes: \['ad'\]/);
   assert.match(stadium, /innerLength: 120, innerWidth: 80, exact: true/);
   assert.match(loader, /stadium\.preserveMaterials/);
+  assert.match(loader, /hideMeshPrefixes/);
 });
 
 test('a migração altera jogador, animação, estádio e jogabilidade sem substituir a bola', async () => {
