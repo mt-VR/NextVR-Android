@@ -358,6 +358,8 @@ da bola XFC permanecem inalterados.
   **Apache License 2.0**. Licença em `assets/stadiums/licenses/Apache-2.0.txt` e
   procedência em `league-soccer-mobile.source.json`. O gramado-fonte é ocultado
   para preservar o campo, gols, clima, marcações e bola já funcionais do XFC.
-- `src/match3d/ai.js`: adaptação JavaScript das ideias Apache-2.0 de posição
-  estática/dinâmica por distância da ação e imagem mental preditiva curta do
-  League-Soccer. Não incorpora o motor C++ nem seus formatos proprietários.
+- `src/match3d/ai.js` e `src/match3d/league-soccer-gameplay.js`: adaptação
+  JavaScript das ideias Apache-2.0 de posição estática/dinâmica por distância
+  da ação, imagem mental preditiva curta, campo de forças de apoio, cobertura
+  entre adversário e ponto de chute e linha de impedimento com compressão
+  suave. Não incorpora o motor C++ nem seus formatos proprietários.

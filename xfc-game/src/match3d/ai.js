@@ -12,6 +12,12 @@ import {
   goalkeeperPositionTarget,
   predictGoalkeeperIntercept
 } from './goalkeeper.js';
+import {
+  defensiveCoverTarget,
+  mentalBall,
+  offsideTrapTarget,
+  supportForceTarget
+} from './league-soccer-gameplay.js';
 
 // v0.5.89: ritmo mais intenso (FC 27). Rivais sprintam na perseguição e
 // no apoio; a corrida base sobe para o jogo não trotar.
@@ -379,9 +385,8 @@ export function createTeamAI({ side, world, tempo = 1 }) {
       // frente. Aqui o horizonte curto evita que dois atletas alternem a caça
       // ao mesmo passe e escolhe quem realmente alcança o ponto de disputa.
       const reaction = player === ball.lastIntentionalTouch ? 0 : 0.14;
-      const predictedX = ball.position.x + ball.velocity.x * reaction;
-      const predictedZ = ball.position.z + ball.velocity.z * reaction;
-      const d = distance(player.x, player.z, predictedX, predictedZ);
+      const prediction = mentalBall(ball, reaction);
+      const d = distance(player.x, player.z, prediction.x, prediction.z);
       // O goleiro só busca a bola quando ela está perto do seu gol.
       const weight = player.isKeeper
         ? (Math.abs(ball.position.x - ownGoalX) < 6.5 ? d : d * 8)
@@ -540,6 +545,20 @@ export function createTeamAI({ side, world, tempo = 1 }) {
             targetZ = Math.sign(shape.baseZ || 1) * Math.max(15, Math.abs(targetZ));
             speed = SPRINT_SPEED * 0.94 * pace;
           }
+          const forwardRole = ['ST', 'CF', 'LW', 'RW', 'CAM'].includes(shape.role);
+          const runGap = (goalX - owner.x) * attackSign;
+          const forceTarget = supportForceTarget({
+            player,
+            base: { ...shape, x: targetX, z: targetZ },
+            owner,
+            teammates: members(),
+            opponents: opponents(),
+            ball,
+            attackSign,
+            makeRun: forwardRole && runGap > 18 && Math.hypot(player.x - owner.x, player.z - owner.z) < 24
+          });
+          targetX = forceTarget.x;
+          targetZ = forceTarget.z;
         } else if (recovering && !player.tacticalCustom) {
           // Compactam e cobrem o passe. Só o perseguidor vai na bola.
           if (['ST', 'CF', 'LW', 'RW', 'CAM'].includes(shape.role)) {
@@ -552,6 +571,17 @@ export function createTeamAI({ side, world, tempo = 1 }) {
         const isBackLine = ['CB', 'LB', 'RB'].includes(shape.role);
         if (recovering && isBackLine && !player.tacticalCustom) {
           const marked = markTarget(player, { x: targetX, z: targetZ }, assignedMarkers);
+          const coverOpponent = opponents()
+            .filter(rival => rival.active && !rival.isKeeper)
+            .sort((a, b) => distance(a.x, a.z, marked.x, marked.z) - distance(b.x, b.z, marked.x, marked.z))[0];
+          const covered = defensiveCoverTarget({
+            base: marked,
+            opponent: coverOpponent ? { ...coverOpponent, hasBall: coverOpponent === owner } : null,
+            ownGoalX: myGoal,
+            role: shape.role
+          });
+          marked.x = covered.x;
+          marked.z = covered.z;
           const toGoalX = myGoal - ball.position.x;
           const toGoalZ = -ball.position.z;
           const glen = Math.hypot(toGoalX, toGoalZ) || 1;
@@ -567,6 +597,16 @@ export function createTeamAI({ side, world, tempo = 1 }) {
           }
           if (shape.role === 'LB' || shape.role === 'RB') {
             targetZ = Math.sign(shape.baseZ || 1) * Math.max(8, Math.abs(targetZ));
+          }
+          // Linha suave do League-Soccer: acompanha bola futura e ameaça mais
+          // profunda, sem abandonar um atacante que já entrou na área.
+          if (Math.abs(ball.position.x - myGoal) > 15) {
+            const trapped = offsideTrapTarget({
+              target: { x: targetX, z: targetZ }, ball, owner,
+              opponents: opponents(), ownGoalX: myGoal, halfLength: PITCH.halfLength
+            });
+            targetX = trapped.x;
+            targetZ = trapped.z;
           }
           speed = Math.max(speed, SPRINT_SPEED * 0.95 * pace);
         }
