@@ -557,7 +557,8 @@ export function createGltfPlayer(options = {}) {
     bones.head.add(mesh);
     return { mesh, baseScale: mesh.scale.clone() };
   })() : null;
-  if(bones.head&&options.face)bones.head.scale.x=({slim:.95,broad:1.05,natural:1}[options.face]||1);
+  const faceWidth=({slim:.95,broad:1.05,natural:1}[options.face]||1);
+  if(bones.head&&options.face)bones.head.scale.x=faceWidth;
   const gloveGeometries=[];
   addPlayerAccessories(model,{...options,isKeeper},materials,gloveGeometries);
   const mixer = new THREE.AnimationMixer(model);
@@ -1229,6 +1230,9 @@ export function createGltfPlayer(options = {}) {
       for (const bone of rigBones) bone.quaternion.identity();
       updateLocomotion(speed, step, movement);
       mixer.update(step);
+      // Alguns clipes Quaternius incluem escala unitária no pescoço/cabeça;
+      // reaplica a largura escolhida na carreira depois do mixer.
+      if(bones.head&&options.face)bones.head.scale.x=faceWidth;
       // Substitui as curvas ruins dos joelhos do clipe antigo por trajetórias
       // de pés com apoio no solo. Gestos continuam sobre essa base.
       const gaitWeight=(state.locomotionWeights.jog+state.locomotionWeights.run)
