@@ -399,7 +399,12 @@ test('carreira: expulsão do herói oferece ASSISTIR com câmera/controle seguro
       return { active: player.active, red: player.redCard, x: player.x, z: player.z,
         route: player.dismissal?.route, exitX: player.dismissal?.exitX,
         exitZ: player.dismissal?.exitZ, duration: player.dismissal?.duration,
-        armSpread: player.model.arms.map(arm => Math.abs(arm.shoulder.rotation.z)) };
+        armsDown: player.model.arms.map(arm => {
+          const shoulder = arm.shoulder.getWorldPosition(arm.shoulder.position.clone());
+          const handBone = arm === player.model.arms[0] ? player.model.bones.leftHand : player.model.bones.rightHand;
+          const hand = handBone.getWorldPosition(handBone.position.clone());
+          return hand.y < shoulder.y;
+        }) };
     });
     assert.equal(ejected.active, false);
     assert.equal(ejected.red, true);
@@ -408,8 +413,8 @@ test('carreira: expulsão do herói oferece ASSISTIR com câmera/controle seguro
     assert.equal(ejected.exitX, 0);
     assert.equal(ejected.exitZ, -45.2, 'o destino é a boca do túnel do estádio');
     assert.ok(ejected.duration > 2.5, 'a caminhada permanece visível até o túnel');
-    assert.ok(ejected.armSpread.every(angle => angle < 0.2),
-      'a caminhada não abre os braços como protesto');
+    assert.ok(ejected.armsDown.every(Boolean),
+      'a caminhada mantém as mãos abaixo dos ombros, sem protesto em T');
     assert.equal(await page.getByRole('button', { name: 'ASSISTIR', exact: true }).count(), 1);
     assert.equal(await page.getByRole('button', { name: 'ENCERRAR PARTIDA', exact: true }).count(), 1);
     await page.getByRole('button', { name: 'ASSISTIR', exact: true }).click();

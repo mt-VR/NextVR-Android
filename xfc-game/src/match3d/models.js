@@ -557,7 +557,7 @@ export function createGltfPlayer(options = {}) {
     bones.head.add(mesh);
     return { mesh, baseScale: mesh.scale.clone() };
   })() : null;
-  if(bones.head&&options.face)bones.head.scale.x*=({slim:.95,broad:1.05,natural:1}[options.face]||1);
+  if(bones.head&&options.face)bones.head.scale.x=({slim:.95,broad:1.05,natural:1}[options.face]||1);
   const gloveGeometries=[];
   addPlayerAccessories(model,{...options,isKeeper},materials,gloveGeometries);
   const mixer = new THREE.AnimationMixer(model);
