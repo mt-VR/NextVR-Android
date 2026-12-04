@@ -107,6 +107,18 @@ test('o jogador móvel do OpenPitchbox preserva rig e animações selecionadas',
   const dot = Math.abs(rest[0] * values[0] + rest[1] * values[1] + rest[2] * values[2] + rest[3] * values[3]);
   const angularDifference = 2 * Math.acos(Math.min(1, dot));
   assert.ok(angularDifference < 0.5, `retarget mantém o jogador em pé: ${angularDifference.toFixed(3)} rad`);
+  for (const clipName of ['idle', 'jog', 'run']) {
+    const clip = root.listAnimations().find(animation => animation.getName() === clipName);
+    const channel = clip.listChannels().find(item => item.getTargetNode() === hips && item.getTargetPath() === 'rotation');
+    const rotations = channel.getSampler().getOutput().getArray();
+    let maximum = 0;
+    for (let index = 0; index < rotations.length; index += 4) {
+      const frameDot = Math.abs(rest[0] * rotations[index] + rest[1] * rotations[index + 1]
+        + rest[2] * rotations[index + 2] + rest[3] * rotations[index + 3]);
+      maximum = Math.max(maximum, 2 * Math.acos(Math.min(1, frameDot)));
+    }
+    assert.ok(maximum < 0.6, `${clipName} não deita o quadril: ${maximum.toFixed(3)} rad`);
+  }
   let triangles = 0;
   for (const mesh of root.listMeshes()) for (const primitive of mesh.listPrimitives()) {
     triangles += Math.floor((primitive.getIndices()?.getCount() || primitive.getAttribute('POSITION').getCount()) / 3);
@@ -140,6 +152,8 @@ test('a partida usa os jogadores e animações do OpenPitchbox, inclusive nos go
   assert.match(models, /const legGain=playerPack===pack\?1:\.74/);
   assert.match(models, /applyOpenPitchboxKit\(model/);
   assert.match(models, /sourceProject = 'OpenPitchbox'/);
+  assert.match(models, /const nativeBindPose = nativeLocomotion/);
+  assert.match(models, /bone\.quaternion\.copy\(bind\.quaternion\)/);
   assert.match(match, /modelVariant: 'openpitchbox'/);
   assert.doesNotMatch(match, /modelVariant: 'low-poly-uploaded'/);
   assert.doesNotMatch(match, /yellow-uploaded/);

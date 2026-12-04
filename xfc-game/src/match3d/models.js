@@ -576,6 +576,16 @@ export function createGltfPlayer(options = {}) {
   const rigBones = [];
   model.traverse(object => { if (object.isBone) rigBones.push(object); });
   const nativeLocomotion = playerPack.id === 'openpitchbox';
+  // O esqueleto Quaternius não usa rotações locais identidade como repouso.
+  // Guardar a pose importada evita que o mixer interpole contra uma pose
+  // zerada (que gira o corpo 90° e alterna entre atleta em pé/deitado).
+  const nativeBindPose = nativeLocomotion
+    ? new Map(rigBones.map(bone => [bone, {
+      position: bone.position.clone(),
+      quaternion: bone.quaternion.clone(),
+      scale: bone.scale.clone()
+    }]))
+    : null;
   const bindHipY = bones.hips.position.y;
   // Tipo de queda em curso: 'face' protege o rosto com a mão, 'body' cai de costas.
   let downKind = 'body';
@@ -1227,7 +1237,15 @@ export function createGltfPlayer(options = {}) {
       const speed = Math.max(0, Number(movement.speed) || 0);
       mixer.timeScale = state.speed;
       bones.hips.position.y = bindHipY;
-      for (const bone of rigBones) bone.quaternion.identity();
+      if (nativeBindPose) {
+        for (const [bone, bind] of nativeBindPose) {
+          bone.position.copy(bind.position);
+          bone.quaternion.copy(bind.quaternion);
+          bone.scale.copy(bind.scale);
+        }
+      } else {
+        for (const bone of rigBones) bone.quaternion.identity();
+      }
       updateLocomotion(speed, step, movement);
       mixer.update(step);
       // Alguns clipes Quaternius incluem escala unitária no pescoço/cabeça;
