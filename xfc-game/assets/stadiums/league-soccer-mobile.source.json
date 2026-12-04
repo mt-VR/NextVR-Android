@@ -1,0 +1,9 @@
+{
+  "output": "league-soccer-mobile.glb",
+  "sourceProject": "https://github.com/haahaaahhaah-crypto/League-Soccer",
+  "upstreamProject": "https://github.com/awest813/League-Soccer",
+  "source": "data/media/objects/stadiums/test/test.ase",
+  "license": "Apache-2.0",
+  "conversionTool": "tools/import-league-soccer-stadium.mjs",
+  "mobileChanges": ["ASE converted to embedded GLB", "textures capped at 512px", "source roundpitch hidden at runtime to retain XFC pitch systems"]
+}

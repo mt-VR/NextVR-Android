@@ -31,11 +31,20 @@ function loadAlbedo(url) {
   });
 }
 
-function paintStadium(root, albedo) {
+function paintStadium(root, albedo, preserveMaterials = false) {
   root.traverse(object => {
     if (!object.isMesh) return;
     object.castShadow = false;
     object.receiveShadow = true;
+    if (preserveMaterials && !albedo) {
+      for (const material of [].concat(object.material || [])) {
+        material.side = THREE.DoubleSide;
+        material.roughness = Math.max(.72, material.roughness ?? .9);
+        material.metalness = 0;
+        if (material.map) material.map.anisotropy = 2;
+      }
+      return;
+    }
     object.material = new THREE.MeshBasicMaterial({
       map: albedo,
       color: 0xffffff,
@@ -68,7 +77,8 @@ export function fitStadiumGlb(scene, pitch, fit = {}) {
   if (Number.isFinite(fit.rotateY) && fit.rotateY) wrap.rotation.y = fit.rotateY;
   const innerLength = fit.innerLength > 0 ? fit.innerLength : 105;
   const innerWidth = fit.innerWidth > 0 ? fit.innerWidth : 68;
-  wrap.scale.setScalar(Math.max(pitch.length / innerLength, pitch.width / innerWidth));
+  if (fit.exact) wrap.scale.set(pitch.length / innerLength, 1, pitch.width / innerWidth);
+  else wrap.scale.setScalar(Math.max(pitch.length / innerLength, pitch.width / innerWidth));
   return wrap;
 }
 
@@ -80,7 +90,11 @@ export function mountStadiumGlb(parent, stadium, pitch, onReady) {
   Promise.all([loadGlb(stadium.glb), loadAlbedo(stadium.albedo)]).then(([gltf, albedo]) => {
     if (cancelled) return;
     const root = gltf.scene.clone(true);
-    paintStadium(root, albedo);
+    paintStadium(root, albedo, stadium.preserveMaterials);
+    if (stadium.hideMeshes) {
+      const hidden = new Set(stadium.hideMeshes.map(name => String(name).toLowerCase()));
+      root.traverse(object => { if (hidden.has(String(object.name).toLowerCase())) object.visible = false; });
+    }
     holder.add(fitStadiumGlb(root, pitch, stadium.glbFit || {}));
     parent.traverse(object => {
       if (object.name === 'xfc-procedural-bowl') object.visible = false;

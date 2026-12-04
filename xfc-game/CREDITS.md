@@ -340,3 +340,24 @@ inalterados; sem nova aprovação artística.
 - A tela usa `assets/brand/xfc-intro-smooth-once.gif`: os mesmos visuais com quadros intermediários a 30 fps e sem extensão de loop, para tocar uma vez com menos travamentos. Não há redesenho, sobreposição ou conteúdo novo.
 - `assets/brand/xfc-intro-poster.jpg` é apenas o quadro estático durante a inicialização; evita iniciar o GIF antes de a intro começar.
 - O envio não transfere direitos nem implica licença pública/CC0; a integração é somente para uso no XFC.
+
+## Integração da partida: OpenPitchbox e League-Soccer
+
+A alteração é limitada à partida 3D. Menus, Ultimate Team e a seleção/modelo
+da bola XFC permanecem inalterados.
+
+- `assets/players/models/openpitchbox-player-mobile.glb`: personagem
+  **Superhero Male** e clipes selecionados da **Universal Animation Library 1/2**,
+  por **Quaternius**, licença **CC0 1.0**, obtidos pelo fork OpenPitchbox do
+  usuário (`haahaaahhaah-crypto/xfcopen`). A integração OpenPitchbox é MIT;
+  cópia em `assets/players/models/licenses/OpenPitchbox-MIT.txt` e procedência
+  reproduzível em `openpitchbox-player.source.json`. Texturas foram limitadas a
+  512 px e somente oito clipes necessários foram embutidos para Android.
+- `assets/stadiums/league-soccer-mobile.glb`: conversão do estádio `test.ase`
+  do fork League-Soccer do usuário (`haahaaahhaah-crypto/League-Soccer`), sob
+  **Apache License 2.0**. Licença em `assets/stadiums/licenses/Apache-2.0.txt` e
+  procedência em `league-soccer-mobile.source.json`. O gramado-fonte é ocultado
+  para preservar o campo, gols, clima, marcações e bola já funcionais do XFC.
+- `src/match3d/ai.js`: adaptação JavaScript das ideias Apache-2.0 de posição
+  estática/dinâmica por distância da ação e imagem mental preditiva curta do
+  League-Soccer. Não incorpora o motor C++ nem seus formatos proprietários.

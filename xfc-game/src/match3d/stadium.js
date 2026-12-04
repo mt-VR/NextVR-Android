@@ -991,8 +991,18 @@ export function buildStadium(scene, options = {}) {
   scene.add(group);
 
   // Modelo do estádio: cobertura, fachada, altura, ambiente e LED mudam por praça.
-  const stadiumRecord = STADIUMS[options.stadium] || {};
-  const model = stadiumRecord.model || {};
+  const selectedStadium = STADIUMS[options.stadium] || {};
+  // Somente a partida usa a arena Apache-2.0 do fork League-Soccer. Menus,
+  // seleção de praça e demais sistemas permanecem os do XFC.
+  const stadiumRecord = {
+    ...selectedStadium,
+    glb: 'assets/stadiums/league-soccer-mobile.glb',
+    albedo: null,
+    preserveMaterials: true,
+    hideMeshes: ['roundpitch'],
+    glbFit: { innerLength: 120, innerWidth: 80, exact: true }
+  };
+  const model = selectedStadium.model || {};
   const standHeight = Math.max(25,(model.height || 17)*1.45);
   const standDepth=36,standOffset=38;
   const timeOfDay = options.timeOfDay || model.timeOfDay || 'night';

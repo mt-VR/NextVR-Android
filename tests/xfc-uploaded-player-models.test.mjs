@@ -92,12 +92,31 @@ test('a malha Low Poly deforma quando o esqueleto anima', async () => {
   }
 });
 
-test('a partida usa somente o Low Poly, inclusive nos goleiros', async () => {
+test('o jogador móvel do OpenPitchbox preserva rig e animações selecionadas', async () => {
+  const document = await new NodeIO().registerExtensions(ALL_EXTENSIONS)
+    .read('xfc-game/assets/players/models/openpitchbox-player-mobile.glb');
+  const root = document.getRoot();
+  assert.equal(root.listSkins().length, 1);
+  assert.deepEqual(root.listAnimations().map(animation => animation.getName()).sort(),
+    ['celebrate', 'fall', 'idle', 'jog', 'jump', 'recover', 'run', 'slide']);
+  let triangles = 0;
+  for (const mesh of root.listMeshes()) for (const primitive of mesh.listPrimitives()) {
+    triangles += Math.floor((primitive.getIndices()?.getCount() || primitive.getAttribute('POSITION').getCount()) / 3);
+  }
+  assert.ok(triangles <= 14500, `orçamento OpenPitchbox: ${triangles}`);
+  for (const texture of root.listTextures()) {
+    const [width, height] = texture.getSize();
+    assert.ok(width <= 512 && height <= 512, `textura móvel: ${width}x${height}`);
+  }
+});
+
+test('a partida usa os jogadores e animações do OpenPitchbox, inclusive nos goleiros', async () => {
   const [models, match, android] = await Promise.all([
     readFile('xfc-game/src/match3d/models.js', 'utf8'),
     readFile('xfc-game/src/match3d/match.js', 'utf8'),
     readFile('xfc-game/android/app/build.gradle', 'utf8')
   ]);
+  assert.match(models, /openpitchbox: 'assets\/players\/models\/openpitchbox-player-mobile\.glb'/);
   assert.match(models, /'low-poly-uploaded': 'assets\/players\/models\/low-poly-player-mobile-rigged\.glb'/);
   assert.doesNotMatch(models, /yellow-player-mobile-rigged/);
   assert.match(models, /uploadedPacks\.get\(options\.modelVariant\) \|\| pack/);
@@ -111,7 +130,10 @@ test('a partida usa somente o Low Poly, inclusive nos goleiros', async () => {
   assert.match(models, /teamKitApplied = true/);
   assert.match(models, /if \(playerPack === pack\) athleticLimbs\(model\)/);
   assert.match(models, /const legGain=playerPack===pack\?1:\.74/);
-  assert.match(match, /modelVariant: 'low-poly-uploaded'/);
+  assert.match(models, /applyOpenPitchboxKit\(model/);
+  assert.match(models, /sourceProject = 'OpenPitchbox'/);
+  assert.match(match, /modelVariant: 'openpitchbox'/);
+  assert.doesNotMatch(match, /modelVariant: 'low-poly-uploaded'/);
   assert.doesNotMatch(match, /yellow-uploaded/);
   assert.match(android, /exclude 'assets\/players\/models\/soccer_player_in_yellow_jersey\.glb'/);
 });

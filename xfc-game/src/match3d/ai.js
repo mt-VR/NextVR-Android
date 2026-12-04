@@ -59,17 +59,28 @@ export function createTeamAI({ side, world, tempo = 1 }) {
     const ball = world.ball.state.position;
     const owner = world.ball.state.owner;
     const hasPossession = owner?.side === side;
+    const staticX = base.x * attackSign;
+    const staticZ = base.z;
     const ballProgress = Math.max(-31, Math.min(31, ball.x * attackSign));
-    let x = base.x * attackSign + attackSign * ballProgress * (hasPossession ? 0.34 : 0.28);
+    const dynamicX = staticX + attackSign * ballProgress * (hasPossession ? 0.34 : 0.28);
+    const dynamicZ = staticZ + Math.max(-4, Math.min(4, (ball.z - staticZ) * 0.15));
+    // League-Soccer alterna entre a vaga fixa e a posição adaptada conforme a
+    // distância da ação (12–18 m para a defesa, 15–20 m nos demais setores).
+    // Isso permite trocas perto da bola sem desmontar quem está longe da jogada.
+    const actionPoint = owner || ball;
+    const actionDistance = Math.hypot(player.x - actionPoint.x, player.z - actionPoint.z);
+    const defender = ['CB', 'LB', 'RB', 'CDM'].includes(base.role);
+    const near = defender ? 12 : 15;
+    const far = defender ? 18 : 20;
+    const staticBias = Math.max(0, Math.min(1, (actionDistance - near) / (far - near)));
+    let x = staticX * staticBias + dynamicX * (1 - staticBias);
+    let z = staticZ * staticBias + dynamicZ * (1 - staticBias);
     x+=attackSign*(tactics.height||0);
     if(hasPossession&&player.instruction==='forward')x+=attackSign*6;
-    if(player.instruction==='hold')x=base.x*attackSign;
-    let z = base.z;
+    if(player.instruction==='hold')x=staticX;
 
     // A largura do 4-3-3 é preservada: a bola desloca o bloco apenas alguns
     // metros lateralmente em vez de puxar onze atletas para o mesmo corredor.
-    const lateralShift = Math.max(-4, Math.min(4, (ball.z - base.z) * 0.15));
-    z += lateralShift;
     if (hasPossession && !player.tacticalCustom && ['LW', 'RW'].includes(base.role)) {
       z = Math.sign(base.z || 1) * Math.max(17.5, Math.abs(z));
     }
@@ -364,7 +375,13 @@ export function createTeamAI({ side, world, tempo = 1 }) {
       // Quem acabou de passar não vai buscar a própria bola: o companheiro
       // precisa ter tempo de receber o toque.
       if (player === ball.lastIntentionalTouch && (ball.flightTime || 0) < 0.7) continue;
-      const d = distance(player.x, player.z, ball.position.x, ball.position.z);
+      // A imagem mental do League-Soccer avalia a bola alguns milissegundos à
+      // frente. Aqui o horizonte curto evita que dois atletas alternem a caça
+      // ao mesmo passe e escolhe quem realmente alcança o ponto de disputa.
+      const reaction = player === ball.lastIntentionalTouch ? 0 : 0.14;
+      const predictedX = ball.position.x + ball.velocity.x * reaction;
+      const predictedZ = ball.position.z + ball.velocity.z * reaction;
+      const d = distance(player.x, player.z, predictedX, predictedZ);
       // O goleiro só busca a bola quando ela está perto do seu gol.
       const weight = player.isKeeper
         ? (Math.abs(ball.position.x - ownGoalX) < 6.5 ? d : d * 8)

@@ -90,7 +90,8 @@ test('HUD, controles, gameplay e menus preservados; ligação de aquecimento iso
   // Condições de partida: clima, gramado, bola, efeitos visuais e física/superfície.
   // Reconstrução da movimentação: intenção direta, aceleração, frenagem e curva com inércia.
   // Modelo enviado: somente Low Poly em campo, inclusive nos goleiros.
-  "src/match3d/match.js": "1aeaaaee63e0f2ccffd5d1723c74388bdc084137d170021b436f8877fb7349e7",
+  // Integração solicitada: modelo/animações OpenPitchbox em todos os atletas.
+  "src/match3d/match.js": "f9bd43274bfe082b2ab6823ec07f2b31c90ca39dab718a17656ffcaa5cd0abeb",
   "src/screens/career-reference.js": "1583463367c4d7110e059b61ec7adc44457c86493bf3470e22e8d3b78e5bff37",
   "styles/career-reference.css": "ff684a5e88fb8bfd185dd509fc65d6d0a47ae7adf58c5293dbcb9121a0f71c3b",
   // v0.5.57: tela de resultado no estilo EA FC (CASA/FORA, placar, overlay).

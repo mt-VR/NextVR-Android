@@ -467,9 +467,9 @@ export function createMatch(options = {}) {
         isKeeper,
         graphics:engine.graphics,
         simplified: options.simplifiedPlayers ?? engine.lowPower,
-        // Único corpo em campo, inclusive no gol. O controlador procedural do
-        // mesmo rig mantém mergulho, defesa, reposição e demais ações do goleiro.
-        modelVariant: 'low-poly-uploaded',
+        // Corpo e locomoção CC0 do OpenPitchbox em todos os atletas. A física,
+        // regras, bola Al Rihla e identidade visual continuam sendo as do XFC.
+        modelVariant: 'openpitchbox',
         // Visual dos jogadores escolhido no perfil (Ajustes › Gráficos).
         playerStyle: options.playerStyle ?? 'modern',
         // Ampliação uniforme é só visual: coordenadas e colisões do motor

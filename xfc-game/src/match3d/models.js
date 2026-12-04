@@ -31,6 +31,7 @@ import { bootFor } from '../data/boots.js';
 
 const MODEL_URL = 'assets/players/models/footballer.glb';
 const UPLOADED_MODEL_URLS = Object.freeze({
+  openpitchbox: 'assets/players/models/openpitchbox-player-mobile.glb',
   'low-poly-uploaded': 'assets/players/models/low-poly-player-mobile-rigged.glb'
 });
 /** Nome sem o prefixo do Mixamo (o arquivo pode vir como `mixamorig:Hips`). */
@@ -188,10 +189,19 @@ function bindPoseBounds(object) {
   return box;
 }
 
+const BONE_ALIASES = Object.freeze({
+  Hips: 'pelvis', Spine: 'spine_01', Spine1: 'spine_02', Spine2: 'spine_03',
+  Neck: 'neck_01', Head: 'Head',
+  LeftArm: 'upperarm_l', LeftForeArm: 'lowerarm_l', LeftHand: 'hand_l',
+  RightArm: 'upperarm_r', RightForeArm: 'lowerarm_r', RightHand: 'hand_r',
+  LeftUpLeg: 'thigh_l', LeftLeg: 'calf_l', LeftFoot: 'foot_l',
+  RightUpLeg: 'thigh_r', RightLeg: 'calf_r', RightFoot: 'foot_r'
+});
 function findBone(root, name) {
   let found = null;
+  const alias = BONE_ALIASES[name];
   root.traverse(object => {
-    if (!found && object.isBone && bareBone(object.name) === name) found = object;
+    if (!found && object.isBone && (bareBone(object.name) === name || object.name === alias)) found = object;
   });
   return found;
 }
@@ -200,6 +210,41 @@ function findBone(root, name) {
 // Volume radial discreto em braços e pernas, calculado UMA vez por malha,
 // sem alterar o comprimento dos ossos nem inflar cabeça, mãos ou tronco.
 const athleticGeometryCache=new WeakMap();
+function applyOpenPitchboxKit(model, colors) {
+  const shirt = new THREE.Color(colors.primary);
+  const shorts = new THREE.Color(colors.secondary);
+  const socks = new THREE.Color(colors.socks || colors.primary);
+  const skin = new THREE.Color(colors.skin || '#b98262');
+  model.traverse(mesh => {
+    if (!mesh.isSkinnedMesh || mesh.name !== 'SuperHero_Male') return;
+    for (const material of materialList(mesh)) {
+      material.onBeforeCompile = shader => {
+        shader.uniforms.xfcShirt = { value: shirt };
+        shader.uniforms.xfcShorts = { value: shorts };
+        shader.uniforms.xfcSocks = { value: socks };
+        shader.uniforms.xfcSkin = { value: skin };
+        shader.vertexShader = `varying vec2 vXfcBind;\n${shader.vertexShader}`
+          .replace('#include <begin_vertex>', '#include <begin_vertex>\nvXfcBind = vec2(position.y, abs(position.x));');
+        shader.fragmentShader = `uniform vec3 xfcShirt; uniform vec3 xfcShorts; uniform vec3 xfcSocks; uniform vec3 xfcSkin; varying vec2 vXfcBind;\n${shader.fragmentShader}`
+          .replace('#include <map_fragment>', `#include <map_fragment>
+            float y = vXfcBind.x, ax = vXfcBind.y;
+            vec3 regionColor = xfcSkin;
+            if (y < 0.085) regionColor = vec3(0.035);
+            else if (y < 0.46) regionColor = xfcSocks;
+            else if (y < 0.66) regionColor = xfcSkin;
+            else if (y < 0.98 && ax < 0.30) regionColor = xfcShorts;
+            else if (y < 1.50 && ax < 0.47) regionColor = xfcShirt;
+            float shade = clamp(dot(diffuseColor.rgb, vec3(0.299, 0.587, 0.114)) / 0.28, 0.62, 1.32);
+            diffuseColor.rgb = regionColor * shade;`);
+      };
+      material.customProgramCacheKey = () => 'xfc-openpitchbox-team-kit-v1';
+      material.roughness = .82;
+      material.metalness = 0;
+      material.needsUpdate = true;
+    }
+  });
+}
+
 function applyUploadedTeamKit(model, colors) {
   const primary = new THREE.Color(colors.primary);
   model.traverse(mesh => {
@@ -427,7 +472,16 @@ export function createGltfPlayer(options = {}) {
     });
     object.material = Array.isArray(object.material) ? list : list[0];
   });
-  if (playerPack !== pack) {
+  if (playerPack.id === 'openpitchbox') {
+    applyOpenPitchboxKit(model, {
+      primary: `#${primary.getHexString()}`,
+      secondary: kit.shorts || `#${secondary.getHexString()}`,
+      socks: kit.socks || `#${primary.getHexString()}`,
+      skin: skinTone || '#b98262'
+    });
+    root.userData.teamKitApplied = true;
+    root.userData.sourceProject = 'OpenPitchbox';
+  } else if (playerPack !== pack) {
     applyUploadedTeamKit(model, { primary: `#${primary.getHexString()}` });
     root.userData.teamKitApplied = true;
   }
@@ -520,6 +574,7 @@ export function createGltfPlayer(options = {}) {
   // ---------------------------------------------------------------------
   const rigBones = [];
   model.traverse(object => { if (object.isBone) rigBones.push(object); });
+  const nativeLocomotion = playerPack.id === 'openpitchbox';
   const bindHipY = bones.hips.position.y;
   // Tipo de queda em curso: 'face' protege o rosto com a mão, 'body' cai de costas.
   let downKind = 'body';
@@ -1178,7 +1233,7 @@ export function createGltfPlayer(options = {}) {
       // de pés com apoio no solo. Gestos continuam sobre essa base.
       const gaitWeight=(state.locomotionWeights.jog+state.locomotionWeights.run)
         * (['dive','tackle','fall','place-ball','pick-ball','stepover'].includes(gesture.name)?1-gestureEnvelope():1);
-      if(gaitWeight>.001){
+      if(gaitWeight>.001&&!nativeLocomotion){
         for(const [side,offset]of [['left',0],['right',.5]]){
           const pose=runningLegPose(gaitPhase+offset,gaitStride,state.locomotionWeights.run);
           // O Low Poly tem pernas curtas e estilizadas. Limitar a amplitude
@@ -1201,7 +1256,7 @@ export function createGltfPlayer(options = {}) {
           addBoneRotation(bones[side+'Hand'],0,arm.twist,0,gaitWeight);
         }
       }
-      if(!['dive','tackle','fall'].includes(gesture.name)){
+      if(!nativeLocomotion&&!['dive','tackle','fall'].includes(gesture.name)){
         const running=state.locomotionWeights.run;
         bones.hips.position.y+=.018*running*(1-Math.cos(gaitPhase*Math.PI*4));
         // Tronco ereto no andar; inclinação pequena e única ao correr.

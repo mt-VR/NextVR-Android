@@ -1,0 +1,82 @@
+// Builds the mobile XFC player from the MIT OpenPitchbox Quaternius/CC0 pack.
+// Body and source animations are copied without changing XFC's match ball.
+import { NodeIO } from '@gltf-transform/core';
+import { ALL_EXTENSIONS } from '@gltf-transform/extensions';
+import { dedup, prune } from '@gltf-transform/functions';
+import { createCanvas, loadImage } from '@napi-rs/canvas';
+
+const [, , characterPath, ual1Path, ual2Path, output] = process.argv;
+if (!output) throw new Error('uso: import-openpitchbox-player.mjs character.gltf UAL1.glb UAL2.glb output.glb');
+const io = new NodeIO().registerExtensions(ALL_EXTENSIONS);
+const target = await io.read(characterPath);
+const targetRoot = target.getRoot();
+const buffer = targetRoot.listBuffers()[0] || target.createBuffer('openpitchbox-player-buffer');
+const nodes = new Map(targetRoot.listNodes().map(node => [node.getName(), node]));
+
+const wanted = new Map([
+  ['Idle_Loop', 'idle'],
+  ['Jog_Fwd_Loop', 'jog'],
+  ['Sprint_Loop', 'run'],
+  ['Jump_Loop', 'jump'],
+  ['Dance_Loop', 'celebrate'],
+  ['Hit_Knockback', 'fall'],
+  ['Slide_Loop', 'slide'],
+  ['Slide_Exit', 'recover']
+]);
+
+function copyAccessor(source, name) {
+  const array = source.getArray();
+  return target.createAccessor(name)
+    .setType(source.getType())
+    .setNormalized(source.getNormalized())
+    .setArray(array.slice ? array.slice() : new array.constructor(array))
+    .setBuffer(buffer);
+}
+
+for (const sourcePath of [ual1Path, ual2Path]) {
+  const source = await io.read(sourcePath);
+  for (const sourceAnimation of source.getRoot().listAnimations()) {
+    const alias = wanted.get(sourceAnimation.getName());
+    if (!alias || targetRoot.listAnimations().some(animation => animation.getName() === alias)) continue;
+    const animation = target.createAnimation(alias);
+    let channelIndex = 0;
+    for (const sourceChannel of sourceAnimation.listChannels()) {
+      const targetNode = nodes.get(sourceChannel.getTargetNode()?.getName());
+      if (!targetNode) continue;
+      const sourceSampler = sourceChannel.getSampler();
+      const sampler = target.createAnimationSampler(`${alias}-sampler-${channelIndex}`)
+        .setInput(copyAccessor(sourceSampler.getInput(), `${alias}-time-${channelIndex}`))
+        .setOutput(copyAccessor(sourceSampler.getOutput(), `${alias}-value-${channelIndex}`))
+        .setInterpolation(sourceSampler.getInterpolation());
+      animation.addSampler(sampler).addChannel(
+        target.createAnimationChannel(`${alias}-channel-${channelIndex}`)
+          .setSampler(sampler)
+          .setTargetNode(targetNode)
+          .setTargetPath(sourceChannel.getTargetPath())
+      );
+      channelIndex += 1;
+    }
+  }
+}
+
+for (const texture of targetRoot.listTextures()) {
+  const bytes = texture.getImage();
+  if (!bytes) continue;
+  const image = await loadImage(bytes);
+  const max = 512, scale = Math.min(1, max / Math.max(image.width, image.height));
+  if (scale >= 1) continue;
+  const canvas = createCanvas(Math.round(image.width * scale), Math.round(image.height * scale));
+  canvas.getContext('2d').drawImage(image, 0, 0, canvas.width, canvas.height);
+  texture.setImage(canvas.toBuffer('image/jpeg', 86)).setMimeType('image/jpeg');
+}
+
+targetRoot.setExtras({
+  source: 'haahaaahhaah-crypto/xfcopen (fork of iampopovich/OpenPitchbox)',
+  model: 'Quaternius Universal Base Characters',
+  animations: 'Quaternius Universal Animation Library 1 and 2',
+  license: 'CC0-1.0 for model/animations; OpenPitchbox integration code MIT',
+  conversion: 'Selected locomotion/action clips embedded; textures resized to 512px for Android'
+});
+await target.transform(dedup(), prune());
+await io.write(output, target);
+console.log(`OpenPitchbox player generated: ${output}`);

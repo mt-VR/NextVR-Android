@@ -1,0 +1,15 @@
+{
+  "output": "openpitchbox-player-mobile.glb",
+  "sourceProject": "https://github.com/haahaaahhaah-crypto/xfcopen",
+  "upstreamProject": "https://github.com/iampopovich/OpenPitchbox",
+  "character": "assets/third_party/quaternius/character/Superhero_Male_FullBody.gltf",
+  "animations": [
+    "assets/third_party/quaternius/anim/UAL1_Standard.glb",
+    "assets/third_party/quaternius/anim/UAL2_Standard.glb"
+  ],
+  "characterAndAnimationAuthor": "Quaternius",
+  "characterAndAnimationLicense": "CC0-1.0",
+  "integrationLicense": "MIT",
+  "conversionTool": "tools/import-openpitchbox-player.mjs",
+  "mobileChanges": ["embedded selected clips", "textures capped at 512px", "unused animation data pruned"]
+}
