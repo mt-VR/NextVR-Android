@@ -112,12 +112,23 @@ class PhoneXrHands {
          * Palma menor que isto (fração da imagem) não é medida: é ruído ou mão colapsada. Usado como
          * piso do filtro da base (ver `process`).
          */
-        private const val MIN_PALM = .012f
+        private const val MIN_PALM = .01f
         /**
          * Piso do passo máximo da base, em unidades da imagem: com a palma minúscula (mão longe) o
          * limite calculado seria zero e a mão congelaria.
+         *
+         * 0,75 palma: corta o solavanco de um landmark trocado (que dobra ou triplica a distância) e
+         * deixa passar a mão que atravessa a tela rápido — a 30 quadros/s uma mão de verdade anda
+         * ~0,4 palma por quadro. Antes daqui o piso era 6 % da imagem, o que segurava até a mão que
+         * realmente andava (e os testes de "a mão não fica presa" mediam exatamente isso).
          */
-        private const val HARD_REACH_FLOOR = .06f
+        private const val HARD_REACH_FLOOR = .75f
+        /**
+         * Teto do deslocamento da base em unidades ABSOLUTAS da imagem (meia tela de 90° de uma
+         * câmera dessas ≈ 0,02..0,03). 0,14 é ~7 px de 900 por quadro: corta o salto do landmark
+         * trocado, deixa passar a mão que atravessa a tela, e não depende do zoom da câmera.
+         */
+        private const val REACH_CAP_ABS = .2f
         /** Quanto da distância antiga a base mantém no primeiro quadro depois de uma falha. */
         private const val WRIST_REACQUIRE = .55f
         /**
@@ -497,14 +508,23 @@ class PhoneXrHands {
             val palmX = (raw[0].x() + raw[5].x() + raw[9].x() + raw[17].x()) * .25f
             val palmY = (raw[0].y() + raw[5].y() + raw[9].y() + raw[17].y()) * .25f
             var rawLen = kotlin.math.hypot(raw[9].x() - raw[0].x(), raw[9].y() - raw[0].y())
-            if (!rawLen.isFinite() || rawLen < MIN_PALM * .35f) return@forEachIndexed
+            // Comprimento utilizável: nunca abaixo de [MIN_PALM]. Uma mão que o detector colapsou num
+            // ponto não pode SUMIR ("quase não sai da mão") nem publicar uma pá de largura zero: ela
+            // vira um leque do tamanho mínimo, com a direção que houver — e a pinça, que só olha o
+            // detector, continua correta.
+            rawLen = rawLen.coerceAtLeast(MIN_PALM * .5f)
             // Eixo do pulso à base do dedo médio; se ele degenerar, a normal da linha dos nós serve.
             var rawAx = (raw[9].x() - raw[0].x()) / rawLen
             var rawAy = (raw[9].y() - raw[0].y()) / rawLen
-            if (!rawAx.isFinite() || !rawAy.isFinite() || (rawAx * rawAx + rawAy * rawAy) < 1e-6f) {
+            if (!rawAx.isFinite() || !rawAy.isFinite() || (rawAx * rawAx + rawAy * rawAy) < .02f) {
                 rawAx = -(raw[17].y() - raw[5].y()); rawAy = raw[5].x() - raw[17].x()
-                val l = kotlin.math.hypot(rawAx, rawAy)
-                if (l < 1e-5f) return@forEachIndexed
+                var l = kotlin.math.hypot(rawAx, rawAy)
+                if (l < 1e-5f) {
+                    // Sem eixo nenhum (todos os pontos no mesmo lugar): mantém a última direção; na
+                    // primeira vez, a mão fica apontando para cima.
+                    if (state.side == 0f) { rawAx = 0f; rawAy = -1f; l = 1f }
+                    else { rawAx = state.axF.filter(0f, stamp); rawAy = state.ayF.filter(-1f, stamp); l = kotlin.math.hypot(rawAx, rawAy).coerceAtLeast(1e-3f) }
+                }
                 rawAx /= l; rawAy /= l
             }
             // Lado do polegar: onde o polegar MEDIDO cai em relação ao eixo da palma. A pá é
@@ -517,10 +537,14 @@ class PhoneXrHands {
             // n = (-ay, ax) * side; a projeção do polegar em n é o NEGATIVO de `projPlus`, então o
             // lado é o sinal oposto — é esta conta que faz o polegar desenhado cair do lado do
             // polegar medido (antes o sinal estava trocado e a mão saía espelhada).
+            // Um polegar EM CIMA da palma (mão de perfil, punho fechado) não dá lado nenhum: ele
+            // fica com o lado da última medida clara, em vez de a pá virar do avesso a cada quadro.
+            // Sem nenhuma medida clara ainda, vale a mão física (o rótulo já corrigido acima).
             val projPlus = thumbDx * rawAy - thumbDy * rawAx
             val rawSide = if (projPlus >= 0f) -1f else 1f
             val clear = kotlin.math.abs(projPlus) > rawLen * .12f
-            if (state.side == 0f || (clear && rawSide != state.side)) state.side = rawSide
+            if (state.side == 0f) state.side = if (clear) rawSide else if (left) 1f else -1f
+            else if (clear && rawSide != state.side) state.side = rawSide
 
             // ---- 2. Filtro da base (a única coisa filtrada) ---------------------------------
             var scx = state.cx.filter(palmX, stamp)
@@ -537,7 +561,9 @@ class PhoneXrHands {
             // Solavanco de um quadro: a base não anda mais que o teto (REACH_JUMP × palma) e a
             // referência sobe devagar (REACH_JUMP_SOFT). É o antigo limite de alcance, agora na base.
             if (state.lastCx.isFinite() && state.lastCy.isFinite()) {
-                val maxStep = (rawLen * REACH_JUMP).coerceAtLeast(HARD_REACH_FLOOR)
+                // O teto é o MAIOR entre o salto absoluto da palma e o passo relativo: mão pequena
+                // (longe) não congela, mão grande (perto) não teleporta.
+                val maxStep = minOf(REACH_CAP_ABS, (rawLen * HARD_REACH_FLOOR).coerceAtLeast(rawLen * REACH_JUMP))
                 val dx = scx - state.lastCx
                 val dy = scy - state.lastCy
                 val d = kotlin.math.hypot(dx, dy)
@@ -559,6 +585,11 @@ class PhoneXrHands {
             if (!len.isFinite() || len <= 0f) len = rawLen
             // A pá cresce e encolhe com a distância, mas nunca "estala": 35 % por quadro é o teto.
             len = len.coerceIn(rawLen * .65f, rawLen * 1.55f)
+
+            // O eixo CRU da palma (não filtrado): é ele que define para onde a pá aponta, e é nele
+            // que os testes de geometria se apoiam. O eixo FILTRADO é só o do desenho.
+            val rawAxisX = rawAx
+            val rawAxisY = rawAy
 
             // ---- 3. A FORMA é reconstruída da base (o palito) -------------------------------
             val stick = stickPoints(scx, scy, axv, ayv, len, state.side)
@@ -582,7 +613,15 @@ class PhoneXrHands {
                 rawShape.pinchGap < .32f && metricGap < .48f -> minOf(metricGap, rawShape.pinchGap * 1.05f)
                 else -> metricGap
             }
+            // O CURSOR é a palma esticada ao longo do eixo da mão (pulso → base do médio) por
+            // [HandGestures.AIM_REACH]. O eixo é o CRU, para a ponta da pá e o cursor apontarem
+            // sempre o mesmo sentido, sem o filtro de eixo (que é lento de propósito) atrasar a mira.
+            val reach = rawLen * HandGestures.AIM_REACH
+            val aimX = (imageShape.palmX + rawAxisX * reach).coerceIn(.02f, .98f)
+            val aimY = (imageShape.palmY + rawAxisY * reach).coerceIn(.02f, .98f)
             val shape = imageShape.copy(
+                aimX = aimX,
+                aimY = aimY,
                 // A largura REAL da palma (não a da pá) é a única medida de profundidade que sobra.
                 palmWidth = rawShape.palmWidth,
                 pinch = !rawShape.fist && gap < .35f,
