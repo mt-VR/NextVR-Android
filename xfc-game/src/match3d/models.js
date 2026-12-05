@@ -289,7 +289,11 @@ function applyLeagueSoccerKit(model, colors) {
   });
 }
 
-/** Cabelo móvel próprio: substitui o casco enorme do ASE por cortes compactos. */
+/**
+ * Cabelo por mechas com espaço entre os fios — nunca uma esfera/capacete.
+ * Cada corte usa uma única InstancedMesh, então dezenas de tufos continuam
+ * custando uma chamada de desenho por atleta no Android.
+ */
 function applyLeagueSoccerHair(model, style = 'short', color = '#251a12', materials = [], geometries = []) {
   const normalized = String(style || 'short').replace(/^lab-/, '');
   const aliases = {
@@ -302,46 +306,93 @@ function applyLeagueSoccerHair(model, style = 'short', color = '#251a12', materi
   if (selected === 'bald') return;
   const head = findBone(model, 'Head');
   if (!head) return;
-  const material = new THREE.MeshStandardMaterial({ color, roughness:.96, metalness:0 });
+  const material = new THREE.MeshStandardMaterial({ color, roughness:.98, metalness:0 });
   materials.push(material);
-  const profiles = {
-    short:  { scale:[1,.78,1], position:[0,.176,-.020], rotation:0 },
-    curly:  { scale:[1.05,.92,1.03], position:[0,.178,-.020], rotation:0 },
-    afro:   { scale:[1.18,1.12,1.14], position:[0,.182,-.020], rotation:0 },
-    mohawk: { scale:[.38,1.12,.90], position:[0,.180,-.020], rotation:0 },
-    neymar: { scale:[.82,1.06,.96], position:[.018,.181,-.020], rotation:-.10 },
-    side:   { scale:[.96,.82,.98], position:[.012,.174,-.020], rotation:-.07 },
-    bob:    { scale:[1.08,1.04,1.08], position:[0,.160,-.020], rotation:0 },
-    dreads: { scale:[1.02,.90,1.02], position:[0,.174,-.020], rotation:0 }
-  };
-  const profile = profiles[selected] || profiles.short;
-  const capGeometry = new THREE.SphereGeometry(.112, 12, 7, 0, Math.PI * 2, 0, Math.PI / 2);
-  const cap = new THREE.Mesh(capGeometry, material);
-  cap.name = `xfc-league-hair-${selected}`;
-  cap.scale.set(...profile.scale);
-  cap.position.set(...profile.position);
-  cap.rotation.z = profile.rotation;
-  cap.castShadow = true;
-  head.add(cap);
-  geometries.push(capGeometry);
+  const center = new THREE.Vector3(0,.164,-.020);
+  const radii = new THREE.Vector3(.086,.116,.096);
+  const up = new THREE.Vector3(0,1,0);
 
-  if (selected === 'curly' || selected === 'afro') {
-    const bumpGeometry = new THREE.IcosahedronGeometry(selected === 'afro' ? .034 : .026, 1);
-    const points = [[-.065,.226,-.045],[0,.248,-.055],[.065,.226,-.045],[-.075,.205,.015],[0,.238,.020],[.075,.205,.015],[-.045,.215,-.10],[.045,.215,-.10]];
-    const curls = new THREE.InstancedMesh(bumpGeometry, material, points.length);
-    const matrix = new THREE.Matrix4();
-    points.forEach(([x,y,z], index) => curls.setMatrixAt(index, matrix.makeTranslation(x,y,z)));
-    curls.name = 'xfc-league-hair-texture'; curls.castShadow = true; head.add(curls); geometries.push(bumpGeometry);
+  function scalp(theta, phi) {
+    const st=Math.sin(theta), ct=Math.cos(theta), cp=Math.cos(phi), sp=Math.sin(phi);
+    const position=new THREE.Vector3(center.x+radii.x*st*cp,center.y+radii.y*ct,center.z+radii.z*st*sp);
+    const normal=new THREE.Vector3(st*cp/radii.x,ct/radii.y,st*sp/radii.z).normalize();
+    return {position,normal};
   }
-  if (selected === 'dreads') {
-    const lockGeometry = new THREE.CylinderGeometry(.008,.011,.125,6);
-    const locks = new THREE.InstancedMesh(lockGeometry, material, 8);
-    const points = [[-.078,.145,-.035],[-.065,.145,.025],[-.04,.15,.07],[.078,.145,-.035],[.065,.145,.025],[.04,.15,.07],[-.03,.145,-.10],[.03,.145,-.10]];
-    const matrix = new THREE.Matrix4();
-    points.forEach(([x,y,z], index) => locks.setMatrixAt(index, matrix.makeTranslation(x,y,z)));
-    locks.name = 'xfc-league-dreadlocks'; locks.castShadow = true; head.add(locks); geometries.push(lockGeometry);
+  function rows(specification) {
+    const result=[];
+    for(const [degrees,count] of specification){
+      const theta=THREE.MathUtils.degToRad(degrees);
+      for(let index=0;index<count;index++)result.push(scalp(theta,(index+.5*(count%2))*Math.PI*2/count));
+    }
+    return result;
   }
-  cap.userData.hairStyle = selected;
+  function instanced(geometry, entries, name) {
+    const mesh=new THREE.InstancedMesh(geometry,material,entries.length);
+    const matrix=new THREE.Matrix4(),quaternion=new THREE.Quaternion(),scale=new THREE.Vector3();
+    for(let index=0;index<entries.length;index++){
+      const entry=entries[index],axis=entry.axis||entry.normal||up;
+      quaternion.setFromUnitVectors(up,axis).multiply(entry.twist||new THREE.Quaternion());
+      scale.set(entry.width||1,entry.length||1,entry.width||1);
+      matrix.compose(entry.position,quaternion,scale);mesh.setMatrixAt(index,matrix);
+    }
+    mesh.name=name;mesh.castShadow=true;mesh.frustumCulled=false;mesh.userData.hairStyle=selected;
+    head.add(mesh);geometries.push(geometry);return mesh;
+  }
+  function tufts(points,{height=.034,width=1,name=`xfc-league-hair-${selected}`}={}){
+    const geometry=new THREE.ConeGeometry(.010,height,5);
+    const entries=points.map((point,index)=>({
+      ...point,
+      position:point.position.clone().addScaledVector(point.normal,height*.46),
+      length:.86+(index%5)*.045,
+      width:width*(.88+(index%3)*.06)
+    }));
+    return instanced(geometry,entries,name);
+  }
+
+  if(selected==='curly'||selected==='afro'){
+    const points=rows(selected==='afro'?[[16,6],[32,10],[48,14],[64,16]]:[[18,5],[36,9],[54,12],[68,14]]);
+    const radius=selected==='afro'?.027:.019;
+    const geometry=new THREE.IcosahedronGeometry(radius,0);
+    instanced(geometry,points.map((point,index)=>({
+      ...point,
+      position:point.position.clone().addScaledVector(point.normal,radius*(selected==='afro'?.82:.55)),
+      length:.9+(index%4)*.06,width:.9+(index%3)*.05
+    })),`xfc-league-hair-${selected}-curls`);
+    return;
+  }
+  if(selected==='mohawk'){
+    const points=[];
+    for(let index=0;index<13;index++){
+      const z=-.097+index*.016;
+      const ratio=Math.min(.98,Math.abs((z-center.z)/radii.z));
+      const y=center.y+radii.y*Math.sqrt(1-ratio*ratio);
+      points.push({position:new THREE.Vector3(0,y,z),normal:new THREE.Vector3(0,1,(z-center.z)*1.8).normalize()});
+    }
+    tufts(points,{height:.073,width:1.25,name:'xfc-league-hair-mohawk-strands'});return;
+  }
+  if(selected==='dreads'||selected==='bob'){
+    tufts(rows([[18,5],[38,9],[57,12]]),{height:selected==='dreads'?.035:.043,width:1.08});
+    const count=selected==='dreads'?14:18,entries=[];
+    for(let index=0;index<count;index++){
+      const phi=index*Math.PI*2/count,x=center.x+radii.x*.94*Math.cos(phi),z=center.z+radii.z*.94*Math.sin(phi);
+      // O bob enquadra o rosto; dreadlocks distribuem mechas independentes.
+      if(selected==='bob'&&Math.sin(phi)<-.45&&Math.abs(Math.cos(phi))<.55)continue;
+      entries.push({position:new THREE.Vector3(x,.145,z),axis:up,length:.82+(index%4)*.08,width:selected==='dreads'?.82:1});
+    }
+    const geometry=new THREE.CylinderGeometry(selected==='dreads'?.006:.008,selected==='dreads'?.009:.012,selected==='dreads'?.14:.11,5);
+    instanced(geometry,entries,`xfc-league-hair-${selected}-locks`);return;
+  }
+  const points=rows(selected==='side'?[[18,5],[36,9],[54,12],[67,14]]:[[16,5],[32,8],[48,11],[62,14]]);
+  if(selected==='neymar'){
+    for(const point of points){
+      const front=Math.max(0,-(point.position.z-center.z)/radii.z);
+      point.position.x+=.010+.012*front;
+      point.normal.x+=.28+.2*front;point.normal.normalize();
+    }
+    tufts(points,{height:.052,width:1.12,name:'xfc-league-hair-quiff-strands'});
+  }else{
+    tufts(points,{height:selected==='side'?.026:.033,width:selected==='side'?.9:1});
+  }
 }
 
 function addLeagueSoccerKitDetails(bones, options, materials, geometries, textures) {
