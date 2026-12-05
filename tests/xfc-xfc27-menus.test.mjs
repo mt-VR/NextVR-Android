@@ -6,7 +6,7 @@ import { isValidRoomPassword } from '../xfc-game/src/data/online-rooms.js';
 import { startXfcServer } from '../xfc-game/serve.mjs';
 import { launchOrSkip } from './support/chromium.mjs';
 
-const REFERENCE_FILES = ['home', 'modes', 'pvp', 'competitions'];
+const REFERENCE_FILES = ['home', 'modes', 'pvp', 'competitions', 'ultimate-home', 'training-center', 'settings', 'career'];
 
 test('XFC 27 menu references are packaged at native dimensions', async () => {
   for (const name of REFERENCE_FILES) {
@@ -15,6 +15,24 @@ test('XFC 27 menu references are packaged at native dimensions', async () => {
     assert.equal(image.readUInt32BE(16), 1672, `${name} keeps the supplied width`);
     assert.equal(image.readUInt32BE(20), 941, `${name} keeps the supplied height`);
   }
+});
+
+test('os quatro novos painéis estão ligados a telas funcionais, não a botões decorativos', async () => {
+  const [ultimate, training, settings, career] = await Promise.all([
+    readFile('xfc-game/src/screens/ultimate-reference.js', 'utf8'),
+    readFile('xfc-game/src/screens/training.js', 'utf8'),
+    readFile('xfc-game/src/screens/customise.js', 'utf8'),
+    readFile('xfc-game/src/screens/career-reference.js', 'utf8')
+  ]);
+  assert.match(ultimate, /ultimate-home\.png/);
+  for (const section of ['squad', 'store', 'objectives', 'events', 'evolution', 'dme']) assert.match(ultimate, new RegExp(`go\\('${section}'\\)`));
+  assert.match(training, /training-center/);
+  for (const drill of ['free', 'shooting', 'dribble', 'freekick', 'penalty', 'corner', 'keeper', 'team']) assert.match(training, new RegExp(`drill\\('${drill}'\\)`));
+  assert.match(settings, /xfc27Screen\('screen--customise','settings'/);
+  for (const panel of ['controls', 'video', 'audio', 'gameplay', 'language', 'personalization', 'updates', 'about']) assert.match(settings, new RegExp(`id: '${panel}'`));
+  assert.match(career, /assets\/menus\/xfc27\/career\.png/);
+  assert.match(career, /Carreira de Jogador/);
+  assert.match(career, /Carreira de Técnico/);
 });
 
 test('room password accepts 8 to 64 characters after trimming', () => {

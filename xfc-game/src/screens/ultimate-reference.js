@@ -7,10 +7,14 @@ const num=n=>Number(n||0).toLocaleString('pt-BR');
 export function ultimateReference({section,u,profile,go,tools,start,card,claimSeason,claimMode,settings,exit,notice}){
   const art=section==='squad'?'squad-field':section;
   const root=el('section',{class:`ut-ref ut-ref--${section}`,'aria-label':labels[section]});
-  root.style.backgroundImage=`url("assets/ultimate/reference/${art}.${section==='squad'?'jpg':'png'}")`;
+  root.style.backgroundImage=section==='home'
+    ? 'url("assets/menus/xfc27/ultimate-home.png")'
+    : `url("assets/ultimate/reference/${art}.${section==='squad'?'jpg':'png'}")`;
   root.append(el('h1',{class:'ut-ref-sr',text:labels[section]}));
   function place(node,x,y,w,h){node.style.cssText+=`;left:${x/7}%;top:${y/3.94}%;width:${w/7}%;height:${h/3.94}%;`;root.append(node);return node;}
+  function placeXfc(node,x,y,w,h){node.style.cssText+=`;left:${x/16.72}%;top:${y/9.41}%;width:${w/16.72}%;height:${h/9.41}%;`;root.append(node);return node;}
   function hit(label,x,y,w,h,fn){return place(el('button',{type:'button',class:'ut-ref-hit','aria-label':label,title:label,onClick:fn}),x,y,w,h);}
+  function hitXfc(label,x,y,w,h,fn){return placeXfc(el('button',{type:'button',class:'ut-ref-hit','aria-label':label,title:label,onClick:fn}),x,y,w,h);}
   function tab(id,label,x,y,w,h){
     const button=hit(label,x,y,w,h,()=>go(id));
     button.classList.add('ut-ref-tab');
@@ -20,7 +24,10 @@ export function ultimateReference({section,u,profile,go,tools,start,card,claimSe
   }
   function data(txt,x,y,w,h,cls=''){return place(el('div',{class:`ut-ref-data ${cls}`,text:txt}),x,y,w,h);}
   function action(txt,x,y,w,h,fn){return place(el('button',{type:'button',class:'ut-ref-action',text:txt,onClick:fn}),x,y,w,h);}
-  if(section==='home'){const wallet=data('',230,367,220,21,'ut-ref-wallet');wallet.append(el('span',{class:'ultimate__coin-value',text:`◉ ${num(profile.coins)}`}),el('span',{text:`${num(u.season.xp)} XP`}));}
+  if(section==='home'){
+    const wallet=placeXfc(el('div',{class:'ut-ref-data ut-ref-wallet ut-ref-wallet--xfc27'}),1008,19,432,70);
+    wallet.append(el('span',{class:'ultimate__coin-value',text:`◉ ${num(profile.coins)}`}),el('span',{class:'ultimate__gem-value',text:`◇ ${num(profile.gems||0)}`}));
+  }
   if(section!=='home'){
     // Topo original: números do print são inteiramente cobertos por dados do save.
     const wallet=data('',478,14,220,40,'ut-ref-wallet');
@@ -32,18 +39,30 @@ export function ultimateReference({section,u,profile,go,tools,start,card,claimSe
   // Menu completo preserva todas as funções sem redesenhar a tela da imagem.
   const more=el('details',{class:'ut-ref-more'},el('summary',{text:'Mais opções',role:'button','aria-label':'Mais opções'}),
     el('nav',{'aria-label':'Todos os modos UT'},nav.map(([id,name])=>el('button',{type:'button',text:name,onClick:()=>go(id)})),el('button',{type:'button',text:'Configurações',onClick:settings})));
-  root.append(more);
-  hit('Voltar',105,350,92,40,()=>section==='home'?exit():go('home'));
+  if(section!=='home'){
+    root.append(more);
+    hit('Voltar',105,350,92,40,()=>go('home'));
+  }
   switch(section){
     case 'home': {
-      const links=[['battles','Jogar UT'],['squad','Meu Clube'],['market','Mercado de Transferências'],['dme','Desafios de Montagem de Elenco'],['season','Temporadas'],['objectives','Objetivos'],['store','Loja'],['settings','Configurações']];
-      links.forEach(([id,name],i)=>{
-        const button=hit(name,28,108+i*27,223,27,()=>id==='settings'?settings():go(id));
-        button.classList.add('ut-ref-home-link');button.append(el('span',{text:name}));
-        if(i===0){button.classList.add('is-primary');button.append(el('span',{'aria-hidden':'true',text:'›'}));}
-      });
-      hit('Selecionar · Jogar UT',25,350,80,40,()=>go('battles'));
-      if(u.pending)action('Retomar confronto',470,348,210,34,()=>start('battles'));
+      // A arte fornecida é a tela inteira; cada cartão e item lateral continua
+      // ligado a uma função real do Ultimate Team.
+      hitXfc('Início',13,141,136,109,()=>go('home'));
+      hitXfc('Meu Clube',13,251,136,103,()=>go('squad'));
+      hitXfc('Loja',13,355,136,97,()=>go('store'));
+      hitXfc('Missões',13,452,136,106,()=>go('objectives'));
+      hitXfc('Eventos',13,558,136,106,()=>go('events'));
+      hitXfc('Classificações',13,664,136,126,()=>go('season'));
+      hitXfc('Jogar UT',188,140,790,367,()=>go('squad'));
+      hitXfc('Loja · abrir pacotes',992,140,554,367,()=>go('store'));
+      hitXfc('Desafios',188,530,373,238,()=>go('battles'));
+      hitXfc('Evoluções',576,530,335,238,()=>go('evolution'));
+      hitXfc('DME',927,530,343,238,()=>go('dme'));
+      hitXfc('Objetivos',1285,530,261,238,()=>go('objectives'));
+      hitXfc('Perfil e configurações',1464,17,94,77,settings);
+      hitXfc('Selecionar',47,815,151,54,()=>go('squad'));
+      hitXfc('Voltar',215,815,116,54,exit);
+      if(u.pending)placeXfc(el('button',{type:'button',class:'ut-ref-action ut-ref-resume',text:'Retomar confronto',onClick:()=>start('battles')}),1290,780,250,45);
       break;
     }
     case 'market':

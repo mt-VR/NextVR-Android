@@ -5,6 +5,11 @@
 .reference-screen .ref-sr {position:absolute;width:1px;height:1px;overflow:hidden;clip-path:inset(50%);white-space:nowrap;}
 .xfc27-screen {font-family:Arial,Helvetica,sans-serif;color:#fff;}
 .xfc27-screen .xfc27-action {z-index:3;}
+.screen--customise.reference-screen .customise__tile{position:absolute;min-width:0;min-height:0;padding:0;border:0;background:transparent;color:transparent;transform:none;box-shadow:none;}
+.screen--customise.reference-screen .customise__tile:hover,.screen--customise.reference-screen .customise__tile.is-active,.screen--customise.reference-screen .customise__tile:focus-visible{transform:none;background:#8b20fa20;border:3px solid #cf9fff;outline:0;box-shadow:0 0 20px #6d00dd;}
+.screen--customise.reference-screen .customise__scrim{position:absolute;}
+.xfc27-dashboard-wallet{position:absolute;left:60.25%;top:2%;width:25.8%;height:7.5%;z-index:3;display:flex;align-items:center;justify-content:space-around;background:#05070bed;color:#f0d06a;font-size:18px;font-weight:800;font-variant-numeric:tabular-nums;}
+.xfc27-dashboard-wallet span:last-child{color:#45ef91;}
 .xfc27-home-actions {position:absolute;inset:0;z-index:2;pointer-events:none;}
 .xfc27-home-actions .xfc27-action {pointer-events:auto;}
 .xfc27-live-header {position:absolute;z-index:4;left:65%;top:1.5%;width:34.2%;height:8%;box-sizing:border-box;display:flex;align-items:center;justify-content:space-between;gap:10px;padding:3px 10px;background:#0a1324;color:#f4f6fc;border-left:1px solid rgba(255,255,255,.45);border-right:1px solid rgba(255,255,255,.35);font:600 clamp(14px,1vw,16px) Arial,sans-serif;}

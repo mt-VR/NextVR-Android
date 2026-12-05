@@ -906,7 +906,7 @@ test('fluxo do XFC: intro → menu → kick off → escolha de times → elenco'
     await page.locator('.xfc27-settings').click();
     await page.waitForSelector('.screen--customise');
     assert.equal(await page.locator('.customise__tile').count(), 8, 'a tela de personalização mostra oito opções');
-    await page.locator('.customise__tile[data-tile="profile"]').click();
+    await page.locator('.customise__profile').click();
     await page.waitForSelector('.customise__dialog[role="dialog"]');
     await page.locator('input[aria-label="Nome do perfil"]').fill('XFC Tester');
     await page.locator('.customise__dialog-save').click();

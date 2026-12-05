@@ -1,7 +1,7 @@
 // As próprias quatro artes do usuário, não uma reinterpretação dos painéis.
 // Só os dados variáveis são sobrepostos; os hotspots encaminham aos sistemas existentes.
 import {el} from '../ui/dom.js';
-import {hotspot,gridKeys} from '../ui/reference-menu.js';
+import {hotspot,gridKeys,xfc27Hotspot} from '../ui/reference-menu.js';
 import {crest,dateLabel,select} from '../ui/career-ui.js';
 import {getTeam,TEAMS} from '../data/teams.js';
 import {careerFixture,careerTable,careerOverall,improveCareer,nextCareerSeason,careerLeagueName} from '../data/career.js';
@@ -19,11 +19,14 @@ const place=([x,y,w,h])=>({left:`${x/1568*100}%`,top:`${y/882*100}%`,width:`${w/
 export function careerReference(ctx,{view,kind,career:c,go,back,persist,returnTo='hub'}){
  const file=ARTS[view],node=el('div',{class:`screen screen--career career-reference season-${view}`});
  // Transferências não tem arte de referência do usuário: usa o fundo do jogo.
- const frame=el('div',{class:'career-reference-frame'},file&&el('img',{class:'career-reference-art',src:`assets/ui/season/${file}.png`,alt:({entry:'Modo Carreira — entrada e carregamento',journey:'Continue sua jornada — Neymar',hub:'Central do jogador — Mbappé',custom:'Personalizar jogador — seis categorias',office:'Escritório do clube — arte do usuário',evolve:'Evoluir Jogador — arte do usuário'})[view],draggable:'false'}));node.append(frame);
+ const artSource=view==='entry'?'assets/menus/xfc27/career.png':file&&`assets/ui/season/${file}.png`;
+ const frame=el('div',{class:'career-reference-frame'},artSource&&el('img',{class:'career-reference-art',src:artSource,alt:({entry:'Modo Carreira XFC 27',journey:'Continue sua jornada — Neymar',hub:'Central do jogador — Mbappé',custom:'Personalizar jogador — seis categorias',office:'Escritório do clube — arte do usuário',evolve:'Evoluir Jogador — arte do usuário'})[view],draggable:'false'}));node.append(frame);
  const buttons=[];
  const need=(target,extra={})=>()=>{if(c)go(target==='custom'&&kind==='manager'?'settings':target,extra);else ctx.toast('Escolha Carreira de Jogador ou Carreira de Técnico para começar.');};
  function hit(text,rect,action,attrs={}){const b=hotspot(text,rect,action,{...attrs,class:`ref-button career-reference-hit ${attrs.class||''}`});frame.append(b);buttons.push(b);return b;}
+ function hitXfc(text,rect,action,attrs={}){const b=xfc27Hotspot(text,rect,action,{...attrs,class:`ref-button career-reference-hit xfc27-action ${attrs.class||''}`});frame.append(b);buttons.push(b);return b;}
  function data(name,rect,...children){const block=el('div',{class:`career-reference-data ${name}`,style:place(rect)},...children);frame.append(block);return block;}
+ function dataXfc(name,[x,y,w,h],...children){const block=el('div',{class:`career-reference-data ${name}`,style:{left:`${x/16.72}%`,top:`${y/9.41}%`,width:`${w/16.72}%`,height:`${h/9.41}%`}},...children);frame.append(block);return block;}
  const schedule=c?careerSchedule(c):[],next=c&&careerFixture(c),fixture=schedule.find(g=>g.id===next?.id),last=[...schedule].reverse().find(g=>g.score),club=c&&getTeam(c.clubId);
  const league=c?careerLeagueName(c):'Liga da carreira';
  const text=(tag,value)=>el(tag,{text:value});
@@ -33,22 +36,30 @@ export function careerReference(ctx,{view,kind,career:c,go,back,persist,returnTo
  function footer(selectRect,backRect,selectAction){hit('Selecionar',selectRect,selectAction);hit('Voltar',backRect,back);}
  function tutorial(){ctx.toast(view==='custom'?'Escolha uma categoria para editar seu atleta 3D. Salve para usar em campo.':'Continuar abre a central. Vamos jogar abre a preparação antes da partida.',{duration:4500});}
  if(view==='entry'){
-  nav([['Início',280,78,'entry'],['Central',375,82,'journey'],['Meu Clube',477,108,'club'],['Transferências',598,148,'transfers'],['Escritório',753,105,'office'],['Personalizar',868,112,'custom']]);
-  profile([1237,25,297,88]);
-  hit('Evoluir Jogador',[1237,25,297,88],()=>c?need('evolve')():ctx.toast('Escolha Carreira de Jogador para evoluir seu atleta.'));
-  const openKind=k=>{ctx.state.profile.careerKind=k;persist();ctx.go('career',{kind:k,view:getCareer(ctx.state.profile,k)?'journey':'create',back:'entry'});};
-  hit('Carreira de Jogador',[57,321,459,330],()=>openKind('player'),{class:'career-reference-player'});
-  hit('Carreira de Técnico',[518,325,408,326],()=>openKind('manager'));
-  data('career-reference-entry-club',[1216,191,297,253],club?crest(c.clubId):text('strong','SEU CLUBE'),text('b',club?.name||'Escolha ao criar a carreira'),text('small',c?`${league} · Temporada ${c.season}`:'Seus saves anteriores são preservados'));
-  data('career-reference-entry-next',[1217,490,294,124],fixture?teams(fixture):text('p',c?'Temporada encerrada':'Nenhuma carreira selecionada'),fixture&&text('small',`${league} · ${dateLabel(fixture.date)}`));
-  hit('Ver Calendário',[1215,618,301,47],need('agenda'));
-  hit('Continuar Carreira',[33,698,264,96],need('journey'),{disabled:!c});
-  hit('Iniciar Nova Carreira',[302,698,275,97],()=>go('create',{back:'entry'}));
-  hit('Carregar Carreira',[587,698,285,97],()=>go('load',{fromEntry:true}));
-  hit('Objetivos',[883,698,308,97],()=>go('objectives',{fromEntry:true}));
-  hit('Configurações',[1205,698,330,97],()=>go('settings',{fromEntry:true}));
-  footer([40,815,130,52],[180,815,112,52],c?need('journey'):()=>openKind('player'));
-  hit('Ver Notificações',[307,815,200,52],()=>ctx.toast(c?careerNews(c).join('. '):'Crie ou carregue uma carreira para receber notícias.'));
+  const openKind=(careerKind,forceNew=false)=>{
+    ctx.state.profile.careerKind=careerKind;persist();
+    ctx.go('career',{kind:careerKind,view:forceNew?'create':getCareer(ctx.state.profile,careerKind)?'journey':'create',back:'entry'});
+  };
+  const continueCareer=()=>c?go('journey'):openKind('player',true);
+  hitXfc('Início',[13,142,137,108],()=>ctx.go('menu'));
+  hitXfc('Meu Clube',[13,251,137,103],need('club'));
+  hitXfc('Transferências',[13,355,137,105],need('transfers'));
+  hitXfc('Agenda',[13,460,137,105],need('agenda'));
+  hitXfc('Objetivos',[13,565,137,105],()=>go('objectives',{fromEntry:true}));
+  hitXfc('Configurações',[13,670,137,119],()=>ctx.go('customise',{returnTo:'career',returnParams:{kind,view:'entry'}}));
+  hitXfc('Continuar Carreira',[188,129,1047,391],continueCareer);
+  hitXfc('Carreira de Técnico',[188,542,360,255],()=>openKind('manager',true));
+  hitXfc('Carreira Personalizada',[558,542,329,255],()=>openKind('manager',true));
+  hitXfc('Carreira de Jogador',[898,542,359,255],()=>openKind('player',true));
+  hitXfc('Carregar Carreira',[1268,542,278,255],()=>go('load',{fromEntry:true}));
+  hitXfc('Perfil e configurações',[1464,17,94,77],()=>ctx.go('customise',{returnTo:'career',returnParams:{kind,view:'entry'}}));
+  hitXfc('Selecionar',[47,815,151,54],continueCareer);
+  hitXfc('Voltar',[215,815,116,54],back);
+  const wallet=dataXfc('career-reference-wallet',[1007,19,431,70]);
+  wallet.append(text('span',`◉ ${Number(ctx.state.profile.coins||0).toLocaleString('pt-BR')}`),text('span',`◇ ${Number(ctx.state.profile.gems||0).toLocaleString('pt-BR')}`));
+  const nextCard=dataXfc('career-reference-entry-next-xfc',[1237,129,309,391]);
+  if(fixture)nextCard.append(text('small',league),teams(fixture),text('b',`${getTeam(fixture.home).shortName||getTeam(fixture.home).name} × ${getTeam(fixture.away).shortName||getTeam(fixture.away).name}`),text('small',`${dateLabel(fixture.date)} · ${STADIUMS[fixture.stadiumIndex].name}`));
+  else nextCard.append(text('b',c?'Temporada encerrada':'Crie ou carregue uma carreira'),text('small',c?'Abra o escritório para iniciar outra temporada.':'Seu próximo jogo aparecerá aqui.'));
  }else if(view==='journey'){
   nav([['Início',274,81,'entry'],['Meu Clube',367,111,'club'],['Estrutura',490,115,'club'],['Transferências',608,151,'transfers'],['Escritório',768,110,'office'],['Personalizar',895,111,'custom']]);
   profile([1207,17,327,99]);

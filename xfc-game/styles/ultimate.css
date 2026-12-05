@@ -963,4 +963,7 @@
 
 .ut-ref-slot .ut-card__name{color:var(--ink);}
 /* Cobrir também a borda inferior das letras antigas, não deixar texto duplicado. */
-.ut-ref--home::before{content:"";position:absolute;left:4%;top:27.3%;width:32%;height:57.5%;background:#070b12;border-radius:7px;pointer-events:none;}
+.ut-ref--home::before{display:none;}
+.ut-ref-wallet--xfc27{justify-content:space-around!important;border:0!important;border-radius:0!important;background:#05070be8!important;font-size:18px!important;z-index:3;}
+.ut-ref-wallet--xfc27 .ultimate__gem-value{color:#45ef91;font-weight:800;font-variant-numeric:tabular-nums;}
+.ut-ref-resume{z-index:6;font-weight:800;}

@@ -9,6 +9,11 @@
 .career-reference .ref-sr{position:absolute;width:1px;height:1px;overflow:hidden;clip-path:inset(50%);white-space:nowrap}
 .career-reference-data{position:absolute;z-index:2;overflow:hidden;pointer-events:none;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:8px;text-align:center;background:linear-gradient(125deg,#0b0e13,#0a0c10);padding:5px;box-sizing:border-box;font-size:16px}
 .career-reference-data b{font-size:18px;line-height:1.12}.career-reference-data small{font-size:12px;line-height:1.2}.career-reference-data p{margin:0}.career-reference-data .season-crest{object-fit:contain;flex-shrink:0;max-width:100%}
+.career-reference-wallet{flex-direction:row;justify-content:space-around;background:#05070bed;border:0;color:#f1d36d;font-size:18px;font-weight:800;}
+.career-reference-wallet span:last-child{color:#45ef91;}
+.career-reference-entry-next-xfc{padding:18px;background:linear-gradient(145deg,#090a12f8,#11101cf8);border:1px solid #8252b0;border-radius:6px;gap:14px;}
+.career-reference-entry-next-xfc .career-reference-fixture>.season-crest{width:72px;height:78px;}
+.career-reference-entry-next-xfc .career-reference-fixture>strong{font-size:30px;}
 .career-reference-profile{flex-direction:row;gap:12px;justify-content:flex-start;align-items:center;background:linear-gradient(110deg,#0b1018,#10151e);padding:3px 8px;text-align:left;border-radius:8px}
 .career-reference-profile>.season-crest{width:55px;height:65px}.career-reference-profile>div{min-width:0;flex:1;display:flex;flex-direction:column;gap:5px}.career-reference-profile b{font-size:16px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}.career-reference-profile small{font-size:11px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}.career-reference-data progress{width:100%;height:5px;accent-color:#36dd55}
 .career-reference-entry-club>.season-crest{width:104px;height:112px}.career-reference-entry-club{gap:13px}.career-reference-entry-club>b{font-size:20px}.career-reference-entry-club>small{font-size:14px;max-width:180px}

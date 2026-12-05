@@ -93,8 +93,8 @@ test('HUD, controles, gameplay e menus preservados; ligação de aquecimento iso
   // Integração solicitada: modelo/animações League-Soccer em todos os atletas.
   // A decisão disciplinar mantém atletas em pé; somente o árbitro dá bronca/cartão.
   "src/match3d/match.js": "afd7767e11eaee0be2b3088fe4926ebbabdf911cc514c10a10ea0e0d1675bfac",
-  "src/screens/career-reference.js": "1583463367c4d7110e059b61ec7adc44457c86493bf3470e22e8d3b78e5bff37",
-  "styles/career-reference.css": "ff684a5e88fb8bfd185dd509fc65d6d0a47ae7adf58c5293dbcb9121a0f71c3b",
+  "src/screens/career-reference.js": "f103648681727a1832c377e714c295df55812aa75e7621ec20c0d19883505d2d",
+  "styles/career-reference.css": "5a1d0a9b9cc63c71d2011605b4ff3904cab34e8dd45703e67217e018fb58607e",
   // v0.5.57: tela de resultado no estilo EA FC (CASA/FORA, placar, overlay).
   // Joystick com 64/50 px normalizados do print, base CSS translúcida e curso responsivo.
   "styles/match3d.css": "0c7265adf345ff4a0c7c3f3cdd07dcf70e13c37cca4e202555af1e25238b3f19"

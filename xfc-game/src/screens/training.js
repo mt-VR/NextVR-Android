@@ -2,7 +2,7 @@
 // coletivo com companheiros ativos para passar, receber, combinar e finalizar.
 
 import { el } from '../ui/dom.js';
-import { hotspot, referenceMenu, refNavigation, gridKeys } from '../ui/reference-menu.js';
+import { gridKeys, xfc27Hotspot, xfc27Screen, xfc27Footer } from '../ui/reference-menu.js';
 import { modeHomeButton } from '../ui/mode-home.js';
 import { getTeam } from '../data/teams.js';
 import { kitsOf } from '../data/kits.js';
@@ -72,15 +72,34 @@ export function trainingScreen(ctx, params = {}) {
 
 function trainingSelectScreen(ctx, params = {}) {
   const returnTo=returnTarget(params),back=()=>ctx.go(returnTo);
-  const node=referenceMenu('screen--training-select','training','Centro de treino XFC');
-  const entries=[['free',[588,146,418,222]],['shooting',[1020,148,450,219]],
-    ['freekick',[578,386,430,182]],['penalty',[1016,386,450,182]],
-    ['corner',[575,594,280,175]],['dribble',[869,594,335,175]],['keeper',[1214,594,326,175]]];
-  const cards=entries.map(([id,rect])=>hotspot(DRILLS.find(d=>d.id===id).name,rect,()=>ctx.go('training',{drill:id,returnTo}),
-    {class:'ref-button training-select__choice',dataset:{drill:id}}));
-  node.append(...cards,hotspot('Selecionar treino',[48,813,150,65],()=>(cards.find(c=>c.classList.contains('ref-current'))||cards[0]).click()),
-    el('button',{type:'button',class:'ref-team-training',text:'Treino de equipe',onClick:()=>ctx.go('training',{drill:'team',returnTo})}));
-  refNavigation(node,ctx,[['Início',258,82,'menu'],['Jogar',356,90,'kickoff'],['Treino',460,105,'training'],['Competições',587,143,'modes'],['Configurações',747,170,'customise']],back);
+  const node=xfc27Screen('screen--training-select','training-center','Centro de Treino XFC 27');
+  node.append(el('div',{class:'xfc27-dashboard-wallet','aria-label':'Moedas e gemas'},
+    el('span',{text:`◉ ${Number(ctx.state.profile.coins||0).toLocaleString('pt-BR')}`}),
+    el('span',{text:`◇ ${Number(ctx.state.profile.gems||0).toLocaleString('pt-BR')}`})));
+  const drill=(id)=>()=>ctx.go('training',{drill:id,returnTo});
+  const hit=(label,rect,run,extra={})=>xfc27Hotspot(label,rect,run,{class:'ref-button xfc27-action',...extra});
+  const choice=(label,rect,run,extra={})=>xfc27Hotspot(label,rect,run,{class:'ref-button xfc27-action training-select__choice',...extra});
+  node.append(hit('Treine seu time',[188,117,1017,241],drill('team'),{dataset:{drill:'team'}}));
+  const cards=[
+    choice('Treino de jogadores',[188,374,497,223],drill('free'),{dataset:{drill:'free'}}),
+    choice('Melhorar atributos',[696,374,509,223],drill('shooting'),{dataset:{drill:'shooting'}}),
+    choice('Evolução · dribles',[188,608,497,195],drill('dribble'),{dataset:{drill:'dribble'}}),
+    choice('Sessão de faltas',[696,608,170,195],drill('freekick'),{dataset:{drill:'freekick'}}),
+    choice('Sessão de pênaltis',[866,608,170,195],drill('penalty'),{dataset:{drill:'penalty'}}),
+    choice('Sessão de escanteios',[1036,608,169,195],drill('corner'),{dataset:{drill:'corner'}}),
+    choice('Treino de goleiro',[1222,116,324,687],drill('keeper'),{dataset:{drill:'keeper'}})
+  ];
+  node.append(...cards,
+    hit('Início',[12,142,137,108],()=>ctx.go('menu')),
+    hit('Meu Clube',[12,252,137,99],()=>ctx.go('squad',{teamId:ctx.state.selection?.home||'fc-barcelona'})),
+    hit('Loja',[12,354,137,94],()=>ctx.go('ultimate',{section:'store',returnTo:'training'})),
+    hit('Treino',[0,447,162,105],()=>cards[0].focus()),
+    hit('Missões',[12,554,137,94],()=>ctx.go('ultimate',{section:'objectives',returnTo:'training'})),
+    hit('Eventos',[12,649,137,91],()=>ctx.go('ultimate',{section:'events',returnTo:'training'})),
+    hit('Classificações',[12,741,137,72],()=>ctx.go('ultimate',{section:'season',returnTo:'training'})),
+    hit('Perfil e configurações',[1463,17,95,77],()=>ctx.go('customise',{returnTo:'training'})),
+  );
+  xfc27Footer(node,{select:()=>cards.find(c=>c.classList.contains('ref-current'))?.click()||cards[0].click(),back});
   return {node,onKey:gridKeys(cards,2,back)};
 }
 

@@ -3,18 +3,19 @@ import {graphicsSettings} from '../ui/graphics-settings.js';
 // elenco, criação de jogador e trilha sonora, no visual azul das referências.
 
 import { el } from '../ui/dom.js';
+import { xfc27Hotspot, xfc27Screen, xfc27Footer } from '../ui/reference-menu.js';
 import { xfEsportesBadge, xfcWordmark } from '../ui/brand.js';
 import { saveProfile } from '../state.js';
 
 const TILES = [
-  { id: 'settings', title: 'SETTINGS', icon: 'settings', description: 'Som, imagem, controles e idioma.' },
-  { id: 'profile', title: 'PROFILE', icon: 'profile', description: 'Seu nome, progresso e identidade XFC.' },
-  { id: 'online', title: 'ONLINE\nSETTINGS', icon: 'online', description: 'Privacidade, conexão e jogo entre plataformas.' },
-  { id: 'playtime', title: 'PLAYTIME', icon: 'playtime', description: 'Resumo do seu tempo de jogo.' },
-  { id: 'edit-teams', title: 'EDIT\nTEAMS', icon: 'edit', description: 'Escolha as equipes e os times disponíveis.' },
-  { id: 'team-sheets', title: 'TEAM\nSHEETS', icon: 'sheet', description: 'Veja a formação e os jogadores.' },
-  { id: 'create-player', title: 'CREATE\nPLAYER', icon: 'create', description: 'Crie um atleta para o seu perfil.' },
-  { id: 'trax', title: 'EA SPORTS™\nTRAX', icon: 'music', description: 'Controle a trilha sonora do XFC.' }
+  { id: 'controls', title: 'CONTROLES', icon: 'settings', description: 'Personalize os controles do jogo.', rect: [36,164,520,148] },
+  { id: 'video', title: 'VÍDEO', icon: 'playtime', description: 'Ajuste as opções gráficas e de tela.', rect: [570,164,519,148] },
+  { id: 'audio', title: 'ÁUDIO', icon: 'music', description: 'Configure o som do jogo.', rect: [36,328,520,139] },
+  { id: 'gameplay', title: 'JOGABILIDADE', icon: 'online', description: 'Ajuste a jogabilidade, IA e dificuldade.', rect: [570,328,519,139] },
+  { id: 'language', title: 'IDIOMA', icon: 'online', description: 'Escolha o idioma do jogo.', rect: [36,482,520,130] },
+  { id: 'personalization', title: 'PERSONALIZAÇÃO', icon: 'create', description: 'Altere seu time, uniformes e jogadores.', rect: [570,482,519,130] },
+  { id: 'updates', title: 'ATUALIZAÇÕES', icon: 'playtime', description: 'Veja a versão instalada e conteúdos disponíveis.', rect: [36,627,520,130] },
+  { id: 'about', title: 'SOBRE', icon: 'profile', description: 'Veja informações sobre o XFC 27.', rect: [570,627,519,130] }
 ];
 
 const ICONS = {
@@ -40,50 +41,18 @@ export function customiseScreen(ctx, params = {}) {
   let focusIndex = Math.max(0, TILES.findIndex(tile => tile.id === params.focus));
   let dialog = null;
 
-  const header = el('header', { class: 'customise__header' },
-    logoLockup(),
-    el('div', { class: 'customise__breadcrumb' },
-      el('button', { type: 'button', onClick() { ctx.go('menu'); } }, 'HOME'),
-      el('span', { text: '›' }),
-      el('b', { text: 'CUSTOMISE' })
-    )
-  );
-
-  const grid = el('div', { class: 'customise__grid', role: 'grid', 'aria-label': 'Opções de personalização' });
-  const buttons = TILES.map((tile, index) => {
-    const button = el('button', {
-      class: `customise__tile${index === focusIndex ? ' is-active' : ''}`,
-      type: 'button',
-      role: 'gridcell',
-      dataset: { tile: tile.id },
-      'aria-label': `${tile.title.replace('\n', ' ')}. ${tile.description}`,
-      'aria-pressed': index === focusIndex ? 'true' : 'false',
-      onClick() { activate(index); }
-    },
-      el('span', { class: 'customise__tile-title', text: tile.title }),
-      el('span', { class: 'customise__tile-icon', html: ICONS[tile.icon] })
-    );
-    grid.appendChild(button);
-    return button;
+  const node=xfc27Screen('screen--customise','settings','Configurações XFC 27');
+  const buttons=TILES.map((tile,index)=>{
+    const button=xfc27Hotspot(`${tile.title}. ${tile.description}`,tile.rect,()=>activate(index),{
+      class:`ref-button xfc27-action customise__tile${index===focusIndex?' is-active':''}`,
+      role:'gridcell',dataset:{tile:tile.id},'aria-pressed':index===focusIndex?'true':'false'
+    });
+    node.append(button);return button;
   });
-
-  const footer = el('footer', { class: 'customise__footer' },
-    el('div', { class: 'customise__footer-hints' },
-      el('span', { class: 'customise__pad', text: '✕' }), el('span', { text: 'Select' }),
-      el('span', { class: 'customise__pad customise__pad--back', text: '○' }), el('span', { text: 'Back' }),
-      el('span', { class: 'customise__touch', text: '▤' }), el('span', { text: 'Training Centre' })
-    ),
-    el('span', { class: 'customise__version', text: 'XFC 27  •  XF ESPORTS' })
-  );
-
-  const node = el('div', { class: 'screen screen--customise' },
-    el('div', { class: 'xfc-stadium-lights', 'aria-hidden': 'true' }),
-    header,
-    grid,
-    footer
-  );
-
-  node.append(el('button',{type:'button',class:'asset-library-entry',text:'Biblioteca de faces, escudos e camisas',onClick:()=>ctx.go('asset-library',{returnTo:'customise'})}));
+  // O perfil continua editável pelo ícone no topo, sem criar um cartão que não
+  // existe na arte fornecida.
+  node.append(xfc27Hotspot('Perfil do jogador',[1464,17,94,77],()=>openDialog({id:'profile',title:'PERFIL',description:'Seu nome, progresso e identidade XFC.'}),{class:'ref-button xfc27-action customise__profile'}));
+  xfc27Footer(node,{select:()=>activate(focusIndex),back:()=>ctx.go(params.returnTo||'menu',params.returnParams||{})});
 
   function updateFocus() {
     buttons.forEach((button, index) => {
@@ -105,19 +74,48 @@ export function customiseScreen(ctx, params = {}) {
       ? 'Personalize a leitura e os controles para jogar com conforto.'
       : tile.description;
     const body = el('div', { class: 'customise__dialog-body' });
-    let saveAction = () => closeDialog();
+    let saveAction = () => { saveProfile(ctx.state); closeDialog(); };
 
-    if (tile.id === 'settings') {
-      const volume = el('input', { type: 'range', min: '0', max: '100', value: String(ctx.state.settings.volume ?? 78), 'aria-label': 'Volume geral' });
-      volume.addEventListener('input', () => { ctx.state.settings.volume = Number(volume.value); });
-      const brightness = el('input', { type: 'range', min: '50', max: '130', value: String(ctx.state.settings.brightness ?? 100), 'aria-label': 'Brilho' });
-      brightness.addEventListener('input', () => { ctx.state.settings.brightness = Number(brightness.value); });
+    if (tile.id === 'controls') {
+      const scheme=el('select',{'aria-label':'Esquema de controles'},
+        ...[['classic','Clássico'],['alternate','Alternativo']].map(([value,text])=>el('option',{value,text,selected:(ctx.state.settings.controlScheme||'classic')===value})));
+      scheme.addEventListener('change',()=>{ctx.state.settings.controlScheme=scheme.value;});
+      body.append(el('label',{class:'customise__field'},el('span',{text:'Esquema de controles'}),scheme),
+        toggleRow('Vibração',ctx.state.settings.vibration!==false,value=>{ctx.state.settings.vibration=value;}),
+        el('p',{class:'customise__note',text:'Os controles de passe, chute, corrida, troca e drible permanecem ligados à partida.'}));
+    } else if (tile.id === 'video') {
+      const brightness=el('input',{type:'range',min:'50',max:'130',value:String(ctx.state.settings.brightness??100),'aria-label':'Brilho da tela'});
+      brightness.addEventListener('input',()=>{ctx.state.settings.brightness=Number(brightness.value);});
+      body.append(graphicsSettings(ctx.state),el('label',{class:'customise__setting-row'},el('span',{text:'Brilho da tela'}),brightness));
+    } else if (tile.id === 'audio') {
+      const volume=el('input',{type:'range',min:'0',max:'100',value:String(ctx.state.settings.volume??78),'aria-label':'Volume geral'});
+      volume.addEventListener('input',()=>{ctx.state.settings.volume=Number(volume.value);});
+      body.append(el('label',{class:'customise__setting-row'},el('span',{text:'Volume geral'}),volume),
+        toggleRow('Trilha sonora',ctx.state.settings.trax!==false,value=>{ctx.state.settings.trax=value;}));
+    } else if (tile.id === 'gameplay') {
+      const difficulty=el('select',{'aria-label':'Dificuldade'},
+        ...[['easy','Fácil'],['normal','Normal'],['hard','Difícil']].map(([value,text])=>el('option',{value,text,selected:(ctx.state.settings.difficulty||'normal')===value})));
+      difficulty.addEventListener('change',()=>{ctx.state.settings.difficulty=difficulty.value;});
+      body.append(el('label',{class:'customise__field'},el('span',{text:'Dificuldade da IA'}),difficulty),
+        toggleRow('Assistência de passe',ctx.state.settings.passAssist!==false,value=>{ctx.state.settings.passAssist=value;}));
+    } else if (tile.id === 'language') {
+      body.append(el('label',{class:'customise__field'},el('span',{text:'Idioma'}),
+        el('select',{'aria-label':'Idioma'},el('option',{value:'pt-BR',text:'Português (Brasil)',selected:true}))),
+        el('p',{class:'customise__note',text:'A interface atual do XFC 27 está disponível em Português (Brasil).'}));
+    } else if (tile.id === 'personalization') {
       body.append(
-        graphicsSettings(ctx.state),
-        el('label', { class: 'customise__setting-row' }, el('span', { text: 'Volume geral' }), volume),
-        el('label', { class: 'customise__setting-row' }, el('span', { text: 'Brilho da tela' }), brightness),
-        el('p', { class: 'customise__note', text: 'Idioma: Português (Brasil)  •  Controles: Clássico' })
+        el('button',{type:'button',class:'customise__dialog-save',text:'Times e uniformes',onClick:()=>ctx.go('kickoff')}),
+        el('button',{type:'button',class:'customise__dialog-save',text:'Formação e elenco',onClick:()=>ctx.go('squad',{teamId:ctx.state.selection.home||'fc-barcelona'})}),
+        el('button',{type:'button',class:'customise__dialog-save',text:'Biblioteca de faces, escudos e camisas',onClick:()=>ctx.go('asset-library',{returnTo:'customise'})})
       );
+    } else if (tile.id === 'updates') {
+      body.append(el('p',{class:'customise__note',text:'XFC 27 para Android · conteúdo instalado localmente. As atualizações chegam junto com um novo APK validado.'}));
+    } else if (tile.id === 'about') {
+      const matches=Number(ctx.state.profile.matchesPlayed||0);
+      body.append(el('div',{class:'customise__stats'},
+        el('div',{},el('b',{text:String(matches)}),el('span',{text:'PARTIDAS'})),
+        el('div',{},el('b',{text:'XFC 27'}),el('span',{text:'VERSÃO'}))),
+        el('p',{class:'customise__note',text:'Jogo de futebol offline com carreira, competições, treino e Ultimate Team local.'}));
     } else if (tile.id === 'profile') {
       const name = el('input', { class: 'customise__text-input', type: 'text', maxlength: '24', value: ctx.state.profile.name || 'XFC Player', 'aria-label': 'Nome do perfil' });
       body.append(el('label', { class: 'customise__field' }, el('span', { text: 'Nome do jogador' }), name));

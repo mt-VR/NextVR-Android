@@ -46,8 +46,8 @@ test('materiais, luz/relva e quatro perfis compilam no WebGL sem trocar o corpo'
 test('UT usa o painel inteiro, retratos existentes, hotspots e qualidade persistida',{timeout:90000},async t=>{
   const {server,url}=await startXfcServer();const b=await launchOrSkip(t);if(!b){server.close();return;}
   try{const p=await b.newPage({viewport:{width:1280,height:720}});await p.goto(url);await p.evaluate(async()=>{(await import('/src/main.js')).go('ultimate');});
-    assert.match(await p.locator('.ut-ref--home').evaluate(n=>getComputedStyle(n).backgroundImage),/\/home\.png/);
-    const play=await p.getByRole('button',{name:'Jogar UT',exact:true}).boundingBox();assert.ok(play.x<60&&play.y>180&&play.y<210);
+    assert.match(await p.locator('.ut-ref--home').evaluate(n=>getComputedStyle(n).backgroundImage),/\/ultimate-home\.png/);
+    const play=await p.getByRole('button',{name:'Jogar UT',exact:true}).boundingBox();assert.ok(play.x>100&&play.x<180&&play.y>90&&play.y<130);
     await p.getByRole('button',{name:'Meu Clube',exact:true}).click();assert.equal(await p.locator('.ut-ref-slot').count(),11);
     // v0.5.50: o XI do Barcelona é o elenco real. Todo mundo que tem retrato no
     // pacote (9 dos 11) mostra a foto; os outros dois caem no avatar de iniciais.
