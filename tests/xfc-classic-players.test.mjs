@@ -102,22 +102,22 @@ test('HUD, controles, gameplay e menus preservados; ligação de aquecimento iso
  for(const [path,hash]of Object.entries(baseline))assert.equal(createHash('sha256').update((await readFile('xfc-game/'+path,'utf8')).replace('    warmupTeams:[{team:home,kit:homeKit},{team:away,kit:awayKit}],\n','')).digest('hex'),hash,path);
 });
 
-// Enquadramento reconstruído do screenshot oficial de Football League 2027:
-// alto, amplo e com quase toda a largura útil do gramado visível.
+// Tele Broadcast próxima do FIFA 16 (Height 15 / Zoom 6): acompanha a bola e
+// fecha discretamente no lado oposto sem transformar os atletas em pontos.
 test('câmera de transmissão: fov fecha no lado de cima e não muda do lado de cá',async()=>{
  const {broadcastCameraPose}=await import('../xfc-game/src/match3d/camera.js');
  const {PITCH}=await import('../xfc-game/src/match3d/constants.js');
  const mid=broadcastCameraPose({x:0,y:0,z:0},1,null);
- assert.equal(mid.position.x,0);assert.equal(mid.position.z,45);assert.equal(mid.fov,49);
+ assert.equal(mid.position.x,0);assert.equal(mid.position.z,43);assert.equal(mid.fov,46);
  const top=broadcastCameraPose({x:0,y:0,z:-PITCH.halfWidth},1,null);
  const near=broadcastCameraPose({x:0,y:0,z:PITCH.halfWidth},1,null);
  assert.ok(top.fov<mid.fov,'bola no lado de cima: a objetiva fecha');
  assert.ok(top.fov>mid.fov*0.7,'...mas sem telephoto: a arquibancada de fundo continua no quadro');
- assert.equal(near.fov,49,'bola do lado da lente: o enquadramento FL27 não muda');
+ assert.equal(near.fov,46,'bola do lado da lente: o enquadramento Tele Broadcast não muda');
  for(const z of [-34,-20,0,20,30]){
   const pose=broadcastCameraPose({x:-30,y:0,z},1,null);
-  assert.equal(pose.position.x,-27.6,'a lente antecipa menos que a bola no enquadramento FL27');
-  assert.equal(pose.position.y,19,'a altura da lente não muda com a bola');
+  assert.equal(pose.position.x,-30,'a lente acompanha a bola em X');
+  assert.equal(pose.position.y,14.5,'a altura da lente não muda com a bola');
  }
  assert.ok(broadcastCameraPose({x:0,y:0,z:-34},1,null).fov<=broadcastCameraPose({x:0,y:0,z:-20},1,null).fov,
   'quanto mais para cima, mais fechada a objetiva');

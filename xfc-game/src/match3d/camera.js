@@ -56,29 +56,20 @@ export function proCameraAreaTarget(playerX, playerZ, attack = 1, halfLength = P
 }
 
 /**
- * Câmera lateral inspirada na referência oficial de Football League 2027.
- * A captura do press kit mostra uma lente alta, a lateral próxima fora do
- * quadro, a faixa da arquibancada no topo e um pequeno atraso horizontal em
- * relação ao portador. A lente acompanha X, recua levemente em Z quando a bola
- * se aproxima e fecha apenas alguns pontos no corredor oposto.
- *
- * O material oficial não publica altura, distância ou FOV. Os presets abaixo
- * são uma reconstrução geométrica das proporções da imagem 2560×1440, não
- * valores atribuídos ao jogo original.
+ * Câmera Tele Broadcast no enquadramento do FIFA 16 solicitado pelo usuário.
+ * A lente acompanha a bola no comprimento do campo, conserva a mesma lateral
+ * e fecha discretamente quando a jogada chega ao corredor oposto.
  */
-// Football League 2027: reconstruído a partir do screenshot oficial 2560×1440
-// publicado no press kit em 26/10/2026. A imagem mostra a lateral próxima fora
-// do quadro, quase toda a largura útil do gramado, área e arco simultaneamente,
-// e uma incidência mais alta que a antiga Tele do FIFA. Não há números oficiais:
-// estes valores reproduzem as proporções visíveis da referência no nosso campo.
+// FIFA 16: Tele Broadcast custom próximo de Height 15 / Zoom 6. No campo em
+// metros, a lente fica a 14,5 m de altura, 43 m do eixo e usa FOV de 46°.
 const CAMERA_PRESETS = {
   standard: {
-    height: 19, z: 45, zMin: 41, zMax: 50, targetAhead: 19, fov: 49,
-    panFactor: 0.92, zFollow: 0.2, aimLift: 0.07, aimBase: 0.15, topZoom: 0.035
+    height: 14.5, z: 43, zMin: 39, zMax: 48, targetAhead: 18, fov: 46,
+    panFactor: 1, zFollow: 0.24, aimLift: 0.085, aimBase: 0.2, topZoom: 0.06
   },
   career: {
-    height: 20, z: 48, zMin: 43, zMax: 53, targetAhead: 20, fov: 49,
-    panFactor: 0.92, zFollow: 0.19, aimLift: 0.07, aimBase: 0.1, topZoom: 0.03
+    height: 15.5, z: 46, zMin: 41, zMax: 51, targetAhead: 19, fov: 46,
+    panFactor: 1, zFollow: 0.23, aimLift: 0.085, aimBase: 0.15, topZoom: 0.05
   }
 };
 

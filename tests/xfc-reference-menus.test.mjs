@@ -13,7 +13,13 @@ test('aparência acompanha a identidade, não o índice no elenco; uniformes tê
   assert.equal(vini.careerHair,true);assert.notEqual(vini.hairStyle,fede.hairStyle);
   assert.equal(appearanceFor({name:'Jogador sem referência'}).source,'default-unverified');
   assert.equal(KITS['real-madrid'][0].shorts,'#f7f7f7');assert.equal(KITS['real-madrid'][0].socks,'#f7f7f7');
-  assert.equal(KITS['fc-barcelona'][0].pattern,'stripes');assert.equal(KITS.flamengo[0].pattern,'hoops');
+  assert.equal(KITS['fc-barcelona'][0].pattern,'stripes');
+  assert.equal(KITS['fc-barcelona'][0].colors.primary,'#004d98');
+  assert.equal(KITS['fc-barcelona'][0].colors.secondary,'#a50044');
+  assert.equal(KITS['fc-barcelona'][1].pattern,'solid');
+  assert.equal(KITS['fc-barcelona'][1].colors.primary,'#0b0b0d');
+  assert.equal(KITS['fc-barcelona'][2].colors.primary,'#f2f4f6','terceiro uniforme permanece como estava');
+  assert.equal(KITS.flamengo[0].pattern,'hoops');
 });
 
 test('Brasileirão termina por pontos em turno/returno; Copa do Brasil ampliada tem oitavas até final',()=>{

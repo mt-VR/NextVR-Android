@@ -8,7 +8,7 @@ import { LALIGA_KITS, WORLD_KITS } from './teams.js';
 export const KITS = {
   'fc-barcelona': [
     { id: 'home', name: 'Home', pattern: 'stripes', colors: { primary: '#004d98', secondary: '#a50044', trim: '#edbb00' } },
-    { id: 'away', name: 'Away', pattern: 'solid', colors: { primary: '#fdb913', secondary: '#004d98', trim: '#004d98' } },
+    { id: 'away', name: 'Away', pattern: 'solid', colors: { primary: '#0b0b0d', secondary: '#16161a', trim: '#a50044' } },
     { id: 'third', name: 'Third', pattern: 'solid', colors: { primary: '#f2f4f6', secondary: '#111820', trim: '#111820' } }
   ],
   'real-madrid': [
