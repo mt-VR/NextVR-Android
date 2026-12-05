@@ -1,7 +1,11 @@
 // Catálogo opt-in do laboratório: não migra nem troca cortes do elenco.
 export const LAB_HAIR={
  'lab-none':'Sem cabelo',
- 'lab-reference-mohawk':'Moicano Neymar 2011/12 · faixa alta, laterais raspadas','lab-ragnarok':'Ragnarok · topo volumoso penteado para trás','lab-long':'Longo · camadas soltas',
+ 'lab-reference-mohawk':'Moicano Neymar 2011/12 · faixa alta, laterais raspadas',
+ 'lab-ronaldo-2018':'Cristiano Ronaldo 2018 · risca alta e mechas loiras',
+ 'lab-messi-2018':'Lionel Messi 2018 · degradê clássico e mechas douradas',
+ 'lab-neymar-ragnarok-2018':'Neymar Ragnarok 2017/18 · topo descolorido e revolto',
+ 'lab-ragnarok':'Ragnarok clássico · topo volumoso penteado para trás','lab-long':'Longo · camadas soltas',
  'lab-low-fade':'Degradê baixo · topo curto','lab-mid-fade':'Degradê médio · penteado','lab-high-fade':'Degradê alto · topo separado',
  'lab-american':'Corte americano · topo plano','lab-afro':'Crespo · volume texturizado','lab-curly':'Cacheado · cachos 3D','lab-wavy':'Ondulado · ondas',
  'lab-straight':'Liso · mechas','lab-dreads':'Dreads · cordões','lab-braids':'Tranças · fileiras',

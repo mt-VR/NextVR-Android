@@ -232,7 +232,7 @@ export function paintBombapatchFace(map, look = {}) {
   softEllipse(ctx, cx, 53.2, 4.6, 1.6, 'rgba(255,222,188,0.14)'); // ponta do queixo
 
   // ---------------- barba salpicada (stubble) ------------------------------
-  const density = look.beard === 'full' ? 1 : look.beard === 'stubble' ? 0.62 : look.beard === 'goatee' ? 0.45 : 0;
+  const density = look.beard === 'full' ? 1 : look.beard === 'stubble' ? 0.62 : look.beard === 'goatee' ? 0.64 : look.beard === 'circle' ? 0.78 : 0;
   const jawPath = () => {
     ctx.beginPath();
     ctx.moveTo(31.5, 33.0);
@@ -246,7 +246,14 @@ export function paintBombapatchFace(map, look = {}) {
   };
   if (density > 0) {
     ctx.save();
-    jawPath();
+    if (look.beard === 'goatee') {
+      // Cavanhaque: ilha central sob o lábio, sem ocupar as bochechas.
+      ctx.beginPath();ctx.moveTo(44.5,40);ctx.quadraticCurveTo(43.5,49,47,54.5);ctx.lineTo(53,54.5);ctx.quadraticCurveTo(56.5,49,55.5,40);ctx.closePath();
+    } else if (look.beard === 'circle') {
+      // Barba circular: queixo central mais duas ligações estreitas até o
+      // bigode; permanece visualmente diferente da barba cheia.
+      ctx.beginPath();ctx.moveTo(43,39);ctx.lineTo(47,39);ctx.lineTo(47,43);ctx.quadraticCurveTo(45,49,47,54.5);ctx.lineTo(53,54.5);ctx.quadraticCurveTo(55,49,53,43);ctx.lineTo(53,39);ctx.lineTo(57,39);ctx.lineTo(56,48);ctx.quadraticCurveTo(54,55,50,55);ctx.quadraticCurveTo(46,55,44,48);ctx.closePath();
+    } else jawPath();
     ctx.clip();
     const n = Math.round(215 * density);
     for (let i = 0; i < n; i += 1) {
@@ -260,7 +267,7 @@ export function paintBombapatchFace(map, look = {}) {
     // Buço mais denso, separado da boca.
     ctx.save();
     ctx.fillStyle = '#1d110c';
-    for (let i = 0; i < Math.round(60 * density) + (look.moustache === 'classic' ? 34 : 0); i += 1) {
+    for (let i = 0; i < Math.round(60 * density) + (look.moustache === 'classic' || look.beard === 'circle' ? 34 : 0); i += 1) {
       const x = cx + (rand() - 0.5) * 12.2, y = 37.9 + rand() * 1.5;
       ctx.globalAlpha = 0.36 + rand() * 0.27;
       ctx.fillRect(x, y, 0.34 + rand() * 0.28, 0.34 + rand() * 0.28);

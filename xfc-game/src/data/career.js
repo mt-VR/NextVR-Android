@@ -12,11 +12,11 @@ export const CAREER_HAIR_COLORS={'#24180f':'Preto','#66452d':'Castanho claro','#
 export const CAREER_BOOTS={'#171b20':'Preta','#f3f3ed':'Branca','#ee4235':'Vermelha','#b3ef36':'Verde-lima'};
 export const CAREER_SKIN={'#e0b18d':'Tom 1','#bd8868':'Tom 2','#96613f':'Tom 3','#603d2c':'Tom 4'};
 export const CAREER_NATIONS=['Brasil','Espanha','Argentina','Portugal','França','Inglaterra','Itália','Alemanha'];
-export const CAREER_BEARD={none:'Sem barba',stubble:'Por fazer',full:'Cheia',goatee:'Cavanhaque'};
+export const CAREER_BEARD={none:'Sem barba',stubble:'Por fazer',full:'Barba cheia',goatee:'Cavanhaque',circle:'Barba circular'};
 export const CAREER_FACE={natural:'Natural',slim:'Fino',broad:'Largo'};
 export const CAREER_BODY={normal:'Equilibrado',lean:'Magro',strong:'Atlético'};
 export const CAREER_TATTOO={none:'Sem tatuagem',sleeve:'Manga no braço',calf:'Panturrilha',chest:'Peito'};
-export const CAREER_MASK={none:'Sem máscara',black:'Preta',white:'Branca',team:'Do clube'};
+export const CAREER_MASK={none:'Sem máscara',black:'Preta',white:'Branca',team:'Do clube',france:'França · tricolor',brazil:'Brasil · verde e amarela',nike:'Nike · preta e branca'};
 const pick=(list,value,fallback)=>Object.hasOwn(list,value)?value:fallback;
 // O laboratório deixou de ter o moicano de crista (retirado a pedido): um save
 // antigo com `lab-mohawk` cai no moicano da referência, não em "careca".

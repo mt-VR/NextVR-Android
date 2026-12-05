@@ -136,6 +136,52 @@ const BUILDERS={
   }
   return parts;
  },
+ 'lab-ronaldo-2018':c=>{
+  // High-and-tight de 2018: laterais bem curtas, topo compacto apontado para
+  // a frente e risca alta limpa no lado direito. As mechas largas, deitadas,
+  // evitam tanto o efeito de capacete quanto os antigos espinhos cônicos.
+  const parts=[c.scalp({raise:.020,density:.58})];
+  for(let row=0;row<3;row++)for(let i=0;i<13;i++){
+   const a=-.78+i*.13,t=.58-row*.27,root=c.surface(a,t,.0025),
+    mid=c.surface(a*.88,t-.19,.013+row*.004),tip=c.surface(a*.72,t-.36,.010+row*.003);
+   tip.z+=.010;tip.x-=.004;parts.push(strand([root,mid,tip],.0105,.0042,5,5));
+  }
+  // Risca raspada alta: duas linhas escuras de couro visível delimitam a
+  // separação sem abrir um buraco na cobertura do crânio.
+  for(const a of [.78,.84]){const pts=[];for(let j=0;j<6;j++)pts.push(c.surface(a,.78-j*.23,.001));parts.push(strand(pts,.0015,.0012,5,4));}
+  return parts;
+ },
+ 'lab-messi-2018':c=>{
+  // Taper clássico da Copa de 2018, com o topo curto escovado de lado. A
+  // diagonal das pontas diferencia claramente este corte do Ronaldo.
+  const parts=[c.scalp({raise:.010,density:.86})];
+  for(let row=0;row<3;row++)for(let i=0;i<14;i++){
+   const x=(i-6.5)*.115,t=.72-row*.34,a=Math.atan2(x,t),root=c.surface(a,Math.hypot(x,t),.003),
+    mid=c.surface(a-.13,Math.max(.12,Math.hypot(x,t)-.20),.015+row*.004),
+    tip=c.surface(a-.28,Math.max(.08,Math.hypot(x,t)-.38),.012+row*.003);
+   tip.x-=.012;parts.push(strand([root,mid,tip],.0115,.0044,5,5));
+  }
+  return parts;
+ },
+ 'lab-neymar-ragnarok-2018':c=>{
+  // Neymar 2017/18: undercut baixo, raízes escuras e topo longo descolorido,
+  // irregular e puxado para trás. Não reutiliza o Ragnarok genérico: possui
+  // franja levantada, separação lateral e pontas quebradas próprias.
+  const parts=[c.scalp({raise:.018,density:.62})];
+  for(let row=0;row<4;row++)for(let i=0;i<12;i++){
+   const a=-.82+i*.15,t=.92-row*.31,jag=.006*Math.sin(i*2.7+row),
+    root=c.surface(a,t,.003),mid=c.surface(a*.94,t-.27,.026+row*.006),
+    tip=c.surface(a*.84,t-.55,.030+row*.006+jag);
+   mid.z-=.004*row;tip.y+=.008+.012*Math.max(0,Math.sin(i*1.8));tip.x+=.009*Math.sin(i*2.2);
+   parts.push(strand([root,mid,tip],.0135,.0048,6,5));
+  }
+  // Franja frontal solta, marca visual do corte antes de ela se juntar ao topo.
+  for(let i=0;i<7;i++){
+   const a=-.58+i*.19,root=c.surface(a,1.00,.003),mid=c.surface(a*.92,.72,.036),tip=c.surface(a*.78,.48,.042);
+   tip.z+=.012;tip.y+=.008*Math.sin(i*1.9);parts.push(strand([root,mid,tip],.014,.005,6,5));
+  }
+  return parts;
+ },
  'lab-ragnarok':c=>{
   // Ragnarok de verdade: cabelo na cabeça INTEIRA, penteado de frente para
   // trás, topo com volume e laterais mais baixas. A base são as mechas do

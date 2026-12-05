@@ -567,7 +567,7 @@ export function createGltfPlayer(options = {}) {
   const bootModel = bootFor(options.boot || options.bootId || bootColor);
   // `boot` (modelo do catálogo) entra no userData junto com `bootColor`: o
   // editor e os testes leem daqui a aparência que realmente está no pé.
-  root.userData.appearance = { skinTone, hairColor, hairStyle, bootColor, boot: bootModel.id, source: options.appearanceSource, ...Object.fromEntries(['height','weight','body','face','beard','moustache','brows','socks','gloves','gloveModel','wristband','wristbandSide','celebration'].map(k=>[k,options[k]])) };
+  root.userData.appearance = { skinTone, hairColor, hairStyle, bootColor, boot: bootModel.id, source: options.appearanceSource, ...Object.fromEntries(['height','weight','body','face','beard','moustache','brows','socks','gloves','gloveModel','wristband','wristbandSide','celebration','tattoo','faceMask'].map(k=>[k,options[k]])) };
   const ownedTextures = [];
   const shadowMeshes = [];
   const materials = [];
@@ -584,10 +584,15 @@ export function createGltfPlayer(options = {}) {
     // de camisa o material "top" ficava branco nos dois lados da prévia.
     if (materialList(object).some(m => m.name === 'Micah | top') && (options.crest || options.name || options.simplified)) object.geometry = shirtGeometry(object);
     const list = materialList(object).map(material => {
-      // Pontas descoloridas pertencem apenas ao corte de referência moicano;
-      // o alias antigo de Neymar agora usa o Ragnarok branco.
-      const hairTip = renderHair==='lab-reference-mohawk'
-        ? (options.hairTip || '#c9a86a') : null;
+      // Cada corte de referência tem sua própria intensidade de luz nas pontas;
+      // a raiz continua obedecendo à cor escolhida pelo jogador.
+      const referenceTips={
+        'lab-reference-mohawk':'#c9a86a',
+        'lab-ronaldo-2018':'#d7b56d',
+        'lab-messi-2018':'#b98a52',
+        'lab-neymar-ragnarok-2018':'#eadb9a'
+      };
+      const hairTip=referenceTips[renderHair]?(options.hairTip||referenceTips[renderHair]):null;
       const clone = object.name==='short01'?(renderHair.startsWith('lab-')?labHairMaterial(hairColor,hairTip):classicHairMaterial(hairStyle==='lab-shaved'?'bald':hairStyle.startsWith('lab-')?hairStyle.slice(4):hairStyle,hairColor,skinTone)):material.clone();
       const name = String(material.name || '');
       // Recolour only the existing cloth materials. Never tint skin/face/hair.

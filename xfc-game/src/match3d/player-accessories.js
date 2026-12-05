@@ -45,6 +45,45 @@ function tattooMap(kind){
  return tex;
 }
 
+function addProtectiveFaceMask(head,kind,materials,ownedGeometries){
+ // Casco anatômico plano-convexo: contorno acompanha testa/maçãs/queixo e os
+ // olhos e a boca são aberturas reais, não círculos pintados numa esfera.
+ const shell=new T.Shape();
+ shell.moveTo(0,.071);shell.bezierCurveTo(-.050,.071,-.073,.052,-.074,.020);
+ shell.bezierCurveTo(-.074,-.008,-.061,-.031,-.046,-.041);
+ shell.bezierCurveTo(-.038,-.061,-.022,-.071,0,-.076);
+ shell.bezierCurveTo(.022,-.071,.038,-.061,.046,-.041);
+ shell.bezierCurveTo(.061,-.031,.074,-.008,.074,.020);
+ shell.bezierCurveTo(.073,.052,.050,.071,0,.071);
+ for(const x of [-.036,.036]){const eye=new T.Path();eye.absellipse(x,.023,.025,.012,0,Math.PI*2,false);shell.holes.push(eye);}
+ const mouth=new T.Path();mouth.absellipse(0,-.038,.020,.010,0,Math.PI*2,false);shell.holes.push(mouth);
+ const g=new T.ExtrudeGeometry(shell,{depth:.005,bevelEnabled:true,bevelSegments:1,bevelSize:.0015,bevelThickness:.0015,curveSegments:12});
+ const colors={white:0xf4f4f0,team:0x1c4fd8,france:0x153f8f,brazil:0x138447,nike:0x111214,black:0x161719};
+ const material=new T.MeshStandardMaterial({color:colors[kind]||colors.black,roughness:.72,metalness:.06,side:T.DoubleSide});
+ const group=new T.Group();group.name='xfc-career-facemask';
+ const plate=new T.Mesh(g,material);plate.name='xfc-career-facemask-shell';group.add(plate);
+ materials.push(material);ownedGeometries.push(g);
+ const detail=(geometry,color,name,z=.007)=>{const m=new T.MeshStandardMaterial({color,roughness:.7,metalness:.03,side:T.DoubleSide}),mesh=new T.Mesh(geometry,m);mesh.name=name;mesh.position.z=z;group.add(mesh);materials.push(m);ownedGeometries.push(geometry);return mesh;};
+ if(kind==='france'){
+  // Tricolor vertical sobre a ponte/testa, como a máscara francesa de treino.
+  for(const [x,color] of [[-.008,0x174a96],[0,0xf4f4ef],[.008,0xd92734]]){const bar=detail(new T.BoxGeometry(.008,.047,.0018),color,'xfc-mask-france-stripe');bar.position.set(x,.045,.007);}
+ }else if(kind==='brazil'){
+  const brow=detail(new T.BoxGeometry(.092,.008,.0018),0xf2d232,'xfc-mask-brazil-band');brow.position.set(0,.052,.007);
+  const badge=detail(new T.CircleGeometry(.010,16),0x214eae,'xfc-mask-brazil-badge',.0082);badge.position.set(0,.052,.0082);
+ }else if(kind==='nike'){
+  // Swoosh em relevo: lâmina curva ascendente, branca sobre casco preto.
+  const swoosh=new T.Shape();swoosh.moveTo(-.030,-.050);swoosh.quadraticCurveTo(-.010,-.059,.030,-.025);swoosh.quadraticCurveTo(.006,-.040,-.018,-.043);swoosh.quadraticCurveTo(-.025,-.044,-.030,-.050);
+  detail(new T.ShapeGeometry(swoosh,8),0xf5f5f1,'xfc-mask-nike-mark',.008);
+ }
+ // Duas tiras laterais abraçam a cabeça e deixam o casco legível de perfil.
+ const strapMaterial=new T.MeshStandardMaterial({color:kind==='white'?0xd8d8d4:0x17181a,roughness:.92});materials.push(strapMaterial);
+ for(const y of [.045,-.018])for(const side of [-1,1]){
+  const curve=new T.CatmullRomCurve3([new T.Vector3(side*.070,y,.001),new T.Vector3(side*.088,y-.004,-.030),new T.Vector3(side*.060,y-.008,-.105),new T.Vector3(0,y-.010,-.128)]);
+  const strapG=new T.TubeGeometry(curve,10,.0032,5,false),strap=new T.Mesh(strapG,strapMaterial);strap.name='xfc-career-facemask-strap';group.add(strap);ownedGeometries.push(strapG);
+ }
+ group.position.set(0,-.014,.078);head.add(group);
+}
+
 export function addPlayerAccessories(model,options,materials,ownedGeometries){
  let body;model.traverse(o=>{
   if(!o.isSkinnedMesh)return;
@@ -123,17 +162,5 @@ export function addPlayerAccessories(model,options,materials,ownedGeometries){
   }
  }
  const mask=options.faceMask&&options.faceMask!=='none'?options.faceMask:null;
- if(mask){
-  const head=body.skeleton.bones.find(b=>/Head$/.test(b.name));
-  if(head){
-   const g=new T.SphereGeometry(1,12,10);
-   const color=mask==='white'?0xf4f4f0:mask==='team'?0x1c4fd8:0x161719;
-   const material=new T.MeshStandardMaterial({color,roughness:0.78,metalness:0.05});
-   const mesh=new T.Mesh(g,material);
-   mesh.name='xfc-career-facemask';
-   mesh.scale.set(0.062,0.048,0.07);
-   mesh.position.set(0,-0.02,0.07);
-   head.add(mesh);materials.push(material);ownedGeometries.push(g);
-  }
- }
+ if(mask){const head=body.skeleton.bones.find(b=>/Head$/.test(b.name));if(head)addProtectiveFaceMask(head,mask,materials,ownedGeometries);}
 }
