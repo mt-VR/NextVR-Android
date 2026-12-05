@@ -1,0 +1,3 @@
+Debug APK built by Android CI run 47547328252 from commit 8903ec9d9241dc543ecc09730c7bb07bfcf10aac
+size: 97551324 bytes
+md5: 62a6c52fe1127f619303c0a0a133d9b6
