@@ -1,0 +1,42 @@
+name: Publish League-Soccer APK
+
+on:
+  push:
+    branches: [ "arena/d7ff85fc-nextvr-android" ]
+    paths: [ ".github/workflows/publish-league-soccer-apk.yml" ]
+
+permissions:
+  actions: read
+  contents: write
+
+jobs:
+  publish:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Download the already-built APK artifact
+        env:
+          GH_TOKEN: ${{ github.token }}
+          REPOSITORY: ${{ github.repository }}
+        run: |
+          set -euo pipefail
+          mkdir -p /tmp/xfc-artifact
+          gh api "repos/$REPOSITORY/actions/artifacts/15908274689/zip" > /tmp/xfc-artifact.zip
+          unzip -q /tmp/xfc-artifact.zip -d /tmp/xfc-artifact
+          APK=$(find /tmp/xfc-artifact -type f -name '*.apk' -print -quit)
+          test -n "$APK"
+          cp "$APK" /tmp/xfc-league-soccer.apk
+          ls -lh /tmp/xfc-league-soccer.apk
+
+      - name: Publish direct APK download
+        env:
+          GH_TOKEN: ${{ github.token }}
+          REPOSITORY: ${{ github.repository }}
+        run: |
+          set -euo pipefail
+          TAG=xfc-league-soccer-preview
+          NOTES='XFC 27 com jogadores e animações League-Soccer. APK gerado pelo run 47462004938 a partir do commit 6e5854c1e817f1a481f7a180bab9f2dee4e50bd0.'
+          if gh release view "$TAG" --repo "$REPOSITORY" >/dev/null 2>&1; then
+            gh release upload "$TAG" /tmp/xfc-league-soccer.apk --clobber --repo "$REPOSITORY"
+          else
+            gh release create "$TAG" /tmp/xfc-league-soccer.apk --title 'XFC 27 — League-Soccer preview' --notes "$NOTES" --target 6e5854c1e817f1a481f7a180bab9f2dee4e50bd0 --prerelease --repo "$REPOSITORY"
+          fi
