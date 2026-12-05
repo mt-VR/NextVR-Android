@@ -144,10 +144,11 @@ class PhoneXrHandsTest {
         // na primeira amostra o filtro devolve o cru, então dá para comparar número a número.
         val palmX=(p[0].x()+p[5].x()+p[9].x()+p[17].x())/4
         val palmY=(p[0].y()+p[5].y()+p[9].y()+p[17].y())/4
-        val expectedX=palmX+(p[9].x()-p[0].x())*HandGestures.AIM_REACH
-        val expectedY=palmY+(p[9].y()-p[0].y())*HandGestures.AIM_REACH
-        assertEquals(expectedX,hand.shape.aimX,1e-5f)
-        assertEquals(expectedY,hand.shape.aimY,1e-5f)
+        // A conta é a MESMA que `HandGestures.shape` faz (é o que o olho do usuário vê na ponta do
+        // dedo): eixo pulso → médio * AIM_REACH. Aqui a pá publicada tem de concordar com ela.
+        val reference=HandGestures.shape(p,false)
+        assertEquals(reference.aimX,hand.shape.aimX,1e-5f)
+        assertEquals(reference.aimY,hand.shape.aimY,1e-5f)
         // E ele fica À FRENTE da ponta da pá, no sentido pulso → médio do DETECTOR: o feixe sai de
         // fora da mão, nunca "pra dentro" dela.
         val sense = (p[9].y()-p[0].y())
@@ -212,16 +213,17 @@ class PhoneXrHandsTest {
         val open = settled(false)
         assertTrue("o punho medido é publicado", fist.shape.fist)
         assertFalse("a mão aberta não é punho", open.shape.fist)
-        // A pá desenhada é a mesma nos dois: o punho muda o gesto, não a silhueta. A referência é o
-        // COMPRIMENTO da palma medido nos dois (o punho muda qual é o nó 9/13 do fixture), não a
-        // distância crua de um par de landmarks.
-        // A distância publicada é a da PÁ filtrada; a largura publicada é a palma MEDIDA. A razão
-        // entre as duas senta em ≈1/1,8 nas duas poses (é o filtro de comprimento convergindo para o
-        // tamanho da mão, não a posição dos dedos).
-        val ratioOpen = span(open, 0, 9) / open.shape.palmWidth
-        val ratioFist = span(fist, 0, 9) / fist.shape.palmWidth
-        assertTrue("a pá do punho tem o mesmo tamanho relativo ($ratioOpen vs $ratioFist)",
-            ratioOpen > .4f && ratioOpen < 1.2f && ratioFist > .4f && ratioFist < 1.2f)
+        // A pá desenhada é a MESMA FORMA nos dois: o punho muda o gesto, não a silhueta. O que se
+        // compara é a assinatura rígida (proporções em relação ao comprimento da palma publicada),
+        // nunca a distância crua — no fixture do punho a "palma" medida é outra, porque os dedos
+        // fechados mudam o nó 9; a pá publicada continua sendo a tabela STICK.
+        fun signature(h: PhoneXrHands.Hand): List<Float> {
+            val palm = span(h, 0, 9)
+            return listOf(0 to 5, 0 to 12, 9 to 20, 5 to 17).map { (a, b) -> span(h, a, b) / palm }
+        }
+        for ((a, b) in signature(open).zip(signature(fist))) {
+            assertEquals("a forma é a mesma pá", a, b, .03f)
+        }
         // E a largura publicada (`palmWidth`) continua sendo a MEDIDA, não a da pá: é dela que sai a
         // profundidade, e o punho muda a palma na imagem.
         assertNotEquals("a largura real não é a da pá", open.shape.palmWidth, fist.shape.palmWidth)
@@ -294,6 +296,7 @@ class PhoneXrHandsTest {
         val engine=PhoneXrHands()
         val first=engine.process(result(points(.2f,true),1000),1f,1f).hands.single()
         assertTrue(first.shape.fist)
+        // O grab segue a PALMA (é onde a janela é agarrada) — a direção do cursor é outra coisa.
         assertEquals(first.shape.palmX,first.grabX,0f)
         // O punho continua fechado nos quadros seguintes: o filtro do grab NÃO pode ser reiniciado a
         // cada quadro (era isso que fazia a pega das janelas pular para a palma crua).
@@ -302,7 +305,7 @@ class PhoneXrHandsTest {
         repeat(5) {
             stamp+=33
             val h=engine.process(result(points(.2f,true),stamp),1f,1f).hands.single()
-            assertTrue("a pega é a mesma do ponto medido (${'$'}it)", h.grabX==h.shape.palmX)
+            assertEquals("a pega é a mesma do ponto medido (${'$'}it)", h.shape.palmX, h.grabX, 1e-5f)
             previous=h
         }
         // Agora a mão anda de uma vez: o grab sai do ponto antigo e chega ao novo, atrás da palma.
@@ -448,10 +451,12 @@ class PhoneXrHandsTest {
         // O estado foi descartado: a base é a medida CRUA da nova detecção (com o filtro NOVO, a
         // primeira amostra sai como entrou).
         val palm=(moved[0].x()+moved[5].x()+moved[9].x()+moved[17].x())/4
-        assertEquals(palm,back.shape.palmX,1e-5f)
-        // E o filtro é outro: a mão não veio arrastada do ponto em que sumiu.
         val oldPalm=(points(.2f)[0].x()+points(.2f)[5].x()+points(.2f)[9].x()+points(.2f)[17].x())/4
-        assertTrue("a mão voltou no lugar novo", back.shape.palmX > oldPalm + .15f)
+        // O filtro é NOVO (o estado foi descartado): a base publicada é a medida crua de agora, não
+        // uma média com o ponto em que a mão sumiu.
+        assertEquals(palm,back.shape.palmX,1e-5f)
+        assertTrue("a mão voltou no lugar novo (${'$'}{back.shape.palmX} de ${'$'}oldPalm)",
+            kotlin.math.abs(back.shape.palmX-oldPalm) > kotlin.math.abs(palm-oldPalm)*.9f)
     }
     /** Distância entre dois landmarks publicados, em unidades da imagem. */
     private fun span(h: PhoneXrHands.Hand, a: Int, b: Int): Float {

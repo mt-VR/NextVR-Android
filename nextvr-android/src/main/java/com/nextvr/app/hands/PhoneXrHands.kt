@@ -508,10 +508,10 @@ class PhoneXrHands {
             val palmX = (raw[0].x() + raw[5].x() + raw[9].x() + raw[17].x()) * .25f
             val palmY = (raw[0].y() + raw[5].y() + raw[9].y() + raw[17].y()) * .25f
             var rawLen = kotlin.math.hypot(raw[9].x() - raw[0].x(), raw[9].y() - raw[0].y())
-            // Comprimento utilizável: nunca abaixo de [MIN_PALM]. Uma mão que o detector colapsou num
-            // ponto não pode SUMIR ("quase não sai da mão") nem publicar uma pá de largura zero: ela
-            // vira um leque do tamanho mínimo, com a direção que houver — e a pinça, que só olha o
-            // detector, continua correta.
+            // Comprimento utilizável: a palma MEDIDA, com um piso absoluto só para a detecção que o
+            // detector colapsou num ponto (abaixo de [MIN_PALM]). Esse caso não pode SUMIR ("quase não
+            // sai da mão") nem publicar uma pá de largura zero: vira um leque do tamanho mínimo, com a
+            // direção que houver — e a pinça, que só olha o detector, continua correta.
             rawLen = rawLen.coerceAtLeast(MIN_PALM * .5f)
             // Eixo do pulso à base do dedo médio; se ele degenerar, a normal da linha dos nós serve.
             var rawAx = (raw[9].x() - raw[0].x()) / rawLen
