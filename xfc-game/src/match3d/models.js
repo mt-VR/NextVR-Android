@@ -253,21 +253,112 @@ function applyLeagueSoccerKit(model, colors) {
   const socks = new THREE.Color(colors.socks || colors.primary);
   model.traverse(mesh => {
     if (!mesh.isMesh) return;
+    const part = String(mesh.name).toLowerCase();
     for (const material of materialList(mesh)) {
-      const part = String(mesh.name).toLowerCase();
       if (colors.isKeeper && part.endsWith('-hand')) {
         material.map = null;
         material.color.set('#f4f4ec');
         material.roughness = .9;
         material.needsUpdate = true;
       }
-      if (material.name !== 'league-kit') continue;
-      material.color.copy(part.includes('trunks') ? shorts : part.includes('sock') ? socks : primary);
+      // O ASE separa mangas/calção/meião, mas chama o torso simplesmente de
+      // `trunk` e o export original o marcava como pele. Trate-o como camisa:
+      // isso fecha o uniforme no peito em vez de deixar o atleta sem camisa.
+      const torso = part === 'middle-trunk';
+      if (material.name !== 'league-kit' && !torso) continue;
+      // kit_template.png é uma grade verde de depuração do League-Soccer.
+      // Nunca deve multiplicar as cores reais do clube no jogo.
+      material.map = null;
+      material.color.copy(torso || part.includes('shirt')
+        ? primary : part.includes('trunks') ? shorts : part.includes('sock') ? socks : primary);
       material.roughness = .86;
       material.metalness = 0;
       material.needsUpdate = true;
     }
   });
+}
+
+/** Ajusta o cabelo original do League-Soccer sem trocar cabeça ou esqueleto. */
+function applyLeagueSoccerHair(model, style = 'short', color = '#251a12') {
+  const normalized = String(style || 'short').replace(/^lab-/, '');
+  const aliases = { 'low-fade': 'side', shaved: 'bald', ragnarok: 'neymar', 'reference-mohawk': 'mohawk' };
+  const selected = aliases[normalized] || normalized;
+  const profiles = {
+    short:  { scale:[1,1,1], position:[0,0,0], rotation:0 },
+    curly:  { scale:[1.10,1.12,1.08], position:[0,.008,0], rotation:0 },
+    afro:   { scale:[1.26,1.30,1.22], position:[0,.018,0], rotation:0 },
+    mohawk: { scale:[.48,1.28,.92], position:[0,.018,0], rotation:0 },
+    neymar: { scale:[.88,1.22,1.02], position:[.018,.014,0], rotation:-.10 },
+    side:   { scale:[1.02,.92,1], position:[.018,-.006,0], rotation:-.08 },
+    bob:    { scale:[1.12,1.17,1.12], position:[0,-.018,-.005], rotation:0 }
+  };
+  model.traverse(mesh => {
+    if (!mesh.isMesh || mesh.name !== 'neck-hair') return;
+    mesh.visible = selected !== 'bald';
+    const profile = profiles[selected] || profiles.short;
+    mesh.scale.set(...profile.scale);
+    mesh.position.set(...profile.position);
+    mesh.rotation.z = profile.rotation;
+    for (const material of materialList(mesh)) {
+      material.map = null;
+      material.color.set(color);
+      material.roughness = selected === 'curly' || selected === 'afro' ? 1 : .9;
+      material.metalness = 0;
+      material.needsUpdate = true;
+    }
+    mesh.userData.hairStyle = selected;
+  });
+}
+
+function addLeagueSoccerKitDetails(bones, options, materials, geometries, textures) {
+  const torso = bones.spine2 || bones.spine;
+  if (!torso || typeof document === 'undefined') return;
+  const canvas = document.createElement('canvas');
+  canvas.width = 256; canvas.height = 256;
+  const context = canvas.getContext('2d');
+  context.clearRect(0, 0, 256, 256);
+  context.fillStyle = '#ffffff';
+  context.strokeStyle = '#10151c';
+  context.lineWidth = 10;
+  context.textAlign = 'center';
+  context.textBaseline = 'middle';
+  context.font = '900 150px Arial, sans-serif';
+  const number = String(options.number ?? 10);
+  context.strokeText(number, 128, 143);
+  context.fillText(number, 128, 143);
+  const surname = String(options.name || '').trim().split(/\s+/).at(-1)?.slice(0, 13).toUpperCase();
+  if (surname) {
+    context.font = '700 30px Arial, sans-serif';
+    context.lineWidth = 5;
+    context.strokeText(surname, 128, 34);
+    context.fillText(surname, 128, 34);
+  }
+  const numberMap = new THREE.CanvasTexture(canvas);
+  numberMap.colorSpace = THREE.SRGBColorSpace;
+  textures.push(numberMap);
+  const numberMaterial = new THREE.MeshBasicMaterial({ map:numberMap, transparent:true, side:THREE.DoubleSide, depthWrite:false, polygonOffset:true, polygonOffsetFactor:-2 });
+  const numberGeometry = new THREE.PlaneGeometry(.18, .20);
+  const back = new THREE.Mesh(numberGeometry, numberMaterial);
+  back.name = 'xfc-league-kit-back-number';
+  back.position.set(0, .29, .135);
+  back.rotation.y = Math.PI;
+  back.renderOrder = 2;
+  torso.add(back);
+  materials.push(numberMaterial); geometries.push(numberGeometry);
+
+  if (options.crest) {
+    const crestMap = new THREE.TextureLoader().load(options.crest);
+    crestMap.colorSpace = THREE.SRGBColorSpace;
+    textures.push(crestMap);
+    const crestMaterial = new THREE.MeshBasicMaterial({ map:crestMap, transparent:true, side:THREE.DoubleSide, depthWrite:false, polygonOffset:true, polygonOffsetFactor:-2 });
+    const crestGeometry = new THREE.PlaneGeometry(.065, .075);
+    const crest = new THREE.Mesh(crestGeometry, crestMaterial);
+    crest.name = 'xfc-league-kit-crest';
+    crest.position.set(.055, .315, -.137);
+    crest.renderOrder = 2;
+    torso.add(crest);
+    materials.push(crestMaterial); geometries.push(crestGeometry);
+  }
 }
 
 function addLeagueSoccerAccessories(root, bones, options, materials, geometries) {
@@ -523,7 +614,9 @@ export function createGltfPlayer(options = {}) {
       socks: kit.socks || `#${primary.getHexString()}`,
       isKeeper
     });
+    applyLeagueSoccerHair(model, hairStyle, hairColor);
     root.userData.teamKitApplied = true;
+    root.userData.hairStyleApplied = hairStyle;
     root.userData.sourceProject = 'League-Soccer';
   } else if (playerPack.id === 'openpitchbox') {
     applyOpenPitchboxKit(model, {
@@ -616,6 +709,7 @@ export function createGltfPlayer(options = {}) {
   addPlayerAccessories(model,{...options,isKeeper},materials,gloveGeometries);
   if (playerPack.id === 'league-soccer') {
     addLeagueSoccerAccessories(root, bones, options, materials, gloveGeometries);
+    addLeagueSoccerKitDetails(bones, { ...options, number }, materials, gloveGeometries, ownedTextures);
   }
   const mixer = new THREE.AnimationMixer(model);
   mixer.timeScale = 1;
@@ -670,7 +764,13 @@ export function createGltfPlayer(options = {}) {
     bone.quaternion.slerp(gQuat,Math.min(1,weight*gesture.weight));
   }
 
+  const NATIVE_LEAGUE_GESTURES = playerPack.id === 'league-soccer' ? {
+    kick: 'shot', pass: 'pass', volley: 'shot', header: 'header',
+    celebrate: 'celebrate', dive: 'dive', tackle: 'slide', fall: 'fall',
+    'throw-in': 'throwIn', catch: 'catch', miss: 'miss'
+  } : null;
   const GESTURES = {
+    pass: 0.42,
     kick: 0.46,
     receive:.46,
     volley:.6,
@@ -698,16 +798,24 @@ export function createGltfPlayer(options = {}) {
 
   function startGesture(name, duration, opts = {}) {
     if (!GESTURES[name]) return null;
-    if (gesture.clip && gesture.name) fadeAction(gesture.name, 0, { fade: 0.08, mask: 'full' });
+    if (gesture.clip && gesture.clipName) fadeAction(gesture.clipName, 0, { fade: 0.08, mask: 'full' });
     gesture.name = name;
     gesture.maskName = opts.mask || 'full';
     gesture.mask = mixamoMask(gesture.maskName);
     gesture.weight = Math.max(0, Math.min(1, opts.weight ?? 1));
     gesture.time = 0;
-    // Clip Mixamo neste rig torce braço/perna (repouso diferente). Gestos
-    // continuam nos ossos. Os clipes ficam no GLB para retarget futuro.
-    gesture.clip = false;
     gesture.duration = Number.isFinite(duration) ? duration : GESTURES[name];
+    const nativeClip = NATIVE_LEAGUE_GESTURES?.[name];
+    // Nesse rig nunca aplique as rotações procedurais Mixamo: quando não há
+    // um .anim equivalente, mantenha a locomoção/idle nativa sem torcer membros.
+    gesture.clip = Boolean(NATIVE_LEAGUE_GESTURES);
+    gesture.clipName = nativeClip && playerPack.clips.has(nativeClip) ? nativeClip : null;
+    if (gesture.clipName) {
+      const action = fadeAction(gesture.clipName, gesture.weight, { once: true, fade: 0.08, mask: 'full' });
+      // Respeita o tempo real do .anim; a chamada do gameplay continua podendo
+      // encurtar apenas a janela de controle sem deformar a pose.
+      if (action) gesture.duration = Math.max(gesture.duration, action.getClip().duration);
+    }
     return name;
   }
 
@@ -730,9 +838,10 @@ export function createGltfPlayer(options = {}) {
     if (!gesture.name) return;
     gesture.time += step;
     if (gesture.time >= gesture.duration) {
-      if (gesture.clip) fadeAction(gesture.name, 0, { fade: 0.12, mask: 'full' });
+      if (gesture.clip && gesture.clipName) fadeAction(gesture.clipName, 0, { fade: 0.12, mask: 'full' });
       gesture.name = null;
       gesture.clip = false;
+      gesture.clipName = null;
       return;
     }
     applyingGesture = true;
@@ -1084,7 +1193,7 @@ export function createGltfPlayer(options = {}) {
     }
     const blend=1-Math.exp(-dt*12);
     const targets={idle,jog,run};
-    const lowPose=['dive','tackle','fall','miss','catch','throw-in'].includes(gesture.name) && gesture.maskName==='full';
+    const lowPose=(Boolean(gesture.clipName) || ['dive','tackle','fall','miss','catch','throw-in'].includes(gesture.name)) && gesture.maskName==='full';
     const locomotionGain=lowPose?1-gestureEnvelope()*gesture.weight:1;
     // Fase compartilhada evita pernas opostas ao misturar trote e corrida.
     const cycle=runningCycle(state.locomotionWeights.run,model.scale.y,number);
@@ -1147,6 +1256,7 @@ export function createGltfPlayer(options = {}) {
       return;
     }
     setMouthOpen(anthemMouth(anthem.elapsed, anthem.seed) * anthem.intensity);
+    if (nativeLocomotion) return;
     const sway = anthemSway(anthem.elapsed, anthem.seed);
     if (bones.spine2) {
       bones.spine2.rotation.z += sway.side * 0.5 * anthem.intensity;
@@ -1189,11 +1299,11 @@ export function createGltfPlayer(options = {}) {
       gesture.kind=type;
       const result=startGesture(type==='volley'?'volley':'kick');
       // A física solta a bola no comando: o contato visual começa aqui também.
-      if(type!=='volley')gesture.time=gesture.duration*.32;
+      if(type!=='volley' && !NATIVE_LEAGUE_GESTURES)gesture.time=gesture.duration*.32;
       return result;
     },
     pass(kind = 'pass') {
-      return api.kick(kind);
+      return NATIVE_LEAGUE_GESTURES ? startGesture('pass', kind === 'cross' ? .58 : .42) : api.kick(kind);
     },
     header(duration = 0.4) {
       return startGesture('header', duration);
@@ -1348,6 +1458,10 @@ export function createGltfPlayer(options = {}) {
         bones.head.rotation.x=-.02*running;
         bones.spine2.rotation.x=0;
       }
+      // As camadas abaixo foram desenhadas nos eixos Mixamo. O League-Soccer
+      // já traz balanço, respiração e condução nos próprios .anim; somar essas
+      // rotações era o que jogava braços para trás e entortava os joelhos.
+      if (!nativeLocomotion) {
       addBoneRotation(bones.spine2, 0, 0, Number(movement.lean) || 0, 1);
       if(gaitWeight>.5&&!gesture.name){
         root.updateMatrixWorld(true);
@@ -1415,6 +1529,7 @@ export function createGltfPlayer(options = {}) {
           addBoneRotation(bones.rightUpLeg,.02*Math.max(0,-sway),0,0,still);
           bones.hips.position.y+=.004*idleBreath*still;
         }
+      }
       }
       applyGesture(step);
       if (['dive', 'tackle', 'fall'].includes(gesture.name)) {

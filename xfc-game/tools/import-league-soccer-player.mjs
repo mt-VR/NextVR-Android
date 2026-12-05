@@ -151,9 +151,25 @@ async function attachAse(node, filename) {
 for (const [name, spec] of Object.entries(specs)) if (spec.file) await attachAse(nodes.get(name), spec.file);
 
 const clips = {
-  idle:'movement/idle/000_idlelevel1.anim', jog:'ballcontrol/walk/000.anim', run:'ballcontrol/sprint/000.anim',
-  celebrate:'celebration/happy_normal/000.anim', jump:'interfere/idle/000_header_jump.anim',
-  slide:'sliding/sprint/000.anim', fall:'trip/trip_t3/sprint/000.anim', recover:'trip/trip_t1/idle/000_protectback.anim'
+  // Locomoção nativa. O XFC controla a posição no campo, mas as articulações,
+  // apoios e contrabalanço vêm integralmente dos .anim do League-Soccer.
+  idle: 'movement/idle/000_idlelevel1.anim',
+  jog: 'ballcontrol/walk/000.anim',
+  run: 'ballcontrol/sprint/000.anim',
+  // Ações de futebol escolhidas por intenção, em vez de reaproveitar rotações
+  // Mixamo/procedurais incompatíveis com os eixos deste esqueleto segmentado.
+  pass: 'pass/walk/000_short.anim',
+  shot: 'shot/walk/010_short.anim',
+  header: 'pass/idle/nonbase/000_header.anim',
+  throwIn: 'pass/idle/special/000_throw.anim',
+  catch: 'deflect/idle/000_high_holdball.anim',
+  dive: 'deflect/sprint/000_ground_holdball.anim',
+  celebrate: 'celebration/happy_normal/000.anim',
+  miss: 'celebration/sad_normal/000.anim',
+  jump: 'interfere/idle/000_header_jump.anim',
+  slide: 'sliding/sprint/000.anim',
+  fall: 'trip/trip_t3/sprint/000.anim',
+  recover: 'movement_special/idle/special/000_stand_up_from_back.anim'
 };
 for (const [alias, relative] of Object.entries(clips)) {
   const text = await readFile(path.join(dataRoot, 'media/animations', relative), 'utf8');

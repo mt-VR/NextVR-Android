@@ -863,7 +863,7 @@ export function playScreen(ctx, params = {}) {
         el('div', { class: 'entrance__steps' }, ...entranceSteps),
         entranceCaption,
         el('button', {
-          class: 'entrance__skip',
+          class: 'entrance__skip showcase__enter',
           type: 'button',
           text: 'Skip',
           'aria-label': 'Pular cerimônia',
@@ -1300,10 +1300,13 @@ export function playScreen(ctx, params = {}) {
           if (unmounted) return;
           try {
             buildMatch();
-            overlay.replaceChildren(prematchShowcase());
+            // O carregamento já escolheu estádio, uniforme e condições. Não
+            // interponha outra tela de foto/"toque para entrar": vá direto à
+            // entrada em campo e, dela, ao apito inicial.
+            overlay.replaceChildren();
             hud?.node.classList.remove('is-visible');
             timer = setInterval(frame, 120);
-            if(onlineRole==='guest')startMatch();
+            startMatch();
           } catch (error) {
             console.error('XFC: não foi possível preparar a partida 3D', error);
             overlay.replaceChildren(el('div', { class: 'play__loading play__loading--error' },

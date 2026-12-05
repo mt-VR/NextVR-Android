@@ -91,7 +91,8 @@ test('HUD, controles, gameplay e menus preservados; ligação de aquecimento iso
   // Reconstrução da movimentação: intenção direta, aceleração, frenagem e curva com inércia.
   // Modelo enviado: somente Low Poly em campo, inclusive nos goleiros.
   // Integração solicitada: modelo/animações League-Soccer em todos os atletas.
-  "src/match3d/match.js": "fa7fd37102ab8e473b6acf5c66bc2844e97b485a40c9719392f36befdfb2cc4f",
+  // A decisão disciplinar mantém atletas em pé; somente o árbitro dá bronca/cartão.
+  "src/match3d/match.js": "3be56f1d3af655a51630b3389ede06108312c538bced5b096713c679a8ec5417",
   "src/screens/career-reference.js": "1583463367c4d7110e059b61ec7adc44457c86493bf3470e22e8d3b78e5bff37",
   "styles/career-reference.css": "ff684a5e88fb8bfd185dd509fc65d6d0a47ae7adf58c5293dbcb9121a0f71c3b",
   // v0.5.57: tela de resultado no estilo EA FC (CASA/FORA, placar, overlay).

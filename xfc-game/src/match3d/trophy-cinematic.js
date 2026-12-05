@@ -155,7 +155,7 @@ export async function createTrophyCinematic(canvas,event,{reducedMotion=false,qu
   const clubKit=event.kit||{primary:palette.primary||'#f2c94c',secondary:'#1a1a1a',shorts:'#1a1a1a',socks:'#1a1a1a'};
   const makeActor=(index,look)=>{
     try{
-      const actor=createGltfPlayer({...look,simplified:true,graphics:{jerseySize:256}});
+      const actor=createGltfPlayer({...look,modelVariant:'league-soccer',simplified:true,graphics:{jerseySize:256}});
       if(!actor)return null;
       // Fileira atrás da taça (z negativo) e de frente para a câmera: antes o
       // círculo punha os atletas de costas e tapava a taça.

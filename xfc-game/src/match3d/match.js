@@ -1212,11 +1212,11 @@ export function createMatch(options = {}) {
       card,
       shown: false
     };
-    // Vítima de falta fica caída de verdade no gramado e, nas entradas mais
-    // duras, leva a mão ao rosto. O tempo cresce com a gravidade.
-    victim.model.react?.('down', 2.1 + severity * 1.9, { handOnFace: severity >= 0.6 });
-    if (!offender.slideTackle) offender.model.react?.('protest', 0.9);
-    startConfrontation(offender, victim, severity);
+    // Na decisão disciplinar os atletas permanecem em pé. A encenação pertence
+    // ao árbitro (bronca ou cartão); não reaplique queda/protesto/confronto por
+    // cima do rig League-Soccer depois que o lance já terminou.
+    victim.vx = 0; victim.vz = 0;
+    offender.vx = 0; offender.vz = 0;
 
     emit({
       type: 'foul',
@@ -2213,7 +2213,8 @@ export function createMatch(options = {}) {
       location: info.at,
       advantage: true
     });
-    info.victim.model.react?.('down', 1.4);
+    info.victim.vx = 0;
+    info.victim.vz = 0;
   }
 
   /** Apito visível do árbitro (braço para cima) nas paralisações. */

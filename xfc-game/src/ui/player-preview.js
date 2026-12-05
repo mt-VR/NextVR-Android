@@ -37,7 +37,7 @@ async function show(entries){
    // fosse "HOME"; o número faltava porque não era passado adiante.
    // O `number` alimenta o número nas costas; sem ele a camisa saía sem
    // número e o `name` do atleta virava um rótulo solto no peito.
-   const model=createGltfPlayer({kit:{...kit,...colors,accent:colors.trim||'#fff',shorts:kit.shorts||colors.primary,socks:kit.socks||colors.primary},
+   const model=createGltfPlayer({modelVariant:'league-soccer',kit:{...kit,...colors,accent:colors.trim||'#fff',shorts:kit.shorts||colors.primary,socks:kit.socks||colors.primary},
     ...look,isKeeper:(player.pos||player.position)==='GK',name:player.name,number:player.number ?? 10,
     crest:team.crest,sponsor:kit.sponsor||team.sponsor||'',brand:kit.brand||'',simplified:true});
    model.root.position.x=entries.length===1?0:(i===0?-2.05:2.05);model.root.rotation.y=entries.length===1?angle:(i===0?.2:-.2);

@@ -3,40 +3,43 @@ name: Publish League-Soccer APK
 on:
   push:
     branches: [ "arena/d7ff85fc-nextvr-android" ]
-    paths: [ ".github/workflows/publish-league-soccer-apk.yml" ]
 
 permissions:
-  actions: read
   contents: write
 
 jobs:
   publish:
     runs-on: ubuntu-latest
+    timeout-minutes: 20
     steps:
-      - name: Download the already-built APK artifact
-        env:
-          GH_TOKEN: ${{ github.token }}
-          REPOSITORY: ${{ github.repository }}
-        run: |
-          set -euo pipefail
-          mkdir -p /tmp/xfc-artifact
-          gh api "repos/$REPOSITORY/actions/artifacts/15908274689/zip" > /tmp/xfc-artifact.zip
-          unzip -q /tmp/xfc-artifact.zip -d /tmp/xfc-artifact
-          APK=$(find /tmp/xfc-artifact -type f -name '*.apk' -print -quit)
-          test -n "$APK"
-          cp "$APK" /tmp/xfc-league-soccer.apk
-          ls -lh /tmp/xfc-league-soccer.apk
+      - uses: actions/checkout@v7
 
-      - name: Publish direct APK download
+      - uses: actions/setup-java@v6
+        with:
+          distribution: temurin
+          java-version: '21'
+
+      - uses: gradle/actions/setup-gradle@v6
+
+      - name: Build the current XFC APK
+        run: ./gradlew -p xfc-game/android assembleRelease --no-daemon
+
+      - name: Validate and publish direct APK download
         env:
           GH_TOKEN: ${{ github.token }}
           REPOSITORY: ${{ github.repository }}
         run: |
           set -euo pipefail
+          APK=$(find xfc-game/android/app/build/outputs/apk -type f -name '*.apk' -print -quit)
+          test -n "$APK"
+          unzip -Z1 "$APK" | grep -q '^assets/game/assets/players/models/league-soccer-player-mobile.glb$'
+          cp "$APK" /tmp/xfc-league-soccer.apk
           TAG=xfc-league-soccer-preview
-          NOTES='XFC 27 com jogadores e animações League-Soccer. APK gerado pelo run 47462004938 a partir do commit 6e5854c1e817f1a481f7a180bab9f2dee4e50bd0.'
+          NOTES="XFC 27 com modelo de carreira, uniformes e 15 animações nativas League-Soccer. Build ${GITHUB_SHA}."
           if gh release view "$TAG" --repo "$REPOSITORY" >/dev/null 2>&1; then
+            gh release edit "$TAG" --notes "$NOTES" --target "$GITHUB_SHA" --repo "$REPOSITORY"
             gh release upload "$TAG" /tmp/xfc-league-soccer.apk --clobber --repo "$REPOSITORY"
           else
-            gh release create "$TAG" /tmp/xfc-league-soccer.apk --title 'XFC 27 — League-Soccer preview' --notes "$NOTES" --target 6e5854c1e817f1a481f7a180bab9f2dee4e50bd0 --prerelease --repo "$REPOSITORY"
+            gh release create "$TAG" /tmp/xfc-league-soccer.apk --title 'XFC 27 — League-Soccer preview' --notes "$NOTES" --target "$GITHUB_SHA" --prerelease --repo "$REPOSITORY"
           fi
+          ls -lh /tmp/xfc-league-soccer.apk

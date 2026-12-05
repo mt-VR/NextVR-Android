@@ -136,7 +136,8 @@ test('o jogador League-Soccer mantém o modelo segmentado e os clipes nativos', 
   const root = document.getRoot();
   assert.equal(root.listSkins().length, 1, 'hierarquia articulada registrada como rig');
   assert.deepEqual(root.listAnimations().map(animation => animation.getName()).sort(),
-    ['celebrate', 'fall', 'idle', 'jog', 'jump', 'recover', 'run', 'slide']);
+    ['catch', 'celebrate', 'dive', 'fall', 'header', 'idle', 'jog', 'jump', 'miss',
+      'pass', 'recover', 'run', 'shot', 'slide', 'throwIn']);
   assert.equal(root.getExtras().license, 'Apache-2.0');
   assert.ok(root.listNodes().some(node => node.getName() === 'left_knee'));
   assert.ok(root.listNodes().some(node => node.getName() === 'right_ankle'));
