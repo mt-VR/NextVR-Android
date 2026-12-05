@@ -38,6 +38,8 @@ test('referências 2018 têm builders, pontas próprias e máscaras são cascos 
  assert.match(models,/leagueReferenceHair\(head,String\(style\),color,materials,geometries\)/);
  assert.match(models,/applyLeagueSoccerHair\(model, renderHair,/);
  assert.match(models,/xfc-league-reference-hair-/);
+ assert.match(models,/surface:'continuous-no-spikes'/);
+ assert.doesNotMatch(models,/function leagueReferenceHair[\s\S]*?const ribbon=/,'não pode voltar às lâminas espetadas mostradas nas capturas');
  assert.match(accessories,/new T\.ExtrudeGeometry/);assert.match(accessories,/shell\.holes\.push\(eye\)/);assert.match(accessories,/xfc-career-facemask-strap/);
  for(const mark of ['xfc-mask-france-stripe','xfc-mask-brazil-badge','xfc-mask-nike-mark'])assert.match(accessories,new RegExp(mark));
  assert.match(surface,/look\.beard==='circle'/);assert.match(face,/look\.beard === 'circle'/);

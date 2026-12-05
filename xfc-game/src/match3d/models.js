@@ -23,7 +23,6 @@ import {anthemMouth,anthemSway} from './prematch.js';
 import { runningLegPose, runningArmPose, runningFlight, runningCycle, kickPose } from './football-actions.js';
 import { THREE, softShadowTexture } from './engine.js';
 import { GLTFLoader } from '../../vendor/GLTFLoader.js';
-import {mergeGeometries} from '../../vendor/BufferGeometryUtils.js';
 import { clone as cloneSkeleton } from '../../vendor/SkeletonUtils.js';
 import { BONE_KEYS, maskBones } from './animation.js';
 
@@ -293,54 +292,50 @@ function applyLeagueSoccerKit(model, colors) {
 function leagueReferenceHair(head,style,color,materials,geometries){
  const tips={'lab-ronaldo-2018':'#d7b56d','lab-messi-2018':'#b98a52','lab-neymar-ragnarok-2018':'#eadb9a'};
  if(!tips[style])return false;
- const center=new THREE.Vector3(0,.158,-.024),pieces=[];
- const surface=(a,p,offset=0)=>{
-  const point=new THREE.Vector3(.089*Math.sin(p)*Math.sin(a),.158+.132*Math.cos(p),-.024-.107*Math.sin(p)*Math.cos(a));
-  return point.addScaledVector(point.clone().sub(center).normalize(),offset);
- };
- // Cobertura rente ao crânio. Ela só fecha o couro entre as mechas e não muda
- // a silhueta da cabeça; o formato do corte vem das lâminas abaixo.
- {
-  const segments=30,rings=10,pos=[],uv=[],coverage=[],idx=[];
-  for(let r=0;r<=rings;r++)for(let s=0;s<=segments;s++){
-   const a=-Math.PI+(s/segments)*Math.PI*2,p=(r/rings)*1.23,q=surface(a,p,.0015);
-   pos.push(q.x,q.y,q.z);uv.push(s/segments,0);coverage.push(.78);
-   if(r<rings&&s<segments){const i=r*(segments+1)+s;idx.push(i,i+segments+1,i+1,i+1,i+segments+1,i+segments+2);}
+ const segments=40,rings=16,positions=[],uvs=[],colors=[],indices=[];
+ const root=new THREE.Color(color),tip=new THREE.Color(tips[style]);
+ for(let ring=0;ring<=rings;ring++)for(let segment=0;segment<=segments;segment++){
+  const u=segment/segments,a=-Math.PI+u*Math.PI*2,t=ring/rings;
+  // A frente termina acima da testa; laterais e nuca descem mais. Não há
+  // parede/cilindro fechando o corte e não há mechas soltas espetadas.
+  const front=Math.max(0,Math.cos(a)),back=Math.max(0,-Math.cos(a)),side=Math.abs(Math.sin(a));
+  const rim=1.00+side*.22+back*.34,p=t*rim,top=Math.pow(Math.max(0,1-p/1.12),1.35);
+  let volume=.0015,shiftX=0,shiftZ=0,wave=0,highlight=0;
+  if(style==='lab-ronaldo-2018'){
+   // High-and-tight compacto, topo curto para a frente e canal da risca alta.
+   const part=Math.exp(-Math.pow((a-.92)/.055,2))*THREE.MathUtils.smoothstep(p,.35,.85);
+   wave=.0018*Math.sin(a*7+p*8)*top;
+   volume+=.012*top+wave-.0045*part;
+   shiftZ=-.007*top;
+   highlight=top*(.25+.55*Math.pow(.5+.5*Math.sin(a*8+1.2),2));
+  }else if(style==='lab-messi-2018'){
+   // Taper clássico: massa contínua escovada para a esquerda, sem coroa.
+   const sweep=.5+.5*Math.sin(a-.4);
+   wave=.0022*Math.sin(a*5+p*6)*top;
+   volume+=top*(.014+.008*sweep)+wave;
+   shiftX=-.017*top;shiftZ=-.003*top;
+   highlight=top*(.16+.38*Math.pow(.5+.5*Math.sin(a*5-.7),2));
+  }else{
+   // Ragnarok: topo amplo e revolto, mas unido numa única superfície. O volume
+   // cresce para trás em ondas largas, em vez das lâminas que viraram espinhos.
+   const swept=.45+.55*THREE.MathUtils.smoothstep(p,.10,.82);
+   wave=(.0045*Math.sin(a*4+p*5)+.0025*Math.sin(a*7-p*3))*top;
+   volume+=top*(.027+.015*swept)+wave;
+   shiftZ=.025*top*swept;shiftX=.004*Math.sin(a*2)*top;
+   highlight=top*(.58+.34*Math.pow(.5+.5*Math.sin(a*4+p*2),2));
   }
-  const g=new THREE.BufferGeometry();g.setAttribute('position',new THREE.Float32BufferAttribute(pos,3));g.setAttribute('uv',new THREE.Float32BufferAttribute(uv,2));g.setAttribute('coverage',new THREE.Float32BufferAttribute(coverage,1));g.setIndex(idx);g.computeVertexNormals();pieces.push(g);
+  const rx=.089+volume,ry=.132+volume*.76,rz=.107+volume;
+  const x=rx*Math.sin(p)*Math.sin(a)+shiftX,y=.158+ry*Math.cos(p),z=-.024-rz*Math.sin(p)*Math.cos(a)+shiftZ;
+  positions.push(x,y,z);uvs.push(u,t);
+  // A cor nasce escura na linha do cabelo e clareia apenas no topo. Como é
+  // cor de vértice, não cria as barras verticais vistas nas capturas do celular.
+  const edge=THREE.MathUtils.smoothstep(1-t,.02,.30),mix=Math.max(0,Math.min(1,highlight*edge)),paint=root.clone().lerp(tip,mix);
+  colors.push(paint.r,paint.g,paint.b);
+  if(ring<rings&&segment<segments){const i=ring*(segments+1)+segment;indices.push(i,i+segments+1,i+1,i+1,i+segments+1,i+segments+2);}
  }
- const ribbon=(points,width,thickness=.0022)=>{
-  const pos=[],uv=[],coverage=[],idx=[],outward=new THREE.Vector3(),tangent=new THREE.Vector3(),side=new THREE.Vector3();
-  for(let i=0;i<points.length;i++){
-   tangent.copy(points[Math.min(points.length-1,i+1)]).sub(points[Math.max(0,i-1)]).normalize();outward.copy(points[i]).sub(center).normalize();side.crossVectors(tangent,outward).normalize();
-   if(side.lengthSq()<.1)side.set(1,0,0);
-   const f=i===points.length-1?.18:i===0?.72:1;
-   for(const [sw,ow]of [[-1,-1],[1,-1],[1,1],[-1,1]]){const q=points[i].clone().addScaledVector(side,sw*width*f).addScaledVector(outward,ow*thickness*f);pos.push(q.x,q.y,q.z);uv.push((sw+1)/2,i/(points.length-1));coverage.push(1);}
-   if(i){const a=(i-1)*4,b=i*4;for(const [x,y]of [[0,1],[1,2],[2,3],[3,0]])idx.push(a+x,a+y,b+x,b+x,a+y,b+y);}
-  }
-  const g=new THREE.BufferGeometry();g.setAttribute('position',new THREE.Float32BufferAttribute(pos,3));g.setAttribute('uv',new THREE.Float32BufferAttribute(uv,2));g.setAttribute('coverage',new THREE.Float32BufferAttribute(coverage,1));g.setIndex(idx);g.computeVertexNormals();return g;
- };
- if(style==='lab-ronaldo-2018'){
-  // High-and-tight: mechas curtas e compactas avançam para a testa. Uma faixa
-  // sem lâminas no lado direito forma a risca alta, sem criar outro capacete.
-  for(let row=0;row<4;row++)for(let i=0;i<12;i++){
-   const a=-.82+i*.145;if(a>.54&&a<.69)continue;const p=.18+row*.19,root=surface(a,p,.003),mid=surface(a*.94,Math.max(.05,p-.09),.011),tip=surface(a*.80,Math.max(.03,p-.19),.015);tip.z-=.010;pieces.push(ribbon([root,mid,tip],.0085));
-  }
- }else if(style==='lab-messi-2018'){
-  // Taper 2018: topo deitado em diagonal para a esquerda, com laterais baixas.
-  for(let row=0;row<5;row++)for(let i=0;i<11;i++){
-   const a=-.78+i*.156,p=.16+row*.17,root=surface(a,p,.003),mid=surface(a-.12,Math.max(.05,p-.08),.014),tip=surface(a-.28,Math.max(.03,p-.15),.016);tip.x-=.018;pieces.push(ribbon([root,mid,tip],.0095));
-  }
- }else{
-  // Ragnarok 2017/18: undercut rente e topo longo, quebrado e puxado para
-  // trás. Comprimento, direção e irregularidade não existem nos dois cortes.
-  for(let row=0;row<5;row++)for(let i=0;i<12;i++){
-   const a=-.88+i*.16,p=.16+row*.17,root=surface(a,p,.003),mid=surface(a*.95,p+.06,.025+row*.002),tip=surface(a*.84,p+.22,.034+row*.004);tip.y+=.012+.010*Math.sin(i*2.1+row);tip.z+=.018;tip.x+=.008*Math.sin(i*1.7);pieces.push(ribbon([root,mid,tip],.0115,.0025));
-  }
- }
- const flat=pieces.map(g=>g.index?g.toNonIndexed():g),geometry=mergeGeometries(flat,false);for(const g of new Set([...pieces,...flat]))g.dispose();
- geometry.computeBoundingBox();geometry.computeBoundingSphere();geometry.userData={leagueReferenceHair:style,pieces:pieces.length};
- const material=labHairMaterial(color,tips[style]),hair=new THREE.Mesh(geometry,material);hair.name=`xfc-league-reference-hair-${style}`;hair.castShadow=true;hair.frustumCulled=false;hair.userData.hairStyle=style;head.add(hair);materials.push(material);geometries.push(geometry);return true;
+ const geometry=new THREE.BufferGeometry();geometry.setAttribute('position',new THREE.Float32BufferAttribute(positions,3));geometry.setAttribute('uv',new THREE.Float32BufferAttribute(uvs,2));geometry.setAttribute('color',new THREE.Float32BufferAttribute(colors,3));geometry.setIndex(indices);geometry.computeVertexNormals();geometry.computeBoundingBox();geometry.computeBoundingSphere();geometry.userData={leagueReferenceHair:style,surface:'continuous-no-spikes'};
+ const material=new THREE.MeshStandardMaterial({name:'XFC | League reference hair',color:0xffffff,vertexColors:true,roughness:.94,metalness:0,side:THREE.DoubleSide});
+ const hair=new THREE.Mesh(geometry,material);hair.name=`xfc-league-reference-hair-${style}`;hair.castShadow=true;hair.frustumCulled=false;hair.userData.hairStyle=style;head.add(hair);materials.push(material);geometries.push(geometry);return true;
 }
 
 /**
