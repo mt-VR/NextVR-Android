@@ -68,7 +68,8 @@ test('a IA preserva largura, cria opções de passe e recompõe o bloco sem a bo
     isGK: slot.role === 'GK',
     active: true,
     x: slot.x * (side === 'home' ? 1 : -1),
-    z: slot.z,
+    z: slot.z * (side === 'home' ? 1 : -1),
+    tacticalBase: { ...slot, z: slot.z * (side === 'home' ? 1 : -1) },
     vx: 0,
     vz: 0,
     facingAngle: side === 'home' ? Math.PI / 2 : -Math.PI / 2,
@@ -102,7 +103,7 @@ test('a IA preserva largura, cria opções de passe e recompõe o bloco sem a bo
   for (let frame = 0; frame < 240; frame += 1) ai.update(1 / 60);
   const leftWing = home.find(player => player.role === 'LW');
   const rightWing = home.find(player => player.role === 'RW');
-  assert.ok(leftWing.z > 16 && rightWing.z < -16,
+  assert.ok(leftWing.z < -16 && rightWing.z > 16,
     'as pontas mantêm os corredores externos em posse da bola');
   assert.ok(Math.max(...home.map(player => player.z)) - Math.min(...home.map(player => player.z)) > 32,
     'o time se distribui pela largura em vez de se acumular ao redor do portador');

@@ -92,7 +92,7 @@ test('HUD, controles, gameplay e menus preservados; ligação de aquecimento iso
   // Modelo enviado: somente Low Poly em campo, inclusive nos goleiros.
   // Integração solicitada: modelo/animações League-Soccer em todos os atletas.
   // A decisão disciplinar mantém atletas em pé; somente o árbitro dá bronca/cartão.
-  "src/match3d/match.js": "3be56f1d3af655a51630b3389ede06108312c538bced5b096713c679a8ec5417",
+  "src/match3d/match.js": "afd7767e11eaee0be2b3088fe4926ebbabdf911cc514c10a10ea0e0d1675bfac",
   "src/screens/career-reference.js": "1583463367c4d7110e059b61ec7adc44457c86493bf3470e22e8d3b78e5bff37",
   "styles/career-reference.css": "ff684a5e88fb8bfd185dd509fc65d6d0a47ae7adf58c5293dbcb9121a0f71c3b",
   // v0.5.57: tela de resultado no estilo EA FC (CASA/FORA, placar, overlay).
@@ -102,22 +102,22 @@ test('HUD, controles, gameplay e menus preservados; ligação de aquecimento iso
  for(const [path,hash]of Object.entries(baseline))assert.equal(createHash('sha256').update((await readFile('xfc-game/'+path,'utf8')).replace('    warmupTeams:[{team:home,kit:homeKit},{team:away,kit:awayKit}],\n','')).digest('hex'),hash,path);
 });
 
-// Tele Broadcast próxima do FIFA 16 (Height 15 / Zoom 6): acompanha a bola e
-// fecha discretamente no lado oposto sem transformar os atletas em pontos.
+// Enquadramento reconstruído do screenshot oficial de Football League 2027:
+// alto, amplo e com quase toda a largura útil do gramado visível.
 test('câmera de transmissão: fov fecha no lado de cima e não muda do lado de cá',async()=>{
  const {broadcastCameraPose}=await import('../xfc-game/src/match3d/camera.js');
  const {PITCH}=await import('../xfc-game/src/match3d/constants.js');
  const mid=broadcastCameraPose({x:0,y:0,z:0},1,null);
- assert.equal(mid.position.x,0);assert.equal(mid.position.z,43);assert.equal(mid.fov,46);
+ assert.equal(mid.position.x,0);assert.equal(mid.position.z,45);assert.equal(mid.fov,49);
  const top=broadcastCameraPose({x:0,y:0,z:-PITCH.halfWidth},1,null);
  const near=broadcastCameraPose({x:0,y:0,z:PITCH.halfWidth},1,null);
  assert.ok(top.fov<mid.fov,'bola no lado de cima: a objetiva fecha');
  assert.ok(top.fov>mid.fov*0.7,'...mas sem telephoto: a arquibancada de fundo continua no quadro');
- assert.equal(near.fov,46,'bola do lado da lente: o enquadramento Tele Broadcast não muda');
+ assert.equal(near.fov,49,'bola do lado da lente: o enquadramento FL27 não muda');
  for(const z of [-34,-20,0,20,30]){
   const pose=broadcastCameraPose({x:-30,y:0,z},1,null);
-  assert.equal(pose.position.x,-30,'a lente acompanha a bola em X');
-  assert.equal(pose.position.y,14.5,'a altura da lente não muda com a bola');
+  assert.equal(pose.position.x,-27.6,'a lente antecipa menos que a bola no enquadramento FL27');
+  assert.equal(pose.position.y,19,'a altura da lente não muda com a bola');
  }
  assert.ok(broadcastCameraPose({x:0,y:0,z:-34},1,null).fov<=broadcastCameraPose({x:0,y:0,z:-20},1,null).fov,
   'quanto mais para cima, mais fechada a objetiva');

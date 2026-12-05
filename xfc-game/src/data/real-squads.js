@@ -103,14 +103,19 @@ export const BRAZIL_SQUADS = {
  * grande; o resto do catálogo europeu continua com o elenco gerado.
  */
 export const EUROPE_SQUADS = {
+  // Elenco oficial 2026/27, conferido em 29/11/2026. O XI segue a
+  // escalação projetada corrente; Lamine ocupa explicitamente o corredor RW.
   'fc-barcelona': [
-    ['Joan García', 1, 'GK', 84], ['Jules Koundé', 23, 'RB', 86], ['Ronald Araújo', 4, 'CB', 85],
-    ['Pau Cubarsí', 2, 'CB', 84], ['Alejandro Balde', 3, 'LB', 84], ['Frenkie de Jong', 21, 'CDM', 86],
-    ['Pedri', 8, 'CM', 88], ['Dani Olmo', 20, 'CAM', 85], ['Lamine Yamal', 19, 'RW', 88],
-    ['Robert Lewandowski', 9, 'ST', 87], ['Raphinha', 11, 'LW', 87],
-    ['Wojciech Szczęsny', 25, 'GK', 80], ['Héctor Fort', 32, 'RB', 75], ['Eric García', 24, 'CB', 79],
-    ['Gavi', 6, 'CM', 83], ['Fermín López', 16, 'CAM', 82], ['Ferran Torres', 7, 'LW', 82],
-    ['Marc Casadó', 17, 'CDM', 78]
+    ['Joan García', 1, 'GK', 84], ['Jules Koundé', 23, 'RB', 86], ['Pau Cubarsí', 5, 'CB', 85],
+    ['Eric García', 24, 'CB', 82], ['Alejandro Balde', 3, 'LB', 84], ['Rodri', 16, 'CDM', 90],
+    ['Pedri', 8, 'CM', 89], ['Dani Olmo', 20, 'CAM', 85], ['Lamine Yamal', 10, 'RW', 91],
+    ['Raphinha', 11, 'ST', 88], ['Anthony Gordon', 17, 'LW', 84],
+    ['Wojciech Szczęsny', 13, 'GK', 80], ['Dominik Livaković', 25, 'GK', 81],
+    ['João Cancelo', 2, 'RB', 83], ['Xavi Espart', 12, 'RB', 76], ['Andreas Christensen', 15, 'CB', 82],
+    ['Gerard Martín', 18, 'CB', 77], ['Brian Fariñas', 4, 'CM', 75], ['Gavi', 6, 'CM', 85],
+    ['Fermín López', 7, 'CAM', 84], ['Frenkie de Jong', 21, 'CM', 87], ['Marc Bernal', 22, 'CDM', 80],
+    ['Gabriel Jesus', 9, 'ST', 83], ['Karim Adeyemi', 14, 'RW', 84], ['Roony Bardghji', 19, 'RW', 79],
+    ['Jesse Bisiwu', 27, 'LW', 74], ['Hamza Abdelkarim', 29, 'ST', 74]
   ],
   'real-madrid': [
     ['Thibaut Courtois', 1, 'GK', 89], ['Federico Valverde', 8, 'RB', 87], ['Antonio Rüdiger', 22, 'CB', 86],

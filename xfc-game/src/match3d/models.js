@@ -290,109 +290,57 @@ function applyLeagueSoccerKit(model, colors) {
 }
 
 /**
- * Cabelo por mechas com espaço entre os fios — nunca uma esfera/capacete.
- * Cada corte usa uma única InstancedMesh, então dezenas de tufos continuam
- * custando uma chamada de desenho por atleta no Android.
+ * Cabelo contínuo no estilo das versões clássicas do XFC. A malha acompanha
+ * testa, têmporas, topo e nuca; a textura dá direção aos fios. Não usa esfera,
+ * cones, espinhos nem deixa buracos de couro cabeludo entre peças.
  */
-function applyLeagueSoccerHair(model, style = 'short', color = '#251a12', materials = [], geometries = []) {
+function applyLeagueSoccerHair(model, style = 'short', color = '#251a12', skinTone = '#ad7955', materials = [], geometries = []) {
   const normalized = String(style || 'short').replace(/^lab-/, '');
   const aliases = {
-    'low-fade':'side', 'mid-fade':'side', 'high-fade':'side', american:'short',
-    straight:'side', medium:'bob', long:'bob', wavy:'curly', quiff:'neymar',
-    design:'side', shaved:'bald', none:'bald', ragnarok:'neymar', 'reference-mohawk':'mohawk'
+    'low-fade':'fade', 'mid-fade':'fade', 'high-fade':'fade', american:'short',
+    straight:'side', medium:'long', bob:'long', wavy:'curly', quiff:'neymar',
+    design:'fade', shaved:'bald', none:'bald', ragnarok:'neymar', 'reference-mohawk':'mohawk'
   };
   const selected = aliases[normalized] || normalized;
   model.traverse(mesh => { if (mesh.isMesh && mesh.name === 'neck-hair') mesh.visible = false; });
   if (selected === 'bald') return;
   const head = findBone(model, 'Head');
   if (!head) return;
-  const material = new THREE.MeshStandardMaterial({ color, roughness:.98, metalness:0 });
-  materials.push(material);
-  const center = new THREE.Vector3(0,.164,-.020);
-  const radii = new THREE.Vector3(.086,.116,.096);
-  const up = new THREE.Vector3(0,1,0);
 
-  function scalp(theta, phi) {
-    const st=Math.sin(theta), ct=Math.cos(theta), cp=Math.cos(phi), sp=Math.sin(phi);
-    const position=new THREE.Vector3(center.x+radii.x*st*cp,center.y+radii.y*ct,center.z+radii.z*st*sp);
-    const normal=new THREE.Vector3(st*cp/radii.x,ct/radii.y,st*sp/radii.z).normalize();
-    return {position,normal};
+  const segments=32,rings=13,positions=[],uvs=[],indices=[];
+  const centerY=.158,centerZ=-.024;
+  const volumeByStyle={short:.012,fade:.006,curly:.026,afro:.060,mohawk:.014,side:.023,long:.033,neymar:.030,braids:.017,dreads:.034};
+  for(let ring=0;ring<=rings;ring++)for(let segment=0;segment<=segments;segment++){
+    const u=segment/segments,a=u*Math.PI*2,t=ring/rings;
+    // z negativo é a frente do rosto. A linha frontal termina acima da testa;
+    // atrás e nas laterais desce até a nuca para não revelar o couro cabeludo.
+    const front=Math.max(0,-Math.sin(a)),back=Math.max(0,Math.sin(a)),side=Math.abs(Math.cos(a));
+    let rim=1.18+side*.20+back*.30;
+    if(selected==='long'||selected==='dreads')rim+=back*.22+side*.10;
+    const theta=t*rim,top=Math.pow(Math.max(0,Math.cos(theta*.72)),.8);
+    let volume=(volumeByStyle[selected]??volumeByStyle.short)*top;
+    if(selected==='afro')volume=(.038+.018*top)*(1-.55*Math.pow(t,7));
+    if(selected==='curly'||selected==='afro')volume+=(selected==='curly'?.007:.010)*Math.sin(a*9+theta*5)*Math.sin(theta*11)*Math.sin(theta);
+    if(selected==='mohawk')volume+=.055*Math.exp(-Math.pow(Math.cos(a)*Math.sin(theta)/.22,2))*Math.pow(1-t*.72,2);
+    if(selected==='side')volume+=.011*Math.cos(a)*top*Math.sin(theta);
+    if(selected==='neymar')volume+=.020*Math.max(0,-Math.sin(a))*top+.012*Math.cos(a)*top;
+    if(selected==='braids'||selected==='dreads')volume+=Math.max(0,Math.cos(a*(selected==='braids'?12:9)))*.008*Math.sin(theta);
+    const rx=.089+volume,ry=.132+volume*.72,rz=.107+volume;
+    const x=rx*Math.sin(theta)*Math.cos(a);
+    const y=centerY+ry*Math.cos(theta);
+    const z=centerZ+rz*Math.sin(theta)*Math.sin(a);
+    positions.push(x,y,z);uvs.push(u,1-t);
+    if(ring<rings&&segment<segments){const i=ring*(segments+1)+segment;indices.push(i,i+segments+1,i+1,i+1,i+segments+1,i+segments+2);}
   }
-  function rows(specification) {
-    const result=[];
-    for(const [degrees,count] of specification){
-      const theta=THREE.MathUtils.degToRad(degrees);
-      for(let index=0;index<count;index++)result.push(scalp(theta,(index+.5*(count%2))*Math.PI*2/count));
-    }
-    return result;
-  }
-  function instanced(geometry, entries, name) {
-    const mesh=new THREE.InstancedMesh(geometry,material,entries.length);
-    const matrix=new THREE.Matrix4(),quaternion=new THREE.Quaternion(),scale=new THREE.Vector3();
-    for(let index=0;index<entries.length;index++){
-      const entry=entries[index],axis=entry.axis||entry.normal||up;
-      quaternion.setFromUnitVectors(up,axis).multiply(entry.twist||new THREE.Quaternion());
-      scale.set(entry.width||1,entry.length||1,entry.width||1);
-      matrix.compose(entry.position,quaternion,scale);mesh.setMatrixAt(index,matrix);
-    }
-    mesh.name=name;mesh.castShadow=true;mesh.frustumCulled=false;mesh.userData.hairStyle=selected;
-    head.add(mesh);geometries.push(geometry);return mesh;
-  }
-  function tufts(points,{height=.034,width=1,name=`xfc-league-hair-${selected}`}={}){
-    const geometry=new THREE.ConeGeometry(.010,height,5);
-    const entries=points.map((point,index)=>({
-      ...point,
-      position:point.position.clone().addScaledVector(point.normal,height*.46),
-      length:.86+(index%5)*.045,
-      width:width*(.88+(index%3)*.06)
-    }));
-    return instanced(geometry,entries,name);
-  }
-
-  if(selected==='curly'||selected==='afro'){
-    const points=rows(selected==='afro'?[[16,6],[32,10],[48,14],[64,16]]:[[18,5],[36,9],[54,12],[68,14]]);
-    const radius=selected==='afro'?.027:.019;
-    const geometry=new THREE.IcosahedronGeometry(radius,0);
-    instanced(geometry,points.map((point,index)=>({
-      ...point,
-      position:point.position.clone().addScaledVector(point.normal,radius*(selected==='afro'?.82:.55)),
-      length:.9+(index%4)*.06,width:.9+(index%3)*.05
-    })),`xfc-league-hair-${selected}-curls`);
-    return;
-  }
-  if(selected==='mohawk'){
-    const points=[];
-    for(let index=0;index<13;index++){
-      const z=-.097+index*.016;
-      const ratio=Math.min(.98,Math.abs((z-center.z)/radii.z));
-      const y=center.y+radii.y*Math.sqrt(1-ratio*ratio);
-      points.push({position:new THREE.Vector3(0,y,z),normal:new THREE.Vector3(0,1,(z-center.z)*1.8).normalize()});
-    }
-    tufts(points,{height:.073,width:1.25,name:'xfc-league-hair-mohawk-strands'});return;
-  }
-  if(selected==='dreads'||selected==='bob'){
-    tufts(rows([[18,5],[38,9],[57,12]]),{height:selected==='dreads'?.035:.043,width:1.08});
-    const count=selected==='dreads'?14:18,entries=[];
-    for(let index=0;index<count;index++){
-      const phi=index*Math.PI*2/count,x=center.x+radii.x*.94*Math.cos(phi),z=center.z+radii.z*.94*Math.sin(phi);
-      // O bob enquadra o rosto; dreadlocks distribuem mechas independentes.
-      if(selected==='bob'&&Math.sin(phi)<-.45&&Math.abs(Math.cos(phi))<.55)continue;
-      entries.push({position:new THREE.Vector3(x,.145,z),axis:up,length:.82+(index%4)*.08,width:selected==='dreads'?.82:1});
-    }
-    const geometry=new THREE.CylinderGeometry(selected==='dreads'?.006:.008,selected==='dreads'?.009:.012,selected==='dreads'?.14:.11,5);
-    instanced(geometry,entries,`xfc-league-hair-${selected}-locks`);return;
-  }
-  const points=rows(selected==='side'?[[18,5],[36,9],[54,12],[67,14]]:[[16,5],[32,8],[48,11],[62,14]]);
-  if(selected==='neymar'){
-    for(const point of points){
-      const front=Math.max(0,-(point.position.z-center.z)/radii.z);
-      point.position.x+=.010+.012*front;
-      point.normal.x+=.28+.2*front;point.normal.normalize();
-    }
-    tufts(points,{height:.052,width:1.12,name:'xfc-league-hair-quiff-strands'});
-  }else{
-    tufts(points,{height:selected==='side'?.026:.033,width:selected==='side'?.9:1});
-  }
+  const geometry=new THREE.BufferGeometry();
+  geometry.setAttribute('position',new THREE.Float32BufferAttribute(positions,3));
+  geometry.setAttribute('uv',new THREE.Float32BufferAttribute(uvs,2));
+  geometry.setIndex(indices);geometry.computeVertexNormals();geometry.computeBoundingBox();geometry.computeBoundingSphere();
+  geometry.userData.classicHair=selected;
+  const material=classicHairMaterial(selected,color,skinTone);
+  const hair=new THREE.Mesh(geometry,material);
+  hair.name=`xfc-league-classic-hair-${selected}`;hair.castShadow=true;hair.frustumCulled=false;hair.userData.hairStyle=selected;
+  head.add(hair);materials.push(material);geometries.push(geometry);
 }
 
 function addLeagueSoccerKitDetails(bones, options, materials, geometries, textures) {
@@ -793,7 +741,7 @@ export function createGltfPlayer(options = {}) {
   const gloveGeometries=[];
   addPlayerAccessories(model,{...options,isKeeper},materials,gloveGeometries);
   if (playerPack.id === 'league-soccer') {
-    applyLeagueSoccerHair(model, hairStyle, hairColor, materials, gloveGeometries);
+    applyLeagueSoccerHair(model, hairStyle, hairColor, skinTone || '#ad7955', materials, gloveGeometries);
     addLeagueSoccerAccessories(root, bones, options, materials, gloveGeometries);
     addLeagueSoccerKitDetails(bones, { ...options, number }, materials, gloveGeometries, ownedTextures);
   }
@@ -1282,7 +1230,10 @@ export function createGltfPlayer(options = {}) {
       jog = 1 - t;
       run = t;
     }
-    const blend=1-Math.exp(-dt*12);
+    // Ao ficar realmente parado, corta a locomoção no mesmo quadro. Fazer o
+    // blend de jog/run continuar decaindo produzia passadas sem deslocamento,
+    // sobretudo nas microcorreções de IA e dos goleiros.
+    const blend=value===0?1:1-Math.exp(-dt*12);
     const targets={idle,jog,run};
     const lowPose=(Boolean(gesture.clipName) || ['dive','tackle','fall','miss','catch','throw-in'].includes(gesture.name)) && gesture.maskName==='full';
     const locomotionGain=lowPose?1-gestureEnvelope()*gesture.weight:1;
@@ -1613,11 +1564,11 @@ export function createGltfPlayer(options = {}) {
           const look=Math.sin(breathing*.42)*.16+Math.sin(breathing*.17)*.09;
           addBoneRotation(bones.head,Math.sin(breathing*.33)*.03,look,0,still);
           addBoneRotation(bones.neck,0,look*.22,0,still);
-          // Peso do corpo: o quadril oscila e um joelho destrava de cada vez.
+          // O corpo pode respirar, mas as pernas ficam rigorosamente na pose
+          // idle. A antiga troca de peso mexia um joelho sem deslocamento e
+          // parecia uma passada espontânea.
           const sway=Math.sin(breathing*.55);
-          addBoneRotation(bones.hips,0,0,sway*.022,still);
-          addBoneRotation(bones.leftUpLeg,.02*Math.max(0,sway),0,0,still);
-          addBoneRotation(bones.rightUpLeg,.02*Math.max(0,-sway),0,0,still);
+          addBoneRotation(bones.hips,0,0,sway*.012,still);
           bones.hips.position.y+=.004*idleBreath*still;
         }
       }

@@ -72,3 +72,12 @@ test('dois clubes da Espanha disparam o placar LaLiga', async () => {
   assert.equal(barca.country, 'Espanha');
   assert.equal(madrid.country, 'Espanha');
 });
+
+test('Barcelona 2026/27 mantém Lamine Yamal como ponta direita titular', () => {
+  const barca = TEAMS.find(team => team.id === 'fc-barcelona');
+  const yamal = barca.players.find(player => player.name === 'Lamine Yamal');
+  assert.ok(yamal, 'Lamine Yamal consta no elenco atual do Barcelona');
+  assert.equal(yamal.pos, 'RW');
+  assert.equal(yamal.number, 10);
+  assert.ok(barca.players.indexOf(yamal) < 11, 'Lamine permanece no XI inicial');
+});

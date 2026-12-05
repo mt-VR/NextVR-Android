@@ -70,9 +70,9 @@ const FORMATION_BASE = [
   { role: 'CM', x: -17, z: -11 },
   { role: 'CDM', x: -22.5, z: 2 },
   { role: 'CAM', x: -6.5, z: 8.5 },
-  { role: 'LW', x: 2, z: 24 },
+  { role: 'LW', x: 2, z: -24 },
   { role: 'ST', x: 6.5, z: 0 },
-  { role: 'RW', x: 2, z: -24 }
+  { role: 'RW', x: 2, z: 24 }
 ];
 
 export const FORMATION_433 = FORMATION_BASE.map(slot => ({ ...slot }));

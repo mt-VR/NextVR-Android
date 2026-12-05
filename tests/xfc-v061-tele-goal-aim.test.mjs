@@ -23,12 +23,12 @@ test('mira direita manda o chute à direita do atleta, não à esquerda', () => 
   assert.equal(shotGoalTargetZ(0, 0, 1, 7.32), 0);
 });
 
-test('Tele Broadcast FIFA 16: câmera próxima, segue a bola e mantém a lateral', () => {
+test('Football League 2027: câmera alta, acompanha a jogada e mantém a lateral', () => {
   const mid = broadcastCameraPose({ x: 12, y: 0, z: 0 }, 1, null, 'standard');
-  assert.equal(mid.position.y, 14.5);
-  assert.equal(mid.position.x, 12);
-  assert.ok(mid.position.z >= 39, 'lente afastada da lateral');
-  assert.ok(mid.fov <= 46, 'zoom aproxima os atletas sem perder a jogada');
+  assert.equal(mid.position.y, 19);
+  assert.ok(Math.abs(mid.position.x - 11.04) < 1e-9);
+  assert.ok(mid.position.z >= 41, 'lente afastada da lateral');
+  assert.ok(mid.fov <= 49, 'abertura conserva área, arco e corredores como na referência');
 });
 
 test('carreira persiste tatuagem e máscara facial', () => {

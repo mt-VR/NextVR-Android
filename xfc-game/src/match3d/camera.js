@@ -56,56 +56,29 @@ export function proCameraAreaTarget(playerX, playerZ, attack = 1, halfLength = P
 }
 
 /**
- * Câmera de transmissão — o modelo do eFootball (print e pedido do usuário).
+ * Câmera lateral inspirada na referência oficial de Football League 2027.
+ * A captura do press kit mostra uma lente alta, a lateral próxima fora do
+ * quadro, a faixa da arquibancada no topo e um pequeno atraso horizontal em
+ * relação ao portador. A lente acompanha X, recua levemente em Z quando a bola
+ * se aproxima e fecha apenas alguns pontos no corredor oposto.
  *
- * Como a câmera de transmissão do eFootball/PES funciona, de acordo com a
- * documentação e as análises das versões:
- *
- *   • a lente fica na lateral, na altura do meio-campo, e o que se move é a
- *     MIRA: ela acompanha a bola nos dois eixos. Não é um quadro fixo que só
- *     desliza — a câmera gira para onde a bola está;
- *   • a objetiva abre e fecha com a distância da jogada (o "zoom" do menu);
- *   • o enquadramento é um recorte, não o campo inteiro: no print, a
- *     arquibancada é uma faixa fina no topo e a linha lateral de baixo passa
- *     por baixo da borda do quadro.
- *
- * O que está montado aqui, ponto por ponto:
- *
- *   • a LENTE segue a bola no comprimento do campo (`CAMERA_PAN_FACTOR = 1`):
- *     quando o lance vai para o outro lado, a câmera vai junto e a bola fica
- *     sempre no centro horizontal do quadro;
- *   • a lente também recua quando a bola vem para o lado dela
- *     (`CAMERA_Z_FOLLOW`), porque a lateral do gramado passa 11 m abaixo da
- *     lente e o lance sairia pela borda de baixo;
- *   • a MIRA sobe quando a bola está do lado oposto (`CAMERA_AIM_LIFT`): é o
- *     "a câmera vai um pouco para cima dele" do pedido — quanto mais longe a
- *     bola, mais alto o olhar, e a arquibancada de fundo desce no quadro;
- *   • altura de 16 m e 45 m do eixo do campo: acima das placas (1,25 m) e do
- *     LED (3,1 m), antes do muro da arquibancada (54 m). O banco técnico fica
- *     em `z = 50`, atrás da lente (ver `buildSidelineBench` em `stadium.js`);
- *   • alvo 32 m à frente no chão e `fov = 54`: 27° de inclinação, o que deixa
- *     as placas do lado oposto no topo e o gramado até a borda de baixo.
- *
- * Medido com o `three` do vendor em 1280×720, para a bola em todo o campo: ela
- * fica entre 41% e 54% da altura da tela (nunca encosta nas bordas) e a 0 do
- * centro horizontal quando está no meio; jogador de linha no meio-campo com
- * 28 px de altura (eram 17 px na v0.5.44).
- *
- * `BROADCAST_CAMERA_LIMITS` é o teto do zoom "mais aberta" do menu de pausa:
- * sem ele, o `cameraZoom` de 1,2 levaria a lente para dentro da arquibancada.
+ * O material oficial não publica altura, distância ou FOV. Os presets abaixo
+ * são uma reconstrução geométrica das proporções da imagem 2560×1440, não
+ * valores atribuídos ao jogo original.
  */
-// FIFA 16: Tele Broadcast custom próximo do conhecido Height 15 / Zoom 6.
-// No nosso campo em metros isso corresponde a lente mais baixa, distância
-// lateral ~43 m e FOV 46°: jogadores cerca de 30% maiores que no vídeo enviado,
-// sem sacrificar a linha de passe imediatamente à frente.
+// Football League 2027: reconstruído a partir do screenshot oficial 2560×1440
+// publicado no press kit em 26/10/2026. A imagem mostra a lateral próxima fora
+// do quadro, quase toda a largura útil do gramado, área e arco simultaneamente,
+// e uma incidência mais alta que a antiga Tele do FIFA. Não há números oficiais:
+// estes valores reproduzem as proporções visíveis da referência no nosso campo.
 const CAMERA_PRESETS = {
   standard: {
-    height: 14.5, z: 43, zMin: 39, zMax: 48, targetAhead: 18, fov: 46,
-    panFactor: 1, zFollow: 0.24, aimLift: 0.085, aimBase: 0.2, topZoom: 0.06
+    height: 19, z: 45, zMin: 41, zMax: 50, targetAhead: 19, fov: 49,
+    panFactor: 0.92, zFollow: 0.2, aimLift: 0.07, aimBase: 0.15, topZoom: 0.035
   },
   career: {
-    height: 15.5, z: 46, zMin: 41, zMax: 51, targetAhead: 19, fov: 46,
-    panFactor: 1, zFollow: 0.23, aimLift: 0.085, aimBase: 0.15, topZoom: 0.05
+    height: 20, z: 48, zMin: 43, zMax: 53, targetAhead: 20, fov: 49,
+    panFactor: 0.92, zFollow: 0.19, aimLift: 0.07, aimBase: 0.1, topZoom: 0.03
   }
 };
 

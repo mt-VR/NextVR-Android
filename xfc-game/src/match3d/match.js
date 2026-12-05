@@ -486,8 +486,17 @@ export function createMatch(options = {}) {
       });
       engine.scene.add(model.root);
 
-      const base = FORMATION_433[slotIndex] || slot;
+      const rawBase = FORMATION_433[slotIndex] || slot;
       const sign = attackSign(team.side);
+      const customPlan = validatedPlan(options.gamePlans?.[team.side]?.[data.id || String(index)]);
+      // Direita/esquerda pertencem ao ponto de vista de quem ataca. Espelhar
+      // apenas X fazia o RW visitante ocupar fisicamente o corredor esquerdo.
+      // O papel continua RW; a coordenada lateral acompanha o sentido do time.
+      const base = {
+        ...rawBase,
+        ...customPlan,
+        z: (Number.isFinite(customPlan.z) ? customPlan.z : rawBase.z) * sign
+      };
       const player = {
         id: `${team.side}-${data.id || index}`,
         name: data.name || `Jogador ${index + 1}`,
@@ -500,7 +509,7 @@ export function createMatch(options = {}) {
         captain:Boolean(data.captain),
         instruction:data.instruction||'support',
         tacticalCustom:Number.isFinite(options.gamePlans?.[team.side]?.[data.id||String(index)]?.x)&&Number.isFinite(options.gamePlans?.[team.side]?.[data.id||String(index)]?.z),
-        tacticalBase:{...base,...validatedPlan(options.gamePlans?.[team.side]?.[data.id||String(index)])},
+        tacticalBase: { ...base },
         role,
         isKeeper,
         isGK: isKeeper,
