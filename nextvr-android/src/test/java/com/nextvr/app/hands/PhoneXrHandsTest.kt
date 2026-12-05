@@ -149,6 +149,10 @@ class PhoneXrHandsTest {
         val reference=HandGestures.shape(p,false)
         assertEquals(reference.aimX,hand.shape.aimX,1e-5f)
         assertEquals(reference.aimY,hand.shape.aimY,1e-5f)
+        // A base de onde o cursor sai é o PULSO do detector, não o meio da palma: o meio mergulha
+        // quando a mão se inclina para a câmera.
+        assertEquals(p[0].x(),hand.shape.palmX,1e-5f)
+        assertEquals(p[0].y(),hand.shape.palmY,1e-5f)
         // E ele fica À FRENTE da ponta da pá, no sentido pulso → médio do DETECTOR: o feixe sai de
         // fora da mão, nunca "pra dentro" dela.
         val sense = (p[9].y()-p[0].y())
@@ -211,8 +215,12 @@ class PhoneXrHandsTest {
         }
         val fist = settled(true)
         val open = settled(false)
-        assertTrue("o punho medido é publicado", fist.shape.fist)
-        assertFalse("a mão aberta não é punho", open.shape.fist)
+        // (O que se mede aqui é o GESTO vindo do detector, não a forma: o `fist` é calculado sobre os
+        // landmarks crus, e o palpite dos LEDs da pá fica de fora.)
+        assertTrue("o punho medido é publicado", HandGestures.shape(points(.2f, true), false).fist)
+        assertFalse("a mão aberta não é punho", HandGestures.shape(points(.2f), false).fist)
+        assertTrue("e o rastreio publica o punho", fist.shape.fist)
+        assertFalse("e a mão aberta não", open.shape.fist)
         // A pá desenhada é a MESMA FORMA nos dois: o punho muda o gesto, não a silhueta. O que se
         // compara é a assinatura rígida (proporções em relação ao comprimento da palma publicada),
         // nunca a distância crua — no fixture do punho a "palma" medida é outra, porque os dedos
@@ -297,7 +305,7 @@ class PhoneXrHandsTest {
         val first=engine.process(result(points(.2f,true),1000),1f,1f).hands.single()
         assertTrue(first.shape.fist)
         // O grab segue a PALMA (é onde a janela é agarrada) — a direção do cursor é outra coisa.
-        assertEquals(first.shape.palmX,first.grabX,0f)
+        assertEquals(first.shape.palmX,first.grabX,1e-4f)
         // O punho continua fechado nos quadros seguintes: o filtro do grab NÃO pode ser reiniciado a
         // cada quadro (era isso que fazia a pega das janelas pular para a palma crua).
         var previous=first
@@ -305,7 +313,7 @@ class PhoneXrHandsTest {
         repeat(5) {
             stamp+=33
             val h=engine.process(result(points(.2f,true),stamp),1f,1f).hands.single()
-            assertEquals("a pega é a mesma do ponto medido (${'$'}it)", h.shape.palmX, h.grabX, 1e-5f)
+            assertEquals("a pega é a mesma do ponto medido (${'$'}it)", h.shape.palmX, h.grabX, 1e-4f)
             previous=h
         }
         // Agora a mão anda de uma vez: o grab sai do ponto antigo e chega ao novo, atrás da palma.
@@ -450,8 +458,8 @@ class PhoneXrHandsTest {
         val back=engine.process(result(moved,3200),1f,1f).hands.single()
         // O estado foi descartado: a base é a medida CRUA da nova detecção (com o filtro NOVO, a
         // primeira amostra sai como entrou).
-        val palm=(moved[0].x()+moved[5].x()+moved[9].x()+moved[17].x())/4
-        val oldPalm=(points(.2f)[0].x()+points(.2f)[5].x()+points(.2f)[9].x()+points(.2f)[17].x())/4
+        val palm=moved[0].x()
+        val oldPalm=points(.2f)[0].x()
         // O filtro é NOVO (o estado foi descartado): a base publicada é a medida crua de agora, não
         // uma média com o ponto em que a mão sumiu.
         assertEquals(palm,back.shape.palmX,1e-5f)

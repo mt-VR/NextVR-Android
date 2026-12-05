@@ -124,11 +124,13 @@ class PhoneXrHands {
          */
         private const val HARD_REACH_FLOOR = .75f
         /**
-         * Teto do deslocamento da base em unidades ABSOLUTAS da imagem (meia tela de 90° de uma
-         * câmera dessas ≈ 0,02..0,03). 0,14 é ~7 px de 900 por quadro: corta o salto do landmark
-         * trocado, deixa passar a mão que atravessa a tela, e não depende do zoom da câmera.
+         * Teto ABSOLUTO do deslocamento da base por quadro (fração da imagem). 0,22 é meia tela de
+         * câmera de celular ~7 px de 900 por quadro na metade da imagem: corta o salto do landmark
+         * trocado (que é de 0,4 a 1,0), deixa passar a mão rápida e — o ponto — NÃO depende do
+         * tamanho aparente da mão, então a mão que se aproxima da câmera continua crescendo em vez de
+         * ficar presa no tamanho da primeira medida.
          */
-        private const val REACH_CAP_ABS = .2f
+        private const val REACH_CAP_ABS = .22f
         /** Quanto da distância antiga a base mantém no primeiro quadro depois de uma falha. */
         private const val WRIST_REACQUIRE = .55f
         /**
@@ -486,8 +488,9 @@ class PhoneXrHands {
                 val other = states[!left]
                 val lastH = other?.lastHand
                 if (other != null && lastH != null && stamp - other.lastStampNs in 1L..280_000_000L) {
-                    val dx = raw[0].x() - lastH.points[0]
-                    val dy = raw[0].y() - lastH.points[1]
+                    // PULSO com pulso: `points[0]` é a ponta do lado do pulso da pá publicada.
+                    val dx = raw[0].x() - lastH.shape.palmX
+                    val dy = raw[0].y() - lastH.shape.palmY
                     if (dx * dx + dy * dy < 0.032f) left = !left
                 }
             }
@@ -505,6 +508,10 @@ class PhoneXrHands {
             // `HandGestures.shape` usa como palma — assim o centro publicado e a pinça/cursor falam
             // do mesmo ponto. É este ponto (e não mais o landmark 0 sozinho) que é filtrado, então a
             // base não pode ficar para trás enquanto os dedos vão para a frente.
+            // A média dos quatro é a mesma que `HandGestures.shape` usa; ela serve só para o lado do
+            // polegar. O filtro da base é alimentado pelo PULSO (0): é o ponto que o detector entrega
+            // melhor (não mergulha quando a mão se inclina para a câmera) e o cursor cai exatamente
+            // onde a conta do shape o põe.
             val palmX = (raw[0].x() + raw[5].x() + raw[9].x() + raw[17].x()) * .25f
             val palmY = (raw[0].y() + raw[5].y() + raw[9].y() + raw[17].y()) * .25f
             var rawLen = kotlin.math.hypot(raw[9].x() - raw[0].x(), raw[9].y() - raw[0].y())
@@ -547,8 +554,8 @@ class PhoneXrHands {
             else if (clear && rawSide != state.side) state.side = rawSide
 
             // ---- 2. Filtro da base (a única coisa filtrada) ---------------------------------
-            var scx = state.cx.filter(palmX, stamp)
-            var scy = state.cy.filter(palmY, stamp)
+            var scx = state.cx.filter(raw[0].x(), stamp)
+            var scy = state.cy.filter(raw[0].y(), stamp)
             var axv = state.axF.filter(rawAx, stamp)
             var ayv = state.ayF.filter(rawAy, stamp)
             var len = state.lenF.filter(rawLen, stamp)
