@@ -265,12 +265,23 @@ function applyLeagueSoccerKit(model, colors) {
       // `trunk` e o export original o marcava como pele. Trate-o como camisa:
       // isso fecha o uniforme no peito em vez de deixar o atleta sem camisa.
       const torso = part === 'middle-trunk';
-      if (material.name !== 'league-kit' && !torso) continue;
+      const waist = part === 'body-pelvis';
+      if (material.name === 'league-skin' && !torso && !waist) {
+        // A textura original é um quadrado marrom uniforme. Usar a cor de pele
+        // do elenco dá diversidade real sem tingir cabelo, chuteira ou roupa.
+        material.map = null;
+        material.color.set(colors.skin || '#ad7955');
+        material.roughness = .92;
+        material.metalness = 0;
+        material.needsUpdate = true;
+        continue;
+      }
+      if (material.name !== 'league-kit' && !torso && !waist) continue;
       // kit_template.png é uma grade verde de depuração do League-Soccer.
       // Nunca deve multiplicar as cores reais do clube no jogo.
       material.map = null;
       material.color.copy(torso || part.includes('shirt')
-        ? primary : part.includes('trunks') ? shorts : part.includes('sock') ? socks : primary);
+        ? primary : waist || part.includes('trunks') ? shorts : part.includes('sock') ? socks : primary);
       material.roughness = .86;
       material.metalness = 0;
       material.needsUpdate = true;
@@ -278,36 +289,59 @@ function applyLeagueSoccerKit(model, colors) {
   });
 }
 
-/** Ajusta o cabelo original do League-Soccer sem trocar cabeça ou esqueleto. */
-function applyLeagueSoccerHair(model, style = 'short', color = '#251a12') {
+/** Cabelo móvel próprio: substitui o casco enorme do ASE por cortes compactos. */
+function applyLeagueSoccerHair(model, style = 'short', color = '#251a12', materials = [], geometries = []) {
   const normalized = String(style || 'short').replace(/^lab-/, '');
-  const aliases = { 'low-fade': 'side', shaved: 'bald', ragnarok: 'neymar', 'reference-mohawk': 'mohawk' };
-  const selected = aliases[normalized] || normalized;
-  const profiles = {
-    short:  { scale:[1,1,1], position:[0,0,0], rotation:0 },
-    curly:  { scale:[1.10,1.12,1.08], position:[0,.008,0], rotation:0 },
-    afro:   { scale:[1.26,1.30,1.22], position:[0,.018,0], rotation:0 },
-    mohawk: { scale:[.48,1.28,.92], position:[0,.018,0], rotation:0 },
-    neymar: { scale:[.88,1.22,1.02], position:[.018,.014,0], rotation:-.10 },
-    side:   { scale:[1.02,.92,1], position:[.018,-.006,0], rotation:-.08 },
-    bob:    { scale:[1.12,1.17,1.12], position:[0,-.018,-.005], rotation:0 }
+  const aliases = {
+    'low-fade':'side', 'mid-fade':'side', 'high-fade':'side', american:'short',
+    straight:'side', medium:'bob', long:'bob', wavy:'curly', quiff:'neymar',
+    design:'side', shaved:'bald', none:'bald', ragnarok:'neymar', 'reference-mohawk':'mohawk'
   };
-  model.traverse(mesh => {
-    if (!mesh.isMesh || mesh.name !== 'neck-hair') return;
-    mesh.visible = selected !== 'bald';
-    const profile = profiles[selected] || profiles.short;
-    mesh.scale.set(...profile.scale);
-    mesh.position.set(...profile.position);
-    mesh.rotation.z = profile.rotation;
-    for (const material of materialList(mesh)) {
-      material.map = null;
-      material.color.set(color);
-      material.roughness = selected === 'curly' || selected === 'afro' ? 1 : .9;
-      material.metalness = 0;
-      material.needsUpdate = true;
-    }
-    mesh.userData.hairStyle = selected;
-  });
+  const selected = aliases[normalized] || normalized;
+  model.traverse(mesh => { if (mesh.isMesh && mesh.name === 'neck-hair') mesh.visible = false; });
+  if (selected === 'bald') return;
+  const head = findBone(model, 'Head');
+  if (!head) return;
+  const material = new THREE.MeshStandardMaterial({ color, roughness:.96, metalness:0 });
+  materials.push(material);
+  const profiles = {
+    short:  { scale:[1,.78,1], position:[0,.176,-.020], rotation:0 },
+    curly:  { scale:[1.05,.92,1.03], position:[0,.178,-.020], rotation:0 },
+    afro:   { scale:[1.18,1.12,1.14], position:[0,.182,-.020], rotation:0 },
+    mohawk: { scale:[.38,1.12,.90], position:[0,.180,-.020], rotation:0 },
+    neymar: { scale:[.82,1.06,.96], position:[.018,.181,-.020], rotation:-.10 },
+    side:   { scale:[.96,.82,.98], position:[.012,.174,-.020], rotation:-.07 },
+    bob:    { scale:[1.08,1.04,1.08], position:[0,.160,-.020], rotation:0 },
+    dreads: { scale:[1.02,.90,1.02], position:[0,.174,-.020], rotation:0 }
+  };
+  const profile = profiles[selected] || profiles.short;
+  const capGeometry = new THREE.SphereGeometry(.112, 12, 7, 0, Math.PI * 2, 0, Math.PI / 2);
+  const cap = new THREE.Mesh(capGeometry, material);
+  cap.name = `xfc-league-hair-${selected}`;
+  cap.scale.set(...profile.scale);
+  cap.position.set(...profile.position);
+  cap.rotation.z = profile.rotation;
+  cap.castShadow = true;
+  head.add(cap);
+  geometries.push(capGeometry);
+
+  if (selected === 'curly' || selected === 'afro') {
+    const bumpGeometry = new THREE.IcosahedronGeometry(selected === 'afro' ? .034 : .026, 1);
+    const points = [[-.065,.226,-.045],[0,.248,-.055],[.065,.226,-.045],[-.075,.205,.015],[0,.238,.020],[.075,.205,.015],[-.045,.215,-.10],[.045,.215,-.10]];
+    const curls = new THREE.InstancedMesh(bumpGeometry, material, points.length);
+    const matrix = new THREE.Matrix4();
+    points.forEach(([x,y,z], index) => curls.setMatrixAt(index, matrix.makeTranslation(x,y,z)));
+    curls.name = 'xfc-league-hair-texture'; curls.castShadow = true; head.add(curls); geometries.push(bumpGeometry);
+  }
+  if (selected === 'dreads') {
+    const lockGeometry = new THREE.CylinderGeometry(.008,.011,.125,6);
+    const locks = new THREE.InstancedMesh(lockGeometry, material, 8);
+    const points = [[-.078,.145,-.035],[-.065,.145,.025],[-.04,.15,.07],[.078,.145,-.035],[.065,.145,.025],[.04,.15,.07],[-.03,.145,-.10],[.03,.145,-.10]];
+    const matrix = new THREE.Matrix4();
+    points.forEach(([x,y,z], index) => locks.setMatrixAt(index, matrix.makeTranslation(x,y,z)));
+    locks.name = 'xfc-league-dreadlocks'; locks.castShadow = true; head.add(locks); geometries.push(lockGeometry);
+  }
+  cap.userData.hairStyle = selected;
 }
 
 function addLeagueSoccerKitDetails(bones, options, materials, geometries, textures) {
@@ -612,9 +646,9 @@ export function createGltfPlayer(options = {}) {
       primary: `#${primary.getHexString()}`,
       secondary: kit.shorts || `#${secondary.getHexString()}`,
       socks: kit.socks || `#${primary.getHexString()}`,
+      skin: skinTone || '#ad7955',
       isKeeper
     });
-    applyLeagueSoccerHair(model, hairStyle, hairColor);
     root.userData.teamKitApplied = true;
     root.userData.hairStyleApplied = hairStyle;
     root.userData.sourceProject = 'League-Soccer';
@@ -708,6 +742,7 @@ export function createGltfPlayer(options = {}) {
   const gloveGeometries=[];
   addPlayerAccessories(model,{...options,isKeeper},materials,gloveGeometries);
   if (playerPack.id === 'league-soccer') {
+    applyLeagueSoccerHair(model, hairStyle, hairColor, materials, gloveGeometries);
     addLeagueSoccerAccessories(root, bones, options, materials, gloveGeometries);
     addLeagueSoccerKitDetails(bones, { ...options, number }, materials, gloveGeometries, ownedTextures);
   }
@@ -1145,6 +1180,7 @@ export function createGltfPlayer(options = {}) {
     speed: 1,
     mask: 'full',
     locomotion: 'idle',
+    gaitActive: false,
     locomotionWeights: { idle: 1, jog: 0, run: 0, sprint: 0 },
     gestures: new Map(),
     lastDistance: 0,
@@ -1176,7 +1212,11 @@ export function createGltfPlayer(options = {}) {
   let gaitGroundOffset=0,previousX=null,previousZ=null,previousSpeed=0,gaitAcceleration=0;
   let gaitStride=.65,shieldWeight=0,dribbleWeight=0,breathing=0,effort=0;
   function updateLocomotion(speed, dt, movement) {
-    const value = Math.max(0, Number(speed) || 0);
+    const measured = Math.max(0, Number(speed) || 0);
+    // Histerese: microcorreções da IA e restos de velocidade depois do apito
+    // não podem ligar/desligar o ciclo de passada e fazer uma perna mexer só.
+    if (state.gaitActive ? measured < .42 : measured > .82) state.gaitActive = !state.gaitActive;
+    const value = state.gaitActive ? measured : 0;
     let idle = 0;
     let jog = 0;
     let run = 0;

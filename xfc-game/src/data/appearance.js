@@ -77,16 +77,21 @@ const LOOKS = [
   [["Julio Furch"], "#ce9d76", "lab-american", "#64452c"]
 ];
 const key = name => String(name||'').normalize('NFD').replace(/[\u0300-\u036f]/g,'').toLowerCase().replace(/[^a-z0-9]/g,'');
-function hashedStyle(name) {
+const DEFAULT_SKIN_TONES = ['#f0c7a5', '#c58b65', '#956043', '#5f3d2d'];
+function appearanceHash(name) {
   const k = key(name);
   let h = 2166136261;
   for (let i = 0; i < k.length; i += 1) h = Math.imul(h ^ k.charCodeAt(i), 16777619);
-  return LAB_STYLES[(h >>> 0) % LAB_STYLES.length];
+  return h >>> 0;
+}
+function hashedStyle(name) {
+  return LAB_STYLES[appearanceHash(name) % LAB_STYLES.length];
 }
 const profiles = new Map(LOOKS.flatMap(([names,skinTone,hairStyle,hairColor,details={}])=>names.map(name=>[key(name),{skinTone,hairStyle,hairColor,...details}])));
 export function appearanceFor(player={}) {
+  const identity=player.fullName||player.name||'xfc';
   const known=profiles.get(key(player.fullName)) || profiles.get(key(player.name));
-  return { careerHair:true,skinTone:'#ad7955',hairStyle:hashedStyle(player.fullName||player.name||'xfc'),hairColor:'#2b1d14',
+  return { careerHair:true,skinTone:DEFAULT_SKIN_TONES[appearanceHash(identity)%DEFAULT_SKIN_TONES.length],hairStyle:hashedStyle(identity),hairColor:'#2b1d14',
     ...(known||{}),...(player.appearance||{}),
     heightScale:player.appearance?.heightScale || (player.height?player.height/182:1),
     source:known?'player-profile':player.appearance?'roster':'default-unverified' };

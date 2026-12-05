@@ -94,18 +94,18 @@ export function proCameraAreaTarget(playerX, playerZ, attack = 1, halfLength = P
  * `BROADCAST_CAMERA_LIMITS` é o teto do zoom "mais aberta" do menu de pausa:
  * sem ele, o `cameraZoom` de 1,2 levaria a lente para dentro da arquibancada.
  */
-// v0.5.59: Kick Off volta à lente pré-0.5.58 (16 m / 45 m). A carreira, no
-// campo maior, chega mais perto para o atleta não virar um ponto no gramado.
-// Tele Broadcast (EA FC): altura ~16–20, zoom baixo, segue a bola, atletas
-// grandes no quadro, pouco das laterais. Não cola no jogador.
+// FIFA 16: Tele Broadcast custom próximo do conhecido Height 15 / Zoom 6.
+// No nosso campo em metros isso corresponde a lente mais baixa, distância
+// lateral ~43 m e FOV 46°: jogadores cerca de 30% maiores que no vídeo enviado,
+// sem sacrificar a linha de passe imediatamente à frente.
 const CAMERA_PRESETS = {
   standard: {
-    height: 16, z: 50, zMin: 44, zMax: 56, targetAhead: 22, fov: 50,
-    panFactor: 1, zFollow: 0.32, aimLift: 0.1, aimBase: 0.2, topZoom: 0.1
+    height: 14.5, z: 43, zMin: 39, zMax: 48, targetAhead: 18, fov: 46,
+    panFactor: 1, zFollow: 0.24, aimLift: 0.085, aimBase: 0.2, topZoom: 0.06
   },
   career: {
-    height: 17, z: 54, zMin: 46, zMax: 60, targetAhead: 24, fov: 50,
-    panFactor: 1, zFollow: 0.3, aimLift: 0.1, aimBase: 0.15, topZoom: 0.08
+    height: 15.5, z: 46, zMin: 41, zMax: 51, targetAhead: 19, fov: 46,
+    panFactor: 1, zFollow: 0.23, aimLift: 0.085, aimBase: 0.15, topZoom: 0.05
   }
 };
 

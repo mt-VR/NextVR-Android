@@ -94,7 +94,9 @@ export function createEngine(canvas, options = {}) {
   renderer.setSize(STAGE_WIDTH, STAGE_HEIGHT, false);
   renderer.outputColorSpace = THREE.SRGBColorSpace;
   renderer.toneMapping = THREE.ACESFilmicToneMapping;
-  renderer.toneMappingExposure = 1.05;
+  // Exposição de transmissão: o vídeo real no Android mostrou atletas quase
+  // pretos contra o gramado. 1,18 preserva o verde e recupera rosto/uniforme.
+  renderer.toneMappingExposure = 1.18;
   renderer.shadowMap.enabled = options.shadows ?? (explicitQuality?graphics.shadows:!lowPower);
   renderer.shadowMap.type = (lowPower || graphics.mobile)
     ? THREE.PCFShadowMap
