@@ -232,9 +232,10 @@ class PhoneXrHandsTest {
         for ((a, b) in signature(open).zip(signature(fist))) {
             assertEquals("a forma é a mesma pá", a, b, .03f)
         }
-        // E a largura publicada (`palmWidth`) continua sendo a MEDIDA, não a da pá: é dela que sai a
-        // profundidade, e o punho muda a palma na imagem.
-        assertNotEquals("a largura real não é a da pá", open.shape.palmWidth, fist.shape.palmWidth)
+        // E a largura publicada (`palmWidth`) continua sendo a do DETECTOR (é dela que sai a
+        // profundidade), não a da pá — que é rígida e não muda com a pose.
+        assertEquals(HandGestures.shape(points(.2f), false).palmWidth, open.shape.palmWidth, 1e-6f)
+        assertEquals(HandGestures.shape(points(.2f, true), false).palmWidth, fist.shape.palmWidth, 1e-6f)
     }
 
     @Test fun briefMissIsBridgedByAPredictionThatHoldsButNeverStartsAGesture() {
