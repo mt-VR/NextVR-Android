@@ -54,6 +54,15 @@ export const ENTRY_ABOUT_TEXT = [ENTRY_ABOUT_TITLE, ...ENTRY_ABOUT_PARAGRAPHS].j
 
 export const ENTRY_UPDATES = Object.freeze([
   {
+    id: 'mao-antiga-de-volta-bracos-do-gorila-na-tela',
+    tag: 'A MÃO ANTIGA DE VOLTA · OS BRAÇOS DO GORILA SÃO OS SEUS · PRIMEIRA PESSOA',
+    time: 'Agora',
+    heading: 'A Mão Voltou a Ser a de Antes e o Gorila Agora Tem os Braços Dele na Sua Frente',
+    desc: 'A MÃO: você pediu e está desfeito — a mão de palito saiu e voltou o rastreio ANTERIOR, o da malha de 21 pontos com o filtro por junta. O app volta a publicar a mão do detector com o conserto de osso, o limite de alcance por dedo e o filtro de cada junta, e o desenho volta a ser a mão de sempre (as cinco cadeias de dedo, sem a pá rígida). O que tinha vindo na 2.6.9 para o jogo continua: o rastreio mais rápido, a mão segurada quando o detector a perde e a janelinha de carregamento. '
+      + 'OS BRAÇOS DO GORILA: "o gorilla é o nosso personagem, e nós olha como se fossemos ele". A pesquisa é de como o Gorilla Tag faz o boneco do jogador: sem pernas, o corpo cortado no tronco e, em primeira pessoa, o que o jogador vê de si são OS PRÓPRIOS BRAÇOS e os punhos. Era isso que faltava aqui. O jogo só posicionava o braço quando havia mão detectada — com a mão parada, o gorila ficava sem braço nenhum na tela, e o descanso das mãos estava no canto de baixo da lente (medido no modelo: só 1,2 % da tela coberta pelos braços). '
+      + 'Agora o braço é posicionado em TODO quadro: sem mão, os dois punhos descansam na parte de baixo da tela (14,2 % da tela, medido); com mão, o braço vai para onde ela está. A mão rastreada também ganhou piso e teto no mapeamento — antes uma mão baixa no quadro virava um braço 1 m abaixo do olho, fora do campo de visão, e era o "os braços não aparecem". E o braço passou a sair do OMBRO de verdade do modelo, não de um ponto chutado na frente do olho: ele dobra no lugar certo e o punho não atravessa o peito. A sua cabeça e o seu tronco continuam fora da sua vista, como no Gorilla Tag — e os outros jogadores continuam vendo o seu gorila inteiro.',
+  },
+  {
     id: 'mao-de-palito-gorilla-mais-leve-janelinha-de-carregando',
     tag: 'MÃO DE PALITO · GORILLA MAIS LEVE · JANELINHA DE CARREGANDO',
     time: 'Agora',

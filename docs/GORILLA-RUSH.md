@@ -12,6 +12,8 @@ tools/gorilla-rush/adapt.mjs        transforma o HTML original no asset do APK
 tools/gorilla-rush/parts/net.js     o online (substitui o PeerJS)
 tools/gorilla-rush/parts/ingame.js  menu com mira pelo giroscópio + arranque
 tools/gorilla-rush/parts/game.css   faixa de estado / aviso do gesto
+tools/gorilla-rush/parts/bracos.js  primeira pessoa: descanso das mãos, teto do mapeamento da mão,
+                                    alvo do braço a partir do ombro (2.6.10)
 tools/gorilla-rush/vendor/          SkeletonUtils do three r128 (o único que o Cockpit não traz)
 ```
 
@@ -103,9 +105,9 @@ O `gameKind` ("cockpit" | "gorilla") decide a página que abre, a etapa que o wa
   por olho com scissor. O `applyRt()` do jogo de avião virou no-op (`if(!rtL)return`) e `makeRTs()`
   também: não há mais alvo de render. Os degraus de resolução (`RT_STEPS`) ficaram registrados, mas
   sem alvo não há realocação — o que também tirou o soluço que eles causavam.
-* **Braços:** as mãos em repouso ficam à frente e abaixo* **Braços:** as mãos em repouso ficam à frente e abaixo (`hl=[V3(-.32,-.62,.5),…]`), dentro do
-  campo de visão, como no Gorilla Tag. Sem isso (o original usava `-1.05` em `y` e `z 0.02`) não
-  havia braço nenhum à vista enquanto nenhuma mão fosse detectada.
+* **Braços:** as mãos em repouso ficam à frente e abaixo (`hl=[V3(-.20,-.30,.55),…]`, ver 2.6.10
+  acima), dentro do campo de visão, como no Gorilla Tag. Sem isso (o original usava `-1.05` em `y` e
+  `z 0.02`) não havia braço nenhum à vista enquanto nenhuma mão fosse detectada.
 * **Robustez do laço:** o bloco por quadro que toca o modelo (`LM`) é guardado por `if(LM){…}` — o
   GLB carrega depois do primeiro quadro, e antes um quadro sem modelo quebrava o laço antes do
   `renderPlay()`. Se o modelo não chegar em 8 s, o jogo registra o motivo (`nvLog`), que o app mostra
@@ -221,6 +223,33 @@ Agora:
   mapa) e, por segurança, refaz o raio de 80 m acima dele; o jogador nasce **1,12 m acima do chão**;
 * a cada quadro, um raio de 8 m acima dos pés devolve o jogador para cima do terreno se ele acabar
   embaixo dele (queda, mapa recarregado, nascimento herdado).
+
+## Primeira pessoa: os braços do jogador (2.6.10)
+
+Pedido: **"bota os braços do gorilla como se fosse o nosso, o gorilla é o nosso personagem, e nós
+olha como se fossemos ele"**. A pesquisa (GameSpot, Kotaku, UploadVR, Steam) diz o que o Gorilla Tag
+faz com o boneco do jogador: o avatar **não tem pernas**, o corpo é **cortado no tronco** e, em
+primeira pessoa, o jogador vê de si **os próprios braços e punhos** — não vê a cabeça, não vê o
+tronco por dentro. É essa a régua usada aqui.
+
+`tools/gorilla-rush/parts/bracos.js` entra no laço por quadro (`adapt.mjs`, âncora no estado das
+mãos) e resolve três coisas medidas no modelo de verdade (three r128 + `assets/gorila-tag.glb`, com a
+câmera no olho e o campo da lente Cardboard: 80° na horizontal ≈ 93° na vertical):
+
+* **Descanso dentro da tela.** `hl` era `(-0,32 · -0,62 · 0,50)` — 51° abaixo do centro, a 0,86 m.
+  Com o campo da lente isso é o canto de baixo: **1,2 % da tela** coberta pelos braços. Agora é
+  `(-0,20 · -0,30 · 0,55)`: **14,2 %**, com antebraços e punhos vindo de baixo, como no Gorilla Tag.
+* **A mão rastreada não sai do campo.** O mapeamento da imagem era `(s.y-.5)*3,2-.15` **sem teto**:
+  uma mão em y = 0,8 virava 1,11 m abaixo do olho — o braço inteiro fora da tela (o "os braços não
+  aparecem"). `nvMaoAlvo()` usa ganho 2,2 com piso em -0,58 m, teto em +0,12 m, profundidade entre
+  0,42 m e 0,85 m e lado em ±0,78 m.
+* **O braço sai do ombro.** `nvBracoAlvo()` monta o alvo a partir de `upper_arm_L/R` (o ombro real do
+  modelo) e corta no alcance `ARM` — antes o limite partia de um ponto chutado 12 cm à frente do
+  olho, e o braço dobrava no lugar errado.
+
+A cabeça do jogador continua fora de vista na partida (`LM.head.scale = 0,001`, como em 2.6.6) e o
+mesmo `pl` é clonado para os remotos — lá a cabeça e as pernas existem, porque é o gorila que os
+outros jogadores veem. O corpo **não** é apagado (`pl.visible = false` deixaria os remotos sem nada).
 
 ## O corpo visto de dentro: por que "o gorilla não aparece" (2.6.6)
 

@@ -107,10 +107,38 @@ html = html.replace(RENDER_PLAY,
 // no Gorilla Tag — é onde a mão de verdade vai aparecer quando o NextVR mandar o quadro.
 const REST_OLD = 'hl=[V3(-.22,-1.05,.02),V3(.22,-1.05,.02)]';
 MUST(html, REST_OLD, 'descanso das mãos (hl)');
-html = html.replace(REST_OLD, 'hl=[V3(-.32,-.62,.5),V3(.32,-.62,.5)]');
+// 2.6.10: o descanso de (-,32 · -,62 · ,50) estava 51° abaixo do olho — no canto de baixo da lente,
+// fora de vista (1,2 % da tela). O de agora é o do Gorilla Tag: os punhos na parte de baixo da tela.
+const REST_NOVO = 'hl=[V3(-.20,-.30,.55),V3(.20,-.30,.55)]';
+html = html.replace(REST_OLD, REST_NOVO);
 const GOAL_OLD = 'V3(i?.22:-.22,-1.05,.02)';
 MUST(html, GOAL_OLD, 'destino das mãos sem detecção');
-html = html.replace(GOAL_OLD, 'V3(i?.32:-.32,-.62,.5)');
+html = html.replace(GOAL_OLD, REST_NOVO.replace('hl=', ''));
+
+/* 3e3. A MÃO RASTREADA: com teto, e com o braço saindo do ombro ------------------------------ */
+// O mapeamento antigo — `((s.p.y-.5)*3.2-.15)` na altura, sem limite — colocava a mão baixa 1,11 m
+// abaixo do olho (fora do campo de 80°) e limitava o alcance a partir de um ponto chutado 12 cm à
+// frente do olho. `nvMaoAlvo` (parts/bracos.js) põe piso/teto na altura e na profundidade, e
+// `nvBracoAlvo` parte do ombro REAL do modelo.
+const MAO_OLD = 'const goal=on?V3((s.p.x-.5)*1.8,(.5-s.p.y)*3.2-.15,Math.max(.4,Math.min(.9,.12/s.p.s))):V3(i?.32:-.32,-.62,.5);';
+MUST(html, MAO_OLD, 'alvo da mão vinda da imagem');
+html = html.replace(MAO_OLD, 'const goal=on&&s.p?nvMaoAlvo(s.p):V3(i?.20:-.20,-.30,.55);');
+const BRACO_OLD = 'const sh=V3(P.x-fw.x*.12,P.y-.3,P.z-fw.z*.12),des=P.clone().addScaledVector(rt,hl[i].x).addScaledVector(V3(0,1,0),hl[i].y).addScaledVector(fw,hl[i].z),dd=des.sub(sh),w=sh.clone().add(dd.setLength(Math.min(dd.length(),ARM)));\n  tgt[i].copy(w);';
+MUST(html, BRACO_OLD, 'alvo do braço no laço');
+html = html.replace(BRACO_OLD, 'nvBracoAlvo(tgt[i],i,hl[i],P,fw,rt,LM);');
+
+/* 3e2. OS BRAÇOS DO GORILA SÃO OS DO JOGADOR (primeira pessoa) -------------------------------- */
+// Pedido: "bota os braços do gorilla como se fosse o nosso, o gorilla é o nosso personagem, e nós
+// olha como se fossemos ele". O Gorilla Tag (pesquisado nesta rodada) não tem pernas, corta o corpo
+// no tronco e mostra ao jogador os PRÓPRIOS braços e punhos. `parts/bracos.js` ajusta o descanso das
+// mãos para dentro do campo de visão, põe teto no mapeamento da mão rastreada (antes uma mão baixa
+// virava um braço 1 m abaixo do olho, fora da tela) e faz o braço partir do ombro de verdade.
+// Ele entra ANTES do estado do laço, porque o laço usa `NV_BRACOS`/`nvMaoAlvo`/`nvBracoAlvo`.
+const BRACOS_INICIO = 'const HO=[{d:null,A:null,c:[.3,.3,.3]},{d:null,A:null,c:[.3,.3,.3]}],slot=[{p:null,t:0},{p:null,t:0}],hl=[V3(-.32,-.62,.5),V3(.32,-.62,.5)]';
+MUST(html, BRACOS_INICIO, 'início do estado das mãos no laço');
+html = html.replace(BRACOS_INICIO,
+  (await part('bracos.js')).trim() + '\n' + BRACOS_INICIO
+    .replace('hl=[V3(-.32,-.62,.5),V3(.32,-.62,.5)]', 'hl=[V3(-.20,-.30,.55),V3(.20,-.30,.55)]'));
 
 /* 3f. O modelo pode chegar depois: sem ele o jogo não pode parar de desenhar ---------------- */
 // `LM` só existe quando o GLB do gorila terminou de carregar. Sem esta guarda, um quadro antes

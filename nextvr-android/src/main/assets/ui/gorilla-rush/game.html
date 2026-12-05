@@ -605,7 +605,96 @@ async function loadMap(){try{
  }catch(e){st('Map error ('+e+') – flat ground');flat()}
  mapDone=true;chk()}
 // ---------- mãos ----------
-const HO=[{d:null,A:null,c:[.3,.3,.3]},{d:null,A:null,c:[.3,.3,.3]}],slot=[{p:null,t:0},{p:null,t:0}],hl=[V3(-.32,-.62,.5),V3(.32,-.62,.5)],tgt=[V3(),V3()],ov=$('ov'),ox=ov.getContext('2d');let camOn=false;
+// ---------- OS BRAÇOS SÃO DO JOGADOR (primeira pessoa) — 2.6.10 ----------
+//
+// Pedido do usuário: "bota os braços do gorilla como se fosse o nosso, o gorilla é o nosso
+// personagem, e nós olha como se fossemos ele".
+//
+// Como o Gorilla Tag faz (pesquisa desta rodada): o avatar não tem pernas, o corpo é cortado no
+// tronco e, em primeira pessoa, o jogador vê OS PRÓPRIOS BRAÇOS/PUNHOS — não vê a própria cabeça e
+// não vê o próprio tronco por dentro. É só isso que este arquivo acerta no jogo:
+//
+//   1. A POSE DE DESCANSO FICA NA TELA. As mãos em repouso estavam em (-0,32 · -0,62 · 0,50),
+//      medidas a partir do olho: 51° abaixo do centro e a 0,86 m. Com o campo de 80° da lente
+//      Cardboard, isso é o canto de baixo — na prática, nenhum braço à vista (medido no modelo:
+//      1,2 % da tela coberta). Agora o descanso é (-0,20 · -0,30 · 0,55): dois punhos na parte de
+//      baixo da tela, como no Gorilla Tag (medido: 14,2 % da tela).
+//   2. A MÃO RASTREADA NÃO JOGA O BRAÇO PARA FORA DA TELA. O mapeamento da imagem para o mundo
+//      usava 3,2 de ganho na altura e não tinha teto: uma mão em y = 0,8 (baixa no quadro) virava
+//      1,11 m abaixo do olho — o braço saía inteiro do campo de visão e "desaparecia" justo quando
+//      a pessoa abaixava a mão. Agora a altura tem ganho 2,2 e piso em -0,58 m (o punho fica na
+//      beirada de baixo da tela), e a profundidade fica entre 0,42 m e 0,85 m — perto o bastante
+//      para o braço aparecer, longe o bastante para não furar o rosto.
+//   3. O BRAÇO PARTE DO OMBRO DE VERDADE. O alvo era limitado a partir de um ponto chutado 12 cm à
+//      frente do olho; com o ombro real (o osso `upper_arm_*`) o braço dobra no lugar certo e o
+//      punho não atravessa o peito.
+//
+// O que NÃO está aqui: física, mapa, lentes, rede, soco. O corpo é o mesmo (`pl`), com a cabeça fora
+// de vista na partida (`LM.head.scale = 0,001`, como já era) e sem pernas — o modelo do HTML antigo
+// termina no quadril, que é o "cortado no tronco" do Gorilla Tag.
+
+/**
+ * Números da primeira pessoa, medidos no modelo de verdade (three r128 + o GLB do APK):
+ *   - `descanso` — punho esquerdo no mundo, em metros, relativo ao olho (x → direita, y → cima,
+ *     z → frente). O direito é o espelho.
+ *   - `altura`   — teto e piso da altura do punho vindo da imagem. O piso mantém o punho na beirada
+ *     de baixo da tela quando a pessoa abaixa a mão.
+ *   - `fundo`    — profundidade do punho (0,42 m a 0,85 m), tirada do tamanho da palma na imagem.
+ *   - `lado`     — quanto o punho abre para os lados, em metros, no máximo.
+ */
+const NV_BRACOS = {
+  descanso: [0.20, -0.30, 0.55],
+  altura: [-0.58, 0.12],
+  fundo: [0.42, 0.85],
+  lado: 0.78,
+  lateral: 1.8,
+  vertical: 2.2,
+  centro: -0.12,
+};
+
+/**
+ * A mão da IMAGEM (x, y em 0..1 com y para baixo; `s` = largura da palma) virando um ponto do mundo
+ * relativo ao olho: `{x: direita, y: cima, z: frente}`.
+ *
+ * O `x` não é espelhado: é assim que o rastreio do NextVR já publica (o rótulo esquerda/direita vem
+ * do `left` do detector, não da posição na imagem) e é o que o jogo já usava para bater no chão.
+ */
+function nvMaoAlvo(s) {
+  const x = Math.max(-NV_BRACOS.lado, Math.min(NV_BRACOS.lado, (s.x - .5) * NV_BRACOS.lateral));
+  const y = Math.max(NV_BRACOS.altura[0], Math.min(NV_BRACOS.altura[1],
+    (.5 - s.y) * NV_BRACOS.vertical + NV_BRACOS.centro));
+  const z = Math.max(NV_BRACOS.fundo[0], Math.min(NV_BRACOS.fundo[1], .12 / Math.max(.05, s.s)));
+  return { x, y, z };
+}
+
+/**
+ * O alvo do osso da mão no MUNDO, com o braço limitado ao alcance dele e partindo do ombro real.
+ *
+ * `hl` é o ponto relativo ao olho (a mão rastreada, ou o descanso), `P` é o olho no mundo, `fw`/`rt`
+ * são a frente e a direita do jogador (achatadas). `M` é o rig (`LM`); se o modelo ainda não chegou,
+ * o ombro é estimado no lugar de sempre para o jogo não parar.
+ *
+ * Devolve o próprio `out` (o `tgt[i]` do laço) para não alocar a cada quadro.
+ */
+function nvBracoAlvo(out, i, hl, P, fw, rt, M) {
+  const chave = i ? 'R' : 'L';
+  const osso = M && M['u' + chave];
+  const ombro = osso
+    ? osso.getWorldPosition(V3())
+    : V3(P.x - fw.x * .10 + rt.x * (i ? .19 : -.19), P.y - .30, P.z - fw.z * .10 + rt.z * (i ? .19 : -.19));
+  const alvo = V3(
+    P.x - fw.x * .12 + rt.x * hl.x + fw.x * hl.z,
+    P.y + hl.y,
+    P.z - fw.z * .12 + rt.z * hl.x + fw.z * hl.z,
+  );
+  const d = alvo.sub(ombro);
+  // O braço tem (L1 + L2); `arm2()` já corta o alvo nele, mas cortar aqui mantém o `tgt` alinhado
+  // com onde o punho realmente fica — é esse ponto que o soco e a rede usam.
+  const alcance = Math.min(d.length(), Math.max(.2, ARM) * .995);
+  out.copy(ombro).add(d.setLength(alcance));
+  return out;
+}
+const HO=[{d:null,A:null,c:[.3,.3,.3]},{d:null,A:null,c:[.3,.3,.3]}],slot=[{p:null,t:0},{p:null,t:0}],hl=[V3(-.20,-.30,.55),V3(.20,-.30,.55)],tgt=[V3(),V3()],ov=$('ov'),ox=ov.getContext('2d');let camOn=false;
 async function startCam(){if(camOn)return;const v=$('v');
  let stream;try{stream=await navigator.mediaDevices.getUserMedia({video:{facingMode:{ideal:'environment'},width:{ideal:320},height:{ideal:240},frameRate:{ideal:30,max:30}},audio:false})}catch(e){stream=await navigator.mediaDevices.getUserMedia({video:true,audio:false})}
  v.srcObject=stream;await v.play();$('cam').style.display='block';camOn=true;
@@ -902,10 +991,9 @@ function frame(t){if(!R.xr.isPresenting)requestAnimationFrame(frame);const dt=Ma
  const d=V3(0,0,-1).applyQuaternion(cam.quaternion),fw=V3(d.x,0,d.z).normalize(),rt=V3(-fw.z,0,fw.x),now=performance.now();const XRH=[null,null];if(R.xr.isPresenting){xrRig.position.set(P.x,P.y-1.1,P.z);for(let i=0;i<2;i++){const c=R.xr.getController(i);if(c.visible)XRH[i]=c.getWorldPosition(V3())}}
   const dsum=V3();let n=0,dnS=0;
  for(let i=0;i<2;i++){const s=slot[i],xh=XRH[i],on=!!xh||(s.p&&now-s.t<900);if(xh&&!s.p)s.p={x:.5,y:0,s:.1,l:null};
-  const goal=on?V3((s.p.x-.5)*1.8,(.5-s.p.y)*3.2-.15,Math.max(.4,Math.min(.9,.12/s.p.s))):V3(i?.32:-.32,-.62,.5);
+  const goal=on&&s.p?nvMaoAlvo(s.p):V3(i?.20:-.20,-.30,.55);
   const prev=hl[i].clone();hl[i].lerp(goal,1-Math.exp(-dt*20));if(xh){const dP=xh.clone().sub(P);hl[i].set(dP.dot(rt),dP.y,dP.dot(fw))}
-  const sh=V3(P.x-fw.x*.12,P.y-.3,P.z-fw.z*.12),des=P.clone().addScaledVector(rt,hl[i].x).addScaledVector(V3(0,1,0),hl[i].y).addScaledVector(fw,hl[i].z),dd=des.sub(sh),w=sh.clone().add(dd.setLength(Math.min(dd.length(),ARM)));
-  tgt[i].copy(w);const real=on?handTouch(tgt[i],fw,rt):false,tc=real||(on&&gPrev&&s.p.y>.3),tp=touch[i];touch[i]=tc;if(tc&&!tp)tapSound(i,real?lastCls:gCls,.35+Math.min(.65,hl[i].distanceTo(prev)/dt*.4));
+  nvBracoAlvo(tgt[i],i,hl[i],P,fw,rt,LM);const real=on?handTouch(tgt[i],fw,rt):false,tc=real||(on&&gPrev&&s.p.y>.3),tp=touch[i];touch[i]=tc;if(tc&&!tp)tapSound(i,real?lastCls:gCls,.35+Math.min(.65,hl[i].distanceTo(prev)/dt*.4));
   {const ho=HO[i],l=on&&s.p.l;if(l){const asp=(ov.width/ov.height)||1.33,cr=V3(1,0,0).applyQuaternion(cam.quaternion),cu=V3(0,1,0).applyQuaternion(cam.quaternion),cf=V3(0,0,-1).applyQuaternion(cam.quaternion),
     cv=(a,b)=>V3().addScaledVector(cr,(a.x-b.x)*asp).addScaledVector(cu,-(a.y-b.y)).addScaledVector(cf,(a.z-b.z)*asp*.7),
     dist=(a,b)=>Math.hypot((a.x-b.x)*asp,a.y-b.y,(a.z-b.z)*asp*.7),cl=(x,lo,hi)=>Math.max(0,Math.min(1,(hi-x)/(hi-lo))),

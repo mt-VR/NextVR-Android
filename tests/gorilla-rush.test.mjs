@@ -349,9 +349,13 @@ test('o boneco e os braços: o gorila não pode "sumir" e a mão move o braço',
   assert.ok(adapt.includes("const REST_OLD = 'hl=[V3(-.22,-1.05,.02),V3(.22,-1.05,.02)]'"),
     'o adaptador sabe qual era o descanso antigo');
   assert.equal(game.includes('hl=[V3(-.22,-1.05,.02)'), false, 'o descanso fora da tela saiu');
-  assert.ok(game.includes('hl=[V3(-.32,-.62,.5),V3(.32,-.62,.5)]'),
-    'as mãos descansam à frente e à vista, como no Gorilla Tag');
-  assert.ok(game.includes('V3(i?.32:-.32,-.62,.5)'), 'e o destino sem detecção é o mesmo lugar');
+  // 2.6.10 — "bota os braços do gorilla como se fosse o nosso": o descanso de (-,32 · -,62 · ,50)
+  // ficava 51° abaixo do olho, ou seja no canto de baixo da lente (medido no modelo: 1,2 % da tela
+  // coberta pelos braços). O de agora é o do Gorilla Tag: os punhos na parte de baixo da tela.
+  assert.ok(game.includes('hl=[V3(-.20,-.30,.55),V3(.20,-.30,.55)]'),
+    'as mãos descansam à frente e À VISTA, como no Gorilla Tag');
+  assert.equal(game.includes('hl=[V3(-.32,-.62,.5)'), false, 'o descanso que ficava fora da tela saiu');
+  assert.ok(game.includes('V3(i?.20:-.20,-.30,.55)'), 'e o destino sem detecção é o mesmo lugar');
 
   // `LM` só existe depois que o GLB do gorila carrega. Um quadro antes disso lançava no meio do
   // laço e o `renderPlay()` nunca era alcançado: tela preta (o "boneco sumiu" e o jogo parado).
@@ -862,4 +866,182 @@ test('o gorila aparece: a câmera não fica vendo o lado de dentro do corpo, e o
   // O corpo reserva continua pronto para voltar (o guarda dele não pode impedir a volta).
   assert.ok(read('tools/gorilla-rush/parts/corpo.js').includes('if (pl || LM) return false;'),
     'a reserva só se monta quando não há boneco');
+});
+
+test('primeira pessoa: os braços do jogador aparecem, presos ao ombro do gorila (2.6.10)', async () => {
+  const vm = await import('node:vm');
+  const game = read(GAME);
+  const bracos = read('tools/gorilla-rush/parts/bracos.js');
+  const adapt = read('tools/gorilla-rush/adapt.mjs');
+
+  // "bota os braços do gorilla como se fosse o nosso": a página é quem desenha os braços, e o
+  // adaptador é quem põe o arquivo no jogo (o game.html é gerado).
+  assert.ok(adapt.includes("(await part('bracos.js')).trim()"), 'o adaptador embute os braços');
+  assert.ok(adapt.includes('nvBracoAlvo(tgt[i],i,hl[i],P,fw,rt,LM);'),
+    'e o laço calcula o alvo do braço pelo arquivo novo (em TODO quadro, com ou sem mão)');
+  assert.ok(adapt.includes('const goal=on&&s.p?nvMaoAlvo(s.p)'),
+    'a mão da imagem passa pelo mapeamento com teto');
+  assert.equal(game.includes('(.5-s.p.y)*3.2-.15'), false,
+    'o mapeamento antigo (3,2 sem teto: mão baixa = braço 1 m abaixo do olho) saiu');
+  assert.ok(game.includes('const goal=on&&s.p?nvMaoAlvo(s.p)'), 'e o novo está no arquivo publicado');
+
+  // Cabeça do jogador: em primeira pessoa ela não é desenhada (é o "sem ver a própria cabeça" do
+  // Gorilla Tag). Isso já era feito na partida, e continua.
+  assert.ok(game.includes('if(LM.head)LM.head.scale.setScalar(.001)'),
+    'a cabeça do próprio jogador não aparece na partida');
+  // O corpo do jogador é o mesmo dos remotos (que precisam de cabeça): nada de `pl.visible=false`.
+  assert.equal(game.includes('pl.visible=false'), false, 'o corpo não é apagado (os remotos clonam ele)');
+
+  // ---------- exercitado de verdade: three r128 + o GLB do jogo + a IK do jogo ----------
+  const glb = readFileSync('tools/gorilla-rush/assets/gorila-tag.glb');
+  const sb = {
+    console, Math, Object, Array, JSON, String, Number, Promise, Date,
+    Uint8Array, Uint16Array, Uint32Array, Int8Array, Int16Array, Int32Array, Float32Array, Float64Array,
+    DataView, ArrayBuffer, TextDecoder, TextEncoder, setTimeout, performance,
+    document: { fonts: { ready: Promise.resolve() } },
+  };
+  sb.window = sb; sb.self = sb; sb.globalThis = sb;
+  const ctx = vm.createContext(sb);
+  vm.runInContext(read('nextvr-android/src/main/assets/ui/cockpit/libs/three.min.js'), ctx);
+  vm.runInContext(read('nextvr-android/src/main/assets/ui/cockpit/libs/GLTFLoader.js'), ctx);
+  const THREE = sb.THREE;
+
+  const u8 = new Uint8Array(glb);
+  const jl = new DataView(u8.buffer).getUint32(12, true);
+  const j2 = JSON.parse(new TextDecoder().decode(u8.subarray(20, 20 + jl)));
+  delete j2.images; delete j2.textures; delete j2.samplers;
+  (j2.materials || []).forEach((m) => {
+    delete m.normalTexture; delete m.occlusionTexture; delete m.emissiveTexture;
+    if (m.pbrMetallicRoughness) {
+      delete m.pbrMetallicRoughness.baseColorTexture;
+      delete m.pbrMetallicRoughness.metallicRoughnessTexture;
+    }
+  });
+  const cabJ = new TextEncoder().encode(JSON.stringify(j2));
+  const sobra = (4 - (cabJ.length % 4)) % 4;
+  const resto = u8.subarray(20 + jl);
+  const novo = new Uint8Array(20 + cabJ.length + sobra + resto.length);
+  const dv = new DataView(novo.buffer);
+  dv.setUint32(0, 0x46546c67, true); dv.setUint32(4, 2, true); dv.setUint32(8, novo.length, true);
+  dv.setUint32(12, cabJ.length + sobra, true); dv.setUint32(16, 0x4e4f534a, true);
+  novo.set(cabJ, 20);
+  for (let i = 0; i < sobra; i++) novo[20 + cabJ.length + i] = 0x20;
+  novo.set(resto, 20 + cabJ.length + sobra);
+  sb.__buf = novo.buffer;
+  vm.runInContext("var __g=null,__e=null;new THREE.GLTFLoader().parse(__buf,'',function(g){__g=g},function(e){__e=String(e&&e.message||e)});", ctx);
+  await new Promise((r) => setTimeout(r, 400));
+  const cena = vm.runInContext('__g&&__g.scene', ctx);
+  assert.ok(cena, 'o modelo do jogo abre: ' + vm.runInContext('__e||""', ctx));
+
+  sb.__raiz = cena;
+  sb.V3 = (x = 0, y = 0, z = 0) => new THREE.Vector3(x, y, z);
+  sb._q = new THREE.Quaternion(); sb._wq = new THREE.Quaternion();
+  sb.S = new THREE.Scene(); sb.pg = new THREE.Group(); sb.S.add(sb.pg);
+  vm.runInContext(read('tools/gorilla-rush/parts/esqueleto.js'), ctx);
+  vm.runInContext('nvRenomeia(__raiz); nvFrenteSo(__raiz);', ctx);
+
+  const trecho = (ini, fim) => {
+    const a = game.indexOf(ini), b = game.indexOf(fim, a + ini.length);
+    assert.ok(a > 0 && b > a, 'trecho do jogo: ' + ini);
+    return game.slice(a, b);
+  };
+  const iHP = game.indexOf('function handPose(M,k,d,A,cv){');
+  let nivel = 0, j = iHP;
+  for (; j < game.length; j++) {
+    if (game[j] === '{') nivel++;
+    else if (game[j] === '}') { nivel--; if (!nivel) { j++; break; } }
+  }
+  vm.runInContext([
+    'const REST={};',
+    trecho('function rig(o){', 'const REST={}'),
+    trecho('function aim(', 'function arm2('),
+    trecho('function arm2(', 'function rotLocal('),
+    trecho('function rotLocal(', 'const _wq='),
+    game.slice(iHP, j),
+    bracos,
+  ].join('\n'), ctx);
+
+  // build(): o corpo é normalizado por 1 m de braço, como no jogo.
+  vm.runInContext(`
+    var M = rig(__raiz), pl = __raiz; pg.add(pl);
+    (function () {
+      const W = (b) => b.getWorldPosition(V3());
+      const sL = W(M.uL), sR = W(M.uR), hL = W(M.hL), hR = W(M.hR), hd = W(M.head), bd = W(pl.getObjectByName('body_01'));
+      const r1 = W(M.uL).distanceTo(W(M.fL)), r2 = W(M.fL).distanceTo(W(M.hL));
+      const Rr = hR.clone().sub(hL).normalize(), Up = hd.clone().sub(bd).normalize();
+      const Bk = Rr.clone().cross(Up).normalize(), U2 = Bk.clone().cross(Rr).normalize();
+      const qM = new THREE.Quaternion().setFromRotationMatrix(new THREE.Matrix4().makeBasis(Rr, U2, Bk)).invert();
+      const s0 = 1 / (r1 + r2), mid = sL.clone().add(sR).multiplyScalar(.5);
+      pl.scale.setScalar(s0); pl.quaternion.copy(qM);
+      pl.position.copy(mid.applyQuaternion(qM).multiplyScalar(-s0));
+      L1 = r1 * s0; L2 = r2 * s0; ARM = (L1 + L2) * .98; LM = M; M.o = pl; M.g = pg;
+    })();
+    P = V3(0, 1.6, 0); tgt = [V3(), V3()]; pg.position.set(P.x, P.y - .3, P.z);
+    pg.updateMatrixWorld(true);
+    // a partida esconde a cabeça do próprio jogador, como o startGame() faz
+    LM.head.scale.setScalar(.001); LM.o.updateMatrixWorld(true);
+    const fw = V3(0, 0, -1), rt = V3(1, 0, 0);
+    // O braço é posicionado pelo caminho de SEMPRE (a mão parada também tem braço na tela).
+    function posar(esq, dir) { nvBracoAlvo(tgt[0], 0, esq, P, fw, rt, LM); nvBracoAlvo(tgt[1], 1, dir, P, fw, rt, LM);
+      arm2(LM, 'L', tgt[0], fw, rt); arm2(LM, 'R', tgt[1], fw, rt); LM.o.updateMatrixWorld(true); }
+    // O que a câmera realmente vê do próprio corpo: um raio por amostra no campo da lente
+    // (horizontal 80°, vertical ~93° — o mesmo de NVLENS no jogo).
+    const ray = new THREE.Raycaster();
+    function cobertura() {
+      const hw = 640, H = 720, aspect = hw / H;                    // meia tela 1280x720
+      const tanH = Math.tan(40 * Math.PI / 180), tanV = tanH / aspect;
+      let n = 0, hit = 0; const porOsso = {};
+      for (let iy = 0; iy < 40; iy++) for (let ix = 0; ix < 40; ix++) {
+        const u = ((ix + .5) / 40 * 2 - 1) * tanH, v = ((iy + .5) / 40 * 2 - 1) * tanV;
+        ray.set(P, V3(u, v, -1).normalize());
+        const hs = ray.intersectObject(pl, true).filter((h) => h.object.isMesh && h.distance > .1);
+        n++;
+        if (!hs.length) continue;
+        hit++;
+        const h = hs[0]; let nm = '?';
+        if (h.object.isSkinnedMesh && h.face) {
+          const g = h.object.geometry, si = g.attributes.skinIndex, sw = g.attributes.skinWeight, a = h.face.a;
+          let best = -1, bw = -1;
+          for (let k = 0; k < 4; k++) { const w = sw.array[a * 4 + k]; if (w > bw) { bw = w; best = si.array[a * 4 + k]; } }
+          nm = h.object.skeleton.bones[best].name.replace(/_\\d+$/, '');
+        }
+        porOsso[nm] = (porOsso[nm] || 0) + 1;
+      }
+      return { pct: hit / n * 100, porOsso };
+    }
+  `, ctx);
+
+  const descanso = vm.runInContext('NV_BRACOS.descanso', ctx);
+  const r = vm.runInContext(`posar(V3(${descanso[0]},${descanso[1]},${descanso[2]}),V3(${-descanso[0]},${descanso[1]},${descanso[2]})); cobertura()`, ctx);
+  assert.ok(r.pct > 8, `no descanso os braços cobrem a tela (medido: ${r.pct.toFixed(1)} %)`);
+  assert.ok((r.porOsso.forearm_L || 0) > 20 && (r.porOsso.forearm_R || 0) > 20,
+    'e são os ANTEBRAÇOS que aparecem vindo de baixo, como no Gorilla Tag');
+  assert.equal((r.porOsso.head || 0) + (r.porOsso.body || 0), 0,
+    'sem a própria cabeça e sem o tronco por dentro na tela');
+
+  // Antes (o descanso da 2.6.9): quase nada. É a diferença que o usuário viu.
+  const velho = vm.runInContext('posar(V3(-.32,-.62,.5),V3(.32,-.62,.5)); cobertura()', ctx);
+  assert.ok(velho.pct < 3, `o descanso antigo ficava fora da tela (medido: ${velho.pct.toFixed(1)} %)`);
+
+  // A mão RASTREADA baixa no quadro não pode jogar o braço para fora: o mapeamento tem piso.
+  const baixa = vm.runInContext(`(() => {
+    const a = nvMaoAlvo({ x: .5, y: .92, s: .1 });
+    posar(nvMaoAlvo({ x: .42, y: .92, s: .1 }), nvMaoAlvo({ x: .58, y: .92, s: .1 }));
+    const punho = LM.hL.getWorldPosition(V3()).sub(P);
+    return { alvo: a, punho: punho.toArray(), cob: cobertura().pct };
+  })()`, ctx);
+  assert.ok(baixa.alvo.y >= -0.58 - 1e-6, 'a mão baixa tem piso de altura (não vira -1,1 m)');
+  assert.ok(baixa.punho[1] > -0.75, `o punho fica perto da beirada de baixo (${baixa.punho[1].toFixed(2)} m)`);
+  assert.ok(baixa.cob > 4, `e o braço continua na tela com a mão abaixada (${baixa.cob.toFixed(1)} %)`);
+
+  // O braço sai do OMBRO: o alvo é limitado a partir do osso `upper_arm_*`, não de um ponto na frente
+  // do olho. Com a mão no mesmo lugar do ombro, o punho não atravessa o peito.
+  const ombro = vm.runInContext(`(() => {
+    const sh = LM.uL.getWorldPosition(V3());
+    const hl = { x: -0.05, y: 0, z: 0.9 };            // bem no ombro, um pouco à frente
+    nvBracoAlvo(tgt[0], 0, hl, P, V3(0,0,-1), V3(1,0,0), LM);
+    return { alvo: tgt[0].toArray(), ombro: sh.toArray(), alcance: ARM };
+  })()`, ctx);
+  const dist = Math.hypot(ombro.alvo[0] - ombro.ombro[0], ombro.alvo[1] - ombro.ombro[1], ombro.alvo[2] - ombro.ombro[2]);
+  assert.ok(dist <= ombro.alcance + 1e-6, 'o alvo nunca passa do alcance do braço, medido do ombro');
 });

@@ -85,11 +85,7 @@ class PhoneXrHandsTest {
         assertFalse(shape.fist)
         assertEquals(1f,shape.pinchGap,0f)
         assertFalse(HandGestures.PinchLatch().update(shape))
-        // Uma detecção colapsada não pode virar clique. Com a página o palpite é um leque do tamanho
-        // mínimo (não dá para medir direção com a mão inteira num ponto), mas a PINÇA sai do detector
-        // e ele não está pinçando.
-        val collapsedHand = PhoneXrHands().process(result(collapsed,1000),1f,1f).hands.single()
-        assertFalse("mão colapsada não clica", collapsedHand.pinching)
+        assertFalse(PhoneXrHands().process(result(collapsed,1000),1f,1f).hands.single().pinching)
         // A hand measured at half a pixel across (0.5 % of the image) reads the same.
         val speck=collapsed.map{NormalizedLandmark.create(.5f+(it.x()-.5f)*.005f,.5f,.0f)}
         assertEquals(1f,HandGestures.shape(speck,false).pinchGap,0f)
@@ -106,8 +102,8 @@ class PhoneXrHandsTest {
     @Test fun metricThreeDimensionalPinchWorksWhenCameraProjectionLooksOpen() {
         val engine=PhoneXrHands()
         // The image landmarks show a 0.4-palm-width gap (too wide for the 2D close threshold),
-        // but depth separation makes the true 3D gap sqrt(.28^2 + .21^2) = .35; pinchGap3d scales it
-        // to .28 (the same scale as the 2D ratio), so the rotated-hand pinch must register.
+        // but depth separation makes the true 3D gap sqrt(.28^2 + .21^2) = .35; the normalized
+        // metric gap is .28, so the rotated-hand pinch must register.
         val pressed=engine.process(result(points(.4f),1000,worldPoints(.28f,.21f)),1f,1f).hands.single()
         assertEquals(.28f,pressed.shape.pinchGap,1e-5f)
         assertTrue(pressed.pinching)
@@ -128,38 +124,23 @@ class PhoneXrHandsTest {
         assertFalse(latch.update(HandGestures.shape(points(.8f),false)))
         assertFalse(latch.pinching)
     }
-    /**
-     * O cursor é a PONTA DA PÁ e o raio sai de onde a mão aponta.
-     *
-     * Antes de 2.6.9 o cursor era a palma esticada ao longo de pulso → médio ([HandGestures.AIM_REACH])
-     * sobre a malha do detector. Com a forma rígida, a ponta da pá fica um pouco à frente da base do
-     * dedo médio — a mesma direção, e agora sempre o mesmo número, sem depender de como o detector
-     * viu os dedos naquele quadro.
-     */
     @Test fun nativeRearHandednessAndTheRayAimExactlyWhereTheHandPoints() {
         val hand=PhoneXrHands().process(result(points(.2f),1000),1f,1f).hands.single()
         assertTrue(hand.left) // raw MediaPipe Right is physical Left for an unmirrored rear image
         val p=points(.2f)
-        // O cursor é palma + eixo da mão (pulso → base do dedo médio) * AIM_REACH, com o eixo CRU:
-        // na primeira amostra o filtro devolve o cru, então dá para comparar número a número.
+        // O cursor é a palma ESTICADA para fora ao longo do eixo pulso (0) -> base do dedo médio (9),
+        // por [HandGestures.AIM_REACH] comprimentos de palma. Com o meio da palma o feixe saía das
+        // pontas dos dedos e voltava para dentro dela ("a bolinha do raio pra dentro").
         val palmX=(p[0].x()+p[5].x()+p[9].x()+p[17].x())/4
         val palmY=(p[0].y()+p[5].y()+p[9].y()+p[17].y())/4
-        // A conta é a MESMA que `HandGestures.shape` faz (é o que o olho do usuário vê na ponta do
-        // dedo): eixo pulso → médio * AIM_REACH. Aqui a pá publicada tem de concordar com ela.
-        val reference=HandGestures.shape(p,false)
-        assertEquals(reference.aimX,hand.shape.aimX,1e-5f)
-        assertEquals(reference.aimY,hand.shape.aimY,1e-5f)
-        // A palma publicada é a MEDIDA (a média dos quatro pontos do `shape`), não a média dos pontos
-        // da pá: é ela que a pega das janelas e a profundidade leem.
-        assertEquals(palmX,hand.shape.palmX,1e-5f)
-        assertEquals(palmY,hand.shape.palmY,1e-5f)
-        // E ele fica À FRENTE da ponta da pá, no sentido pulso → médio do DETECTOR: o feixe sai de
-        // fora da mão, nunca "pra dentro" dela.
-        val sense = (p[9].y()-p[0].y())
-        assertTrue("a ponta aponta no sentido do dedo médio", (hand.shape.aimY-hand.shape.palmY)*sense > 0f)
-        assertTrue("o cursor passa da ponta da pá",
-            kotlin.math.abs(hand.shape.aimY-hand.points[12*3+1]) > .02f)
-        // A pinça continua sendo medida nos dedos de VERDADE, não na ponta da pá.
+        val expectedX=palmX+(p[9].x()-p[0].x())*HandGestures.AIM_REACH
+        val expectedY=palmY+(p[9].y()-p[0].y())*HandGestures.AIM_REACH
+        assertEquals(expectedX,hand.shape.aimX,1e-5f)
+        assertEquals(expectedY,hand.shape.aimY,1e-5f)
+        // À FRENTE das pontas dos dedos: o fixture aponta para cima (pulso em .85, ponta do médio em
+        // .22), então o cursor fica ACIMA da ponta, nunca no meio da mão.
+        // (JUnit tem assertTrue(mensagem, condição): a mensagem vem primeiro.)
+        assertTrue("o cursor fica acima das pontas dos dedos",hand.shape.aimY<p[12].y())
         assertNotEquals(hand.shape.pinchX,hand.shape.aimX)
         // `base` sai do MESMO ponto e, na primeira amostra, o filtro devolve o valor cru: nada de
         // viés fixo no eixo Y (o antigo +25% mirando alto) e nada de amplificação por ombro.
@@ -168,76 +149,6 @@ class PhoneXrHandsTest {
         // NDC do `base`: y inverte (0,5 = centro da tela), igual ao que o renderer desenha.
         assertEquals((.5f-hand.shape.aimY)*2f,hand.baseY,1e-5f)
     }
-    /**
-     * 2.6.9, o contrato do palito: a forma publicada é RÍGIDA e reconstruída da BASE. O detector pode
-     * mandar uma mão torta, com um dedo fora de lugar ou com um landmark pulando — a pá desenhada
-     * continua com as mesmas proporções, só transladada/g irada. É por isso que ela não tem como
-     * tremer nem deformar.
-     */
-    @Test fun thePublishedShapeIsTheSameRigidStickForAnyDetection() {
-        fun signature(h: PhoneXrHands.Hand): List<Float> {
-            val palm = span(h, 0, 9)
-            return listOf(0 to 5, 0 to 12, 0 to 17, 0 to 4, 9 to 20, 5 to 17)
-                .map { (a, b) -> span(h, a, b) / palm }
-        }
-        val reference = signature(PhoneXrHands().process(result(points(.2f), 1000), 1f, 1f).hands.single())
-        // Uma detecção "deformada": dedos espalhados e um nó fora de lugar.
-        val twisted = points(.9f).toMutableList()
-        twisted[12] = NormalizedLandmark.create(.9f, .1f, 0f)
-        twisted[5] = NormalizedLandmark.create(.2f, .55f, 0f)
-        val deformed = PhoneXrHands().process(result(twisted, 1000), 1f, 1f).hands.single()
-        // Girar a mão também não muda a assinatura (rotação não é deformação).
-        val rotated = points(.2f).map {
-            NormalizedLandmark.create(.5f + (it.y() - .8f), .8f - (it.x() - .5f), it.z())
-        }
-        val turned = PhoneXrHands().process(result(rotated, 1000), 1f, 1f).hands.single()
-        for (other in listOf(deformed, turned)) {
-            val sig = signature(other)
-            for (k in reference.indices) {
-                assertEquals("proporção rígida #${'$'}k", reference[k], sig[k], .02f)
-            }
-        }
-        // E o polegar da pá fica do MESMO lado do polegar medido (nada de mão espelhada).
-        val measured = twisted[2].x() - ((twisted[0].x() + twisted[5].x() + twisted[9].x() + twisted[17].x()) / 4f)
-        val drawn = deformed.points[2 * 3] - deformed.points[9 * 3]
-        assertEquals("o polegar desenhado segue o medido", kotlin.math.sign(measured), kotlin.math.sign(drawn), 0f)
-    }
-
-    /** O punho continua sendo do DETECTOR (a pega das janelas depende dele), não da pá. */
-    @Test fun theFistStillComesFromTheRealFingers() {
-        // Cinco quadros em cada pose: um quadro só é a primeira amostra do filtro (o cru), e a
-        // comparação é entre duas mãos ASSENTADAS.
-        fun settled(fist: Boolean): PhoneXrHands.Hand {
-            val engine = PhoneXrHands()
-            var h = engine.process(result(points(.2f, fist), 1000), 1f, 1f).hands.single()
-            for (i in 1..4) h = engine.process(result(points(.2f, fist), 1000 + i * 33L), 1f, 1f).hands.single()
-            return h
-        }
-        val fist = settled(true)
-        val open = settled(false)
-        // O gesto vem do DETECTOR: é sobre os landmarks crus que o `fist` é calculado, e é ele que o
-        // rastreio publica. (A mão do `points` pode não ser um punho perfeito — o que importa é que o
-        // que o detector diz é o que sai.)
-        assertEquals(fist.shape.fist, HandGestures.shape(points(.2f, true), false).fist)
-        assertEquals(open.shape.fist, HandGestures.shape(points(.2f), false).fist)
-        assertNotEquals("as duas poses são gestos diferentes", open.shape.fist, fist.shape.fist)
-        // A pá desenhada é a MESMA FORMA nos dois: o punho muda o gesto, não a silhueta. O que se
-        // compara é a assinatura rígida (proporções em relação ao comprimento da palma publicada),
-        // nunca a distância crua — no fixture do punho a "palma" medida é outra, porque os dedos
-        // fechados mudam o nó 9; a pá publicada continua sendo a tabela STICK.
-        fun signature(h: PhoneXrHands.Hand): List<Float> {
-            val palm = span(h, 0, 9)
-            return listOf(0 to 5, 0 to 12, 9 to 20, 5 to 17).map { (a, b) -> span(h, a, b) / palm }
-        }
-        for ((a, b) in signature(open).zip(signature(fist))) {
-            assertEquals("a forma é a mesma pá", a, b, .03f)
-        }
-        // E a largura publicada (`palmWidth`) continua sendo a do DETECTOR (é dela que sai a
-        // profundidade), não a da pá — que é rígida e não muda com a pose.
-        assertEquals(HandGestures.shape(points(.2f), false).palmWidth, open.shape.palmWidth, 1e-6f)
-        assertEquals(HandGestures.shape(points(.2f, true), false).palmWidth, fist.shape.palmWidth, 1e-6f)
-    }
-
     @Test fun briefMissIsBridgedByAPredictionThatHoldsButNeverStartsAGesture() {
         val engine=PhoneXrHands()
         val pinching=engine.process(result(points(.2f),1000),1f,1f).hands.single()
@@ -305,25 +216,11 @@ class PhoneXrHandsTest {
         val engine=PhoneXrHands()
         val first=engine.process(result(points(.2f,true),1000),1f,1f).hands.single()
         assertTrue(first.shape.fist)
-        // O grab segue a PALMA (é onde a janela é agarrada) — a direção do cursor é outra coisa.
-        assertEquals(first.shape.palmX,first.grabX,1e-4f)
-        // O punho continua fechado nos quadros seguintes: o filtro do grab NÃO pode ser reiniciado a
-        // cada quadro (era isso que fazia a pega das janelas pular para a palma crua).
-        var previous=first
-        var stamp=1000L
-        repeat(5) {
-            stamp+=33
-            val h=engine.process(result(points(.2f,true),stamp),1f,1f).hands.single()
-            assertEquals("a pega é a mesma do ponto medido (${'$'}it)", h.shape.palmX, h.grabX, 1e-4f)
-            previous=h
-        }
-        // Agora a mão anda de uma vez: o grab sai do ponto antigo e chega ao novo, atrás da palma.
+        assertEquals(first.shape.palmX,first.grabX,0f)
         val moved=points(.2f,true).map { NormalizedLandmark.create(it.x()+.15f,it.y(),it.z()) }
-        val next=engine.process(result(moved,stamp+33),1f,1f).hands.single()
-        val delta=next.shape.palmX-previous.shape.palmX
-        assertTrue("a palma andou para a direita",delta>.05f)
-        assertTrue("o grab acompanhou",next.grabX>previous.grabX)
-        assertTrue("sem adiantar a palma",next.grabX-previous.grabX<delta)
+        val next=engine.process(result(moved,1016),1f,1f).hands.single()
+        assertTrue(next.grabX>first.grabX)
+        assertTrue(next.grabX<next.shape.palmX)
     }
     @Test fun slowInferenceIsFreshOnCompletionNotOnCapture() {
         val frame=PhoneXrHands().process(result(points(.2f),1000),1f,1f,2_000_000_000L)
@@ -457,15 +354,7 @@ class PhoneXrHandsTest {
         // 2 s absent: the hand may be anywhere; the old filter state must not drag it back.
         // (The bridge expires at the horizon; the state is pruned before this result may reuse it.)
         val back=engine.process(result(moved,3200),1f,1f).hands.single()
-        // O estado foi descartado: a base é a medida CRUA da nova detecção (com o filtro NOVO, a
-        // primeira amostra sai como entrou).
-        val palm=(moved[0].x()+moved[5].x()+moved[9].x()+moved[17].x())/4
-        val oldPalm=(points(.2f)[0].x()+points(.2f)[5].x()+points(.2f)[9].x()+points(.2f)[17].x())/4
-        // O filtro é NOVO (o estado foi descartado): a base publicada é a medida crua de agora, não
-        // uma média com o ponto em que a mão sumiu.
-        assertEquals(palm,back.shape.palmX,1e-5f)
-        assertTrue("a mão voltou no lugar novo (${'$'}{back.shape.palmX} de ${'$'}oldPalm)",
-            kotlin.math.abs(back.shape.palmX-oldPalm) > kotlin.math.abs(palm-oldPalm)*.9f)
+        assertEquals(moved[0].x(),back.points[0],1e-6f)
     }
     /** Distância entre dois landmarks publicados, em unidades da imagem. */
     private fun span(h: PhoneXrHands.Hand, a: Int, b: Int): Float {
@@ -501,14 +390,13 @@ class PhoneXrHandsTest {
         val reachBefore = span(before, 0, 8)
         val reachAfter = span(after, 0, 8)
         assertTrue("o dedo não salta num quadro: $reachBefore -> $reachAfter",
-            reachAfter < reachBefore * 1.35f + .03f)
+            reachAfter < reachBefore * PhoneXrHands.REACH_JUMP_SOFT + .03f)
         // O resto da mão continua exatamente no lugar: não é a mão inteira que encolhe.
         assertEquals(before.points[2 * 3], after.points[2 * 3], .01f)
     }
-    @Test fun aHandThatComesCloserIsNotHeldBack() {
-        // O corte é só contra solavanco de um quadro. Uma mão que se aproxima cresce ~9 % por quadro
-        // (1 px por vez) e tem de chegar ao tamanho real — o teto do solavanco é ABSOLUTO, não um
-        // fator sobre a palma, senão a mão "engessa" no tamanho em que o filtro estava.
+    @Test fun aFingerThatReallyOpensIsNotHeldBack() {
+        // O corte é só contra solavanco de UM quadro: abrir o dedo de verdade (poucos por cento por
+        // quadro) passa direto até o valor cru.
         val engine = PhoneXrHands()
         var last = engine.process(result(points(.2f), 1000), 1f, 1f).hands.single()
         var stamp = 1000L
@@ -525,11 +413,10 @@ class PhoneXrHandsTest {
             val dx = p.x() - .5f; val dy = p.y() - .85f
             NormalizedLandmark.create(.5f + dx * 1.9f, .85f + dy * 1.9f, p.z())
         }
-        // A pá publicada acompanhou o crescimento real (sem ficar presa perto do começo): o
-        // COMPRIMENTO da palma publicado é a medida real da mão que chegou perto.
-        val measured = kotlin.math.hypot(reference[9].x() - reference[0].x(), reference[9].y() - reference[0].y())
-        assertTrue("a mão cresceu de verdade: ${'$'}{last.shape.palmWidth} vs ${'$'}measured",
-            last.shape.palmWidth > measured * .8f)
+        // O raio publicado acompanhou o crescimento real (sem ficar preso perto do começo).
+        val grown = span(last, 0, 12)
+        val wanted = kotlin.math.hypot(reference[12].x() - reference[0].x(), reference[12].y() - reference[0].y())
+        assertTrue("o dedo cresceu de verdade: $grown vs $wanted", grown > wanted * .8f)
     }
     /**
      * A regra 2D de "palma para a câmera" (o enrolamento pulso → índice → mínimo) tem de concordar
@@ -589,7 +476,7 @@ class PhoneXrHandsTest {
 
     /** Ruído pequeno de verdade (abaixo da zona morta) não move NADA do que é publicado. */
     @Test fun jitterBelowTheDeadZoneIsNotPublishedAtAll() {
-        val filter = HandGestures.OneEuro(minCutoff = 1.2f, beta = 12f, deadZone = .0007f)
+        val filter = HandGestures.OneEuro(minCutoff = 1.6f, beta = 14f, deadZone = .0006f)
         var t = 1_000_000_000L
         val settled = filter.filter(.5f, t)
         var moved = 0f
@@ -603,8 +490,7 @@ class PhoneXrHandsTest {
 
     /** Movimento rápido não pode ficar atrás: o filtro entrega quase tudo no segundo quadro. */
     @Test fun aFastMoveIsNotHeldBack() {
-        // 2.6.9: o filtro que manda na tela é o da BASE (o perfil da interface), não o da malha.
-        val filter = HandGestures.OneEuro(minCutoff = 1.2f, beta = 12f, deadZone = .0007f)
+        val filter = HandGestures.OneEuro(minCutoff = 1.6f, beta = 14f, deadZone = .0006f)
         var t = 1_000_000_000L
         filter.filter(.2f, t)
         t += 33_000_000L
@@ -643,22 +529,21 @@ class PhoneXrHandsTest {
             val palm = span(h, 0, 9)
             if (i == 0) reference = palm
             assertEquals("palma intacta a ${'$'}deg graus", reference, palm, reference * .03f)
-            // Os dedos são tocos na linha dos nós: o que se garante é que a pá inteira girou e que
-            // a ponta do médio continua longe do pulso (a forma não colapsou numa rotação).
-            assertTrue("a pá continua inteira a ${'$'}deg graus", span(h, 0, 12) > .05f)
+            assertTrue("dedo indicador continua existindo a ${'$'}deg graus", span(h, 0, 8) > .05f)
             // E a mão inteira girou de verdade: o nó do dedo médio saiu do lugar.
             if (i == 0) assertTrue("a rotação não é identidade", span(h, 0, 12) > .1f)
         }
     }
     /**
-     * 2.6.9 — o teste antigo (`closingAndOpeningTheFingersIsNotUndoneByTheBonePass`) media o
-     * corretor de comprimento de osso. Esse corretor não existe mais: a forma publicada é a pá
-     * rígida reconstruída da base, e fechar/abrir os dedos NÃO pode mais mexer nela. É esse o
-     * contrato novo, e ele é testado aqui.
+     * Fechar e abrir os dedos (o punho de verdade, não a mão crescendo): os quatro dedos dobram
+     * para dentro do nó e a ponta tem de acompanhar. Um corretor de comprimento ingênuo — que
+     * "endireita" todo osso mais curto que a referência — reprovaria exatamente aqui: a mão não
+     * conseguiria fechar, porque o dedo dobrado era esticado de volta.
      */
-    @Test fun closingAndOpeningTheFingersNeverDeformsTheStick() {
+    @Test fun closingAndOpeningTheFingersIsNotUndoneByTheBonePass() {
+        val engine = PhoneXrHands()
         fun folded(amount: Float): List<NormalizedLandmark> {
-            val base = points(.9f)
+            val base = points(.9f)               // mão aberta: dedos esticados
             val out = base.toMutableList()
             val chains = listOf(intArrayOf(5, 6, 7, 8), intArrayOf(9, 10, 11, 12),
                 intArrayOf(13, 14, 15, 16), intArrayOf(17, 18, 19, 20))
@@ -673,39 +558,41 @@ class PhoneXrHandsTest {
             }
             return out
         }
-        val extended = PhoneXrHands().process(result(folded(0f), 1000), 1f, 1f).hands.single()
+        val extended = engine.process(result(folded(0f), 1000), 1f, 1f).hands.single()
         val reference = span(extended, 0, 8)
-        val engine = PhoneXrHands()
-        engine.process(result(folded(0f), 1000), 1f, 1f)
+        var previous = reference
         var stamp = 1000L
-        for (step in 1..8) {
+        for (step in 1..8) {                     // fecha em passos de 9 % ao quadro
             stamp += 33
             val h = engine.process(result(folded(step * .09f), stamp), 1f, 1f).hands.single()
-            // A pá não muda de forma: o indicador desenhado continua do mesmo tamanho.
-            assertEquals("o dedo não pode esticar ao fechar (passo ${'$'}step)", reference, span(h, 0, 8), .006f)
+            val tip = span(h, 0, 8)
+            assertTrue("o dedo acompanha o punho no passo $step ($tip de $reference)", tip < previous + .004f)
+            previous = tip
         }
+        assertTrue("a mão fechou de verdade ($previous de $reference)", previous < reference * .78f)
+        for (step in 7 downTo 0) {               // e volta a abrir
+            stamp += 33
+            val h = engine.process(result(folded(step * .09f), stamp), 1f, 1f).hands.single()
+            val tip = span(h, 0, 8)
+            assertTrue("o dedo abre de novo no passo $step", tip > previous - .004f)
+            previous = tip
+        }
+        assertTrue("voltou ao tamanho natural ($previous de $reference)", previous > reference * .85f)
     }
 
-    /**
-     * Um dedo que colapsa num ÚNICO quadro é falha de detecção: com a base rígida ele não tem como
-     * virar dedo torto — o que se verifica é que a pá publicada não se moveu.
-     */
-    @Test fun aFingerThatCollapsesInOneFrameDoesNotMoveTheBase() {
+    /** Um dedo que colapsa num ÚNICO quadro é falha de detecção e não pode virar dedo torto. */
+    @Test fun aFingerThatCollapsesInOneFrameIsRestored() {
         val engine = PhoneXrHands()
         repeat(6) { i -> engine.process(result(points(.2f), 1000 + i * 33L), 1f, 1f) }
         val base = points(.2f)
-        val before = engine.process(result(base, 1300), 1f, 1f).hands.single()
-        val reference = span(before, 7, 8)
-        val palmBefore = span(before, 0, 9)
+        val reference = span(engine.process(result(base, 1300), 1f, 1f).hands.single(), 7, 8)
         // O detector perde a ponta do indicador por UM quadro: o osso 7→8 cai a 40 % do tamanho.
         val p7 = base[7]; val p8 = base[8]
         val squashed = base.toMutableList()
         squashed[8] = NormalizedLandmark.create(
             p7.x() + (p8.x() - p7.x()) * .4f, p7.y() + (p8.y() - p7.y()) * .4f, 0f)
-        val after = engine.process(result(squashed, 1333), 1f, 1f).hands.single()
-        val bone = span(after, 7, 8)
-        assertEquals("a forma não encolheu junto ($bone de $reference)", reference, bone, .004f)
-        assertEquals("e a palma também não", palmBefore, span(after, 0, 9), .004f)
+        val bone = span(engine.process(result(squashed, 1333), 1f, 1f).hands.single(), 7, 8)
+        assertTrue("o dedo não encolheu junto ($bone de $reference)", bone > reference * .62f)
     }
 
     /** Perto e longe da câmera: a mão cresce e encolhe junto, e continua com a mesma forma. */
@@ -724,8 +611,6 @@ class PhoneXrHandsTest {
             val palm = span(h, 0, 9)
             // O comprimento dos dedos em fração da palma não muda com a distância.
             ratios.add(span(h, 0, 12) / palm)
-            // 2.6.9: `palmWidth` continua sendo a medida REAL (é dela que sai a profundidade).
-            assertTrue("a largura real da palma acompanha a distância", h.shape.palmWidth > 0f)
             // E a palma acompanhou o movimento (não ficou presa).
             if (ratios.size == 3) assertTrue("a mão chegou perto ($palm)", palm > .32f)
         }
