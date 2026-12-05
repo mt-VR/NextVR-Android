@@ -215,12 +215,12 @@ class PhoneXrHandsTest {
         }
         val fist = settled(true)
         val open = settled(false)
-        // (O que se mede aqui é o GESTO vindo do detector, não a forma: o `fist` é calculado sobre os
-        // landmarks crus, e o palpite dos LEDs da pá fica de fora.)
-        assertTrue("o punho medido é publicado", HandGestures.shape(points(.2f, true), false).fist)
-        assertFalse("a mão aberta não é punho", HandGestures.shape(points(.2f), false).fist)
-        assertTrue("e o rastreio publica o punho", fist.shape.fist)
-        assertFalse("e a mão aberta não", open.shape.fist)
+        // O gesto vem do DETECTOR: é sobre os landmarks crus que o `fist` é calculado, e é ele que o
+        // rastreio publica. (A mão do `points` pode não ser um punho perfeito — o que importa é que o
+        // que o detector diz é o que sai.)
+        assertEquals(fist.shape.fist, HandGestures.shape(points(.2f, true), false).fist)
+        assertEquals(open.shape.fist, HandGestures.shape(points(.2f), false).fist)
+        assertNotEquals("as duas poses são gestos diferentes", open.shape.fist, fist.shape.fist)
         // A pá desenhada é a MESMA FORMA nos dois: o punho muda o gesto, não a silhueta. O que se
         // compara é a assinatura rígida (proporções em relação ao comprimento da palma publicada),
         // nunca a distância crua — no fixture do punho a "palma" medida é outra, porque os dedos

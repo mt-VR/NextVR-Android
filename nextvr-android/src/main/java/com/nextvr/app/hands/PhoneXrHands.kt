@@ -635,6 +635,10 @@ class PhoneXrHands {
                 aimY = aimY,
                 // A largura REAL da palma (não a da pá) é a única medida de profundidade que sobra.
                 palmWidth = rawShape.palmWidth,
+                // O PUNHO e a "palma para a face" são gestos do DETECTOR: nada disso pode sair da
+                // geometria da pá (ela é rígida e não tem dedos para fechar).
+                fist = rawShape.fist,
+                palmToFace = rawShape.palmToFace,
                 pinch = !rawShape.fist && gap < .35f,
                 pinchStrength = ((.9f - gap) / .6f).coerceIn(0f, 1f),
                 pinchGap = gap,
