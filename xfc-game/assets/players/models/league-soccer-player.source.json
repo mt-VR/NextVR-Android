@@ -1,0 +1,15 @@
+{
+  "output": "league-soccer-player-mobile.glb",
+  "sourceProject": "https://github.com/haahaaahhaah-crypto/League-Soccer",
+  "upstreamProject": "https://github.com/awest813/League-Soccer",
+  "model": "data/media/objects/players/player.object and models/*.ase",
+  "animations": "selected data/media/animations/*.anim locomotion/action clips",
+  "license": "Apache-2.0",
+  "conversionTool": "tools/import-league-soccer-player.mjs",
+  "mobileChanges": [
+    "segmented rigid player converted from Z-up ASE to Y-up glTF",
+    "native quaternion clips converted at 100 fps source timing",
+    "horizontal root motion removed because XFC owns world movement",
+    "textures embedded and capped at 512px"
+  ]
+}

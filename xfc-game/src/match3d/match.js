@@ -467,9 +467,9 @@ export function createMatch(options = {}) {
         isKeeper,
         graphics:engine.graphics,
         simplified: options.simplifiedPlayers ?? engine.lowPower,
-        // Corpo e locomoção CC0 do OpenPitchbox em todos os atletas. A física,
-        // regras, bola Al Rihla e identidade visual continuam sendo as do XFC.
-        modelVariant: 'openpitchbox',
+        // Corpo segmentado e locomoção Apache-2.0 do League-Soccer em todos os
+        // atletas. A física, regras e seleção/modelo da bola continuam do XFC.
+        modelVariant: 'league-soccer',
         // Visual dos jogadores escolhido no perfil (Ajustes › Gráficos).
         playerStyle: options.playerStyle ?? 'modern',
         // Ampliação uniforme é só visual: coordenadas e colisões do motor

@@ -36,8 +36,8 @@ test('a migração altera jogador, animação, estádio e jogabilidade sem subst
     readFile('xfc-game/src/match3d/models.js', 'utf8'),
     readFile('xfc-game/src/match3d/ball.js', 'utf8')
   ]);
-  assert.match(match, /modelVariant: 'openpitchbox'/);
-  assert.match(models, /nativeLocomotion = playerPack\.id === 'openpitchbox'/);
+  assert.match(match, /modelVariant: 'league-soccer'/);
+  assert.match(models, /nativeLocomotion = playerPack\.id === 'openpitchbox' \|\| playerPack\.id === 'league-soccer'/);
   assert.match(ball, /al-rihla-white-mobile\.glb/);
   assert.doesNotMatch(ball, /OpenPitchbox|League.Soccer/i);
 });

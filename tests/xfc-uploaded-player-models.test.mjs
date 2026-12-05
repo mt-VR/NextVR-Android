@@ -130,12 +130,43 @@ test('o jogador móvel do OpenPitchbox preserva rig e animações selecionadas',
   }
 });
 
-test('a partida usa os jogadores e animações do OpenPitchbox, inclusive nos goleiros', async () => {
+test('o jogador League-Soccer mantém o modelo segmentado e os clipes nativos', async () => {
+  const document = await new NodeIO().registerExtensions(ALL_EXTENSIONS)
+    .read('xfc-game/assets/players/models/league-soccer-player-mobile.glb');
+  const root = document.getRoot();
+  assert.equal(root.listSkins().length, 1, 'hierarquia articulada registrada como rig');
+  assert.deepEqual(root.listAnimations().map(animation => animation.getName()).sort(),
+    ['celebrate', 'fall', 'idle', 'jog', 'jump', 'recover', 'run', 'slide']);
+  assert.equal(root.getExtras().license, 'Apache-2.0');
+  assert.ok(root.listNodes().some(node => node.getName() === 'left_knee'));
+  assert.ok(root.listNodes().some(node => node.getName() === 'right_ankle'));
+  let triangles = 0;
+  for (const mesh of root.listMeshes()) for (const primitive of mesh.listPrimitives()) {
+    triangles += Math.floor((primitive.getIndices()?.getCount() || primitive.getAttribute('POSITION').getCount()) / 3);
+  }
+  assert.ok(triangles > 4000 && triangles < 6000, `orçamento League-Soccer: ${triangles}`);
+  assert.ok(root.listMaterials().some(material => material.getName() === 'league-kit' && material.getBaseColorTexture()));
+  for (const texture of root.listTextures()) {
+    const [width, height] = texture.getSize();
+    assert.ok(width <= 512 && height <= 512, `textura móvel League-Soccer: ${width}x${height}`);
+  }
+  for (const animation of root.listAnimations().filter(item => ['jog', 'run'].includes(item.getName()))) {
+    const rootTranslation = animation.listChannels().find(channel => channel.getTargetNode()?.getName() === 'player' && channel.getTargetPath() === 'translation');
+    const values = rootTranslation.getSampler().getOutput().getArray();
+    for (let index = 0; index < values.length; index += 3) {
+      assert.equal(values[index], 0, 'sem root motion horizontal X');
+      assert.equal(values[index + 2], 0, 'sem root motion horizontal Z');
+    }
+  }
+});
+
+test('a partida usa os jogadores e animações do League-Soccer, inclusive nos goleiros', async () => {
   const [models, match, android] = await Promise.all([
     readFile('xfc-game/src/match3d/models.js', 'utf8'),
     readFile('xfc-game/src/match3d/match.js', 'utf8'),
     readFile('xfc-game/android/app/build.gradle', 'utf8')
   ]);
+  assert.match(models, /'league-soccer': 'assets\/players\/models\/league-soccer-player-mobile\.glb'/);
   assert.match(models, /openpitchbox: 'assets\/players\/models\/openpitchbox-player-mobile\.glb'/);
   assert.match(models, /'low-poly-uploaded': 'assets\/players\/models\/low-poly-player-mobile-rigged\.glb'/);
   assert.doesNotMatch(models, /yellow-player-mobile-rigged/);
@@ -150,11 +181,11 @@ test('a partida usa os jogadores e animações do OpenPitchbox, inclusive nos go
   assert.match(models, /teamKitApplied = true/);
   assert.match(models, /if \(playerPack === pack\) athleticLimbs\(model\)/);
   assert.match(models, /const legGain=playerPack===pack\?1:\.74/);
-  assert.match(models, /applyOpenPitchboxKit\(model/);
-  assert.match(models, /sourceProject = 'OpenPitchbox'/);
+  assert.match(models, /applyLeagueSoccerKit\(model/);
+  assert.match(models, /sourceProject = 'League-Soccer'/);
   assert.match(models, /const nativeBindPose = nativeLocomotion/);
   assert.match(models, /bone\.quaternion\.copy\(bind\.quaternion\)/);
-  assert.match(match, /modelVariant: 'openpitchbox'/);
+  assert.match(match, /modelVariant: 'league-soccer'/);
   assert.doesNotMatch(match, /modelVariant: 'low-poly-uploaded'/);
   assert.doesNotMatch(match, /yellow-uploaded/);
   assert.match(android, /exclude 'assets\/players\/models\/soccer_player_in_yellow_jersey\.glb'/);

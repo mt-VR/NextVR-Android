@@ -28,9 +28,11 @@ import { BONE_KEYS, maskBones } from './animation.js';
 
 import { applyCareerSurface, recolorSurface, paintEyelidShadow, smoothSkinGeometry, shirtGeometry, jerseyTexture, bootTexture } from './player-surface.js';
 import { bootFor } from '../data/boots.js';
+import { ACCESSORY_COLORS } from '../data/player-customization.js';
 
 const MODEL_URL = 'assets/players/models/footballer.glb';
 const UPLOADED_MODEL_URLS = Object.freeze({
+  'league-soccer': 'assets/players/models/league-soccer-player-mobile.glb',
   openpitchbox: 'assets/players/models/openpitchbox-player-mobile.glb',
   'low-poly-uploaded': 'assets/players/models/low-poly-player-mobile-rigged.glb'
 });
@@ -190,18 +192,18 @@ function bindPoseBounds(object) {
 }
 
 const BONE_ALIASES = Object.freeze({
-  Hips: 'pelvis', Spine: 'spine_01', Spine1: 'spine_02', Spine2: 'spine_03',
-  Neck: 'neck_01', Head: 'Head',
-  LeftArm: 'upperarm_l', LeftForeArm: 'lowerarm_l', LeftHand: 'hand_l',
-  RightArm: 'upperarm_r', RightForeArm: 'lowerarm_r', RightHand: 'hand_r',
-  LeftUpLeg: 'thigh_l', LeftLeg: 'calf_l', LeftFoot: 'foot_l',
-  RightUpLeg: 'thigh_r', RightLeg: 'calf_r', RightFoot: 'foot_r'
+  Hips: ['pelvis', 'body'], Spine: ['spine_01', 'middle'], Spine1: ['spine_02', 'middle'], Spine2: ['spine_03', 'middle'],
+  Neck: ['neck_01', 'neck'], Head: ['Head', 'neck'],
+  LeftArm: ['upperarm_l', 'left_shoulder'], LeftForeArm: ['lowerarm_l', 'left_elbow'], LeftHand: ['hand_l', 'left_elbow'],
+  RightArm: ['upperarm_r', 'right_shoulder'], RightForeArm: ['lowerarm_r', 'right_elbow'], RightHand: ['hand_r', 'right_elbow'],
+  LeftUpLeg: ['thigh_l', 'left_thigh'], LeftLeg: ['calf_l', 'left_knee'], LeftFoot: ['foot_l', 'left_ankle'],
+  RightUpLeg: ['thigh_r', 'right_thigh'], RightLeg: ['calf_r', 'right_knee'], RightFoot: ['foot_r', 'right_ankle']
 });
 function findBone(root, name) {
   let found = null;
-  const alias = BONE_ALIASES[name];
+  const aliases = BONE_ALIASES[name] || [];
   root.traverse(object => {
-    if (!found && object.isBone && (bareBone(object.name) === name || object.name === alias)) found = object;
+    if (!found && object.isBone && (bareBone(object.name) === name || aliases.includes(object.name))) found = object;
   });
   return found;
 }
@@ -243,6 +245,48 @@ function applyOpenPitchboxKit(model, colors) {
       material.needsUpdate = true;
     }
   });
+}
+
+function applyLeagueSoccerKit(model, colors) {
+  const primary = new THREE.Color(colors.primary);
+  const shorts = new THREE.Color(colors.secondary);
+  const socks = new THREE.Color(colors.socks || colors.primary);
+  model.traverse(mesh => {
+    if (!mesh.isMesh) return;
+    for (const material of materialList(mesh)) {
+      const part = String(mesh.name).toLowerCase();
+      if (colors.isKeeper && part.endsWith('-hand')) {
+        material.map = null;
+        material.color.set('#f4f4ec');
+        material.roughness = .9;
+        material.needsUpdate = true;
+      }
+      if (material.name !== 'league-kit') continue;
+      material.color.copy(part.includes('trunks') ? shorts : part.includes('sock') ? socks : primary);
+      material.roughness = .86;
+      material.metalness = 0;
+      material.needsUpdate = true;
+    }
+  });
+}
+
+function addLeagueSoccerAccessories(root, bones, options, materials, geometries) {
+  if (options.wristband && options.wristband !== 'none') {
+    const sides = options.wristbandSide === 'both' ? ['left', 'right']
+      : options.wristbandSide === 'right' ? ['right'] : ['left'];
+    for (const side of sides) {
+      const forearm = bones[`${side}ForeArm`];
+      if (!forearm) continue;
+      const geometry = new THREE.CylinderGeometry(.042, .042, .025, 14, 1, true);
+      const material = new THREE.MeshStandardMaterial({ color: ACCESSORY_COLORS[options.wristband] || '#eeeede', roughness: 1 });
+      const band = new THREE.Mesh(geometry, material);
+      band.name = side === 'left' ? 'xfc-career-wristband' : 'xfc-career-wristband-right';
+      band.position.y = -.29;
+      forearm.add(band);
+      materials.push(material);
+      geometries.push(geometry);
+    }
+  }
 }
 
 function applyUploadedTeamKit(model, colors) {
@@ -472,7 +516,16 @@ export function createGltfPlayer(options = {}) {
     });
     object.material = Array.isArray(object.material) ? list : list[0];
   });
-  if (playerPack.id === 'openpitchbox') {
+  if (playerPack.id === 'league-soccer') {
+    applyLeagueSoccerKit(model, {
+      primary: `#${primary.getHexString()}`,
+      secondary: kit.shorts || `#${secondary.getHexString()}`,
+      socks: kit.socks || `#${primary.getHexString()}`,
+      isKeeper
+    });
+    root.userData.teamKitApplied = true;
+    root.userData.sourceProject = 'League-Soccer';
+  } else if (playerPack.id === 'openpitchbox') {
     applyOpenPitchboxKit(model, {
       primary: `#${primary.getHexString()}`,
       secondary: kit.shorts || `#${secondary.getHexString()}`,
@@ -561,6 +614,9 @@ export function createGltfPlayer(options = {}) {
   if(bones.head&&options.face)bones.head.scale.x=faceWidth;
   const gloveGeometries=[];
   addPlayerAccessories(model,{...options,isKeeper},materials,gloveGeometries);
+  if (playerPack.id === 'league-soccer') {
+    addLeagueSoccerAccessories(root, bones, options, materials, gloveGeometries);
+  }
   const mixer = new THREE.AnimationMixer(model);
   mixer.timeScale = 1;
 
@@ -575,7 +631,7 @@ export function createGltfPlayer(options = {}) {
   // ---------------------------------------------------------------------
   const rigBones = [];
   model.traverse(object => { if (object.isBone) rigBones.push(object); });
-  const nativeLocomotion = playerPack.id === 'openpitchbox';
+  const nativeLocomotion = playerPack.id === 'openpitchbox' || playerPack.id === 'league-soccer';
   // O esqueleto Quaternius não usa rotações locais identidade como repouso.
   // Guardar a pose importada evita que o mixer interpole contra uma pose
   // zerada (que gira o corpo 90° e alterna entre atleta em pé/deitado).

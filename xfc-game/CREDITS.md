@@ -346,13 +346,18 @@ inalterados; sem nova aprovação artística.
 A alteração é limitada à partida 3D. Menus, Ultimate Team e a seleção/modelo
 da bola XFC permanecem inalterados.
 
-- `assets/players/models/openpitchbox-player-mobile.glb`: personagem
-  **Superhero Male** e clipes selecionados da **Universal Animation Library 1/2**,
-  por **Quaternius**, licença **CC0 1.0**, obtidos pelo fork OpenPitchbox do
-  usuário (`haahaaahhaah-crypto/xfcopen`). A integração OpenPitchbox é MIT;
-  cópia em `assets/players/models/licenses/OpenPitchbox-MIT.txt` e procedência
-  reproduzível em `openpitchbox-player.source.json`. Texturas foram limitadas a
-  512 px e somente oito clipes necessários foram embutidos para Android.
+- `assets/players/models/league-soccer-player-mobile.glb`: modelo segmentado
+  `player.object`/`models/*.ase` e oito clipes nativos `.anim` do fork
+  League-Soccer do usuário, sob **Apache License 2.0**. A conversão preserva a
+  articulação rígida original, converte Z-up para glTF Y-up, incorpora texturas
+  de pele/uniforme/chuteira e remove root motion horizontal porque a movimentação
+  mundial pertence ao XFC. Procedência em `league-soccer-player.source.json`.
+- `assets/players/models/openpitchbox-player-mobile.glb`: derivada anterior do
+  personagem **Superhero Male** e da **Universal Animation Library 1/2**, por
+  **Quaternius**, licença **CC0 1.0**. Permanece creditada no acervo, mas foi
+  substituída na partida pelo jogador League-Soccer solicitado. Integração MIT;
+  licença e procedência em `OpenPitchbox-MIT.txt` e
+  `openpitchbox-player.source.json`.
 - `assets/stadiums/league-soccer-mobile.glb`: conversão do estádio `test.ase`
   do fork League-Soccer do usuário (`haahaaahhaah-crypto/League-Soccer`), sob
   **Apache License 2.0**. Licença em `assets/stadiums/licenses/Apache-2.0.txt` e

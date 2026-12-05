@@ -127,7 +127,7 @@ test('carreira referência: criação, cabelo/chuteira salvos, painéis e aparê
  const c=await p.evaluate(()=>JSON.parse(localStorage.getItem('xfc.profile.v1')).career);assert.equal(c.player.appearance.boot,'acid-green');assert.equal(c.player.appearance.hairStyle,'lab-reference-mohawk');assert.equal(c.clubId,'real-madrid');
  await p.getByRole('button',{name:'Continuar Carreira',exact:true}).click();await p.getByRole('button',{name:'Continuar Carreira',exact:true}).click();await p.getByRole('button',{name:'Vamos Jogar',exact:true}).click();await p.getByRole('button',{name:'Confirmar escalação',exact:true}).click();await p.getByRole('button',{name:'Jogar partida',exact:true}).click();await p.click('.showcase__enter');await p.waitForSelector('.hud.is-visible',{timeout:60000});
  const hero=await p.evaluate(()=>{const m=window.__xfcMatch;m.stop();const h=m.controlled[m.world.userSide];return{id:h.rosterId,role:h.role,look:h.model.root.userData.appearance,model:h.model.root.userData.modelId,ovr:h.ovr};});
- assert.equal(hero.id,'career-player');assert.equal(hero.role,'CB');assert.equal(hero.model,'openpitchbox');assert.equal(hero.look.boot,'acid-green');assert.equal(hero.look.hairStyle,'lab-reference-mohawk');assert.equal(hero.ovr,57);assert.deepEqual(errors,[]);
+ assert.equal(hero.id,'career-player');assert.equal(hero.role,'CB');assert.equal(hero.model,'league-soccer');assert.equal(hero.look.boot,'acid-green');assert.equal(hero.look.hairStyle,'lab-reference-mohawk');assert.equal(hero.ovr,57);assert.deepEqual(errors,[]);
  }finally{await b.close();server.close();}
 });
 

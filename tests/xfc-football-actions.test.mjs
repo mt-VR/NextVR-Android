@@ -157,11 +157,11 @@ test(
         const velocity = m.ball.state.velocity.toArray();
         const gloves = [];
         gk.root.traverse((o) => {
-          if (o.name==='xfc-fitted-gloves') gloves.push(o.name);
+          if (/-hand$/.test(o.name) && o.isMesh && ![].concat(o.material).some(material => material.map)) gloves.push(o.name);
         });
         let gloveVertices=0,fieldMask=false;
-      gk.root.traverse(o=>{if(o.name==='xfc-fitted-gloves')gloveVertices+=o.geometry.attributes.position.count;});
-      p.root.traverse(o=>{if(o.name==='xfc-fitted-gloves')fieldMask=true;});
+      gk.root.traverse(o=>{if(gloves.includes(o.name))gloveVertices+=o.geometry.attributes.position.count;});
+      p.root.traverse(o=>{if(/-hand$/.test(o.name)&&o.isMesh&&!([].concat(o.material).some(material=>material.map)))fieldMask=true;});
       const foundation = m.engine.scene.getObjectByName(
           'xfc-stadium-foundation'
         );
@@ -244,7 +244,7 @@ test(
       assert.equal(result.superShot, true);
       assert.ok(Math.hypot(result.velocity[0], result.velocity[2]) > 45);
       assert.ok(result.velocity[1] < 2.5);
-      assert.equal(result.gloves.length, 1,'uma casca skinned cobre as duas mãos, sem os antigos blocos azuis');
+      assert.equal(result.gloves.length, 2,'as duas mãos League-Soccer recebem luvas, sem blocos soltos');
     assert.ok(result.gloveVertices>20);assert.equal(result.fieldMask,false,"luvas não contaminam jogadores de linha");
       assert.equal(result.foundation, true);
       assert.deepEqual(result.names, ['BAR', 'RMA']);
