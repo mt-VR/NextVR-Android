@@ -508,12 +508,11 @@ class PhoneXrHands {
             // `HandGestures.shape` usa como palma — assim o centro publicado e a pinça/cursor falam
             // do mesmo ponto. É este ponto (e não mais o landmark 0 sozinho) que é filtrado, então a
             // base não pode ficar para trás enquanto os dedos vão para a frente.
-            // A média dos quatro é a mesma que `HandGestures.shape` usa; ela serve só para o lado do
-            // polegar. O filtro da base é alimentado pelo PULSO (0): é o ponto que o detector entrega
-            // melhor (não mergulha quando a mão se inclina para a câmera) e o cursor cai exatamente
-            // onde a conta do shape o põe.
-            val palmX = (raw[0].x() + raw[5].x() + raw[9].x() + raw[17].x()) * .25f
-            val palmY = (raw[0].y() + raw[5].y() + raw[9].y() + raw[17].y()) * .25f
+            // A média dos quatro é a MESMA palma que `HandGestures.shape` usa: é ela que é filtrada e
+            // é ela que é publicada. O pulso sozinho ficaria para trás (e o meio da palma mergulha
+            // quando a mão se inclina para a câmera) — a média dos quatro é o ponto estável.
+            val rawCx = (raw[0].x() + raw[5].x() + raw[9].x() + raw[17].x()) * .25f
+            val rawCy = (raw[0].y() + raw[5].y() + raw[9].y() + raw[17].y()) * .25f
             var rawLen = kotlin.math.hypot(raw[9].x() - raw[0].x(), raw[9].y() - raw[0].y())
             // Comprimento utilizável: a palma MEDIDA, com um piso absoluto só para a detecção que o
             // detector colapsou num ponto (abaixo de [MIN_PALM]). Esse caso não pode SUMIR ("quase não
@@ -538,8 +537,8 @@ class PhoneXrHands {
             // reconstruída com o polegar do mesmo lado, então a mão desenhada nunca sai espelhada
             // (era o que acontecia quando um landmark trocava e o produto vetorial invertia). O
             // sinal só muda com evidência clara — 12 % da palma —, nunca com ruído.
-            val thumbDx = raw[2].x() - palmX
-            val thumbDy = raw[2].y() - palmY
+            val thumbDx = raw[2].x() - rawCx
+            val thumbDy = raw[2].y() - rawCy
             // `projPlus` é o dobro da área com sinal de (polegar, eixo). A normal da pá é
             // n = (-ay, ax) * side; a projeção do polegar em n é o NEGATIVO de `projPlus`, então o
             // lado é o sinal oposto — é esta conta que faz o polegar desenhado cair do lado do
@@ -554,8 +553,8 @@ class PhoneXrHands {
             else if (clear && rawSide != state.side) state.side = rawSide
 
             // ---- 2. Filtro da base (a única coisa filtrada) ---------------------------------
-            var scx = state.cx.filter(raw[0].x(), stamp)
-            var scy = state.cy.filter(raw[0].y(), stamp)
+            var scx = state.cx.filter(rawCx, stamp)
+            var scy = state.cy.filter(rawCy, stamp)
             var axv = state.axF.filter(rawAx, stamp)
             var ayv = state.ayF.filter(rawAy, stamp)
             var len = state.lenF.filter(rawLen, stamp)
@@ -624,9 +623,14 @@ class PhoneXrHands {
             // [HandGestures.AIM_REACH]. O eixo é o CRU, para a ponta da pá e o cursor apontarem
             // sempre o mesmo sentido, sem o filtro de eixo (que é lento de propósito) atrasar a mira.
             val reach = rawLen * HandGestures.AIM_REACH
-            val aimX = (imageShape.palmX + rawAxisX * reach).coerceIn(.02f, .98f)
-            val aimY = (imageShape.palmY + rawAxisY * reach).coerceIn(.02f, .98f)
+            val aimX = (scx + rawAxisX * reach).coerceIn(.02f, .98f)
+            val aimY = (scy + rawAxisY * reach).coerceIn(.02f, .98f)
             val shape = imageShape.copy(
+                // A palma publicada é a BASE medida (e filtrada), não a média dos pontos da pá: quem
+                // lê `palm` — a pega das janelas, o menu de palma, a profundidade — quer o ponto da
+                // mão que o detector mediu.
+                palmX = scx,
+                palmY = scy,
                 aimX = aimX,
                 aimY = aimY,
                 // A largura REAL da palma (não a da pá) é a única medida de profundidade que sobra.

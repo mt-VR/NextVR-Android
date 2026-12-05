@@ -149,10 +149,10 @@ class PhoneXrHandsTest {
         val reference=HandGestures.shape(p,false)
         assertEquals(reference.aimX,hand.shape.aimX,1e-5f)
         assertEquals(reference.aimY,hand.shape.aimY,1e-5f)
-        // A base de onde o cursor sai é o PULSO do detector, não o meio da palma: o meio mergulha
-        // quando a mão se inclina para a câmera.
-        assertEquals(p[0].x(),hand.shape.palmX,1e-5f)
-        assertEquals(p[0].y(),hand.shape.palmY,1e-5f)
+        // A palma publicada é a MEDIDA (a média dos quatro pontos do `shape`), não a média dos pontos
+        // da pá: é ela que a pega das janelas e a profundidade leem.
+        assertEquals(palmX,hand.shape.palmX,1e-5f)
+        assertEquals(palmY,hand.shape.palmY,1e-5f)
         // E ele fica À FRENTE da ponta da pá, no sentido pulso → médio do DETECTOR: o feixe sai de
         // fora da mão, nunca "pra dentro" dela.
         val sense = (p[9].y()-p[0].y())
@@ -458,8 +458,8 @@ class PhoneXrHandsTest {
         val back=engine.process(result(moved,3200),1f,1f).hands.single()
         // O estado foi descartado: a base é a medida CRUA da nova detecção (com o filtro NOVO, a
         // primeira amostra sai como entrou).
-        val palm=moved[0].x()
-        val oldPalm=points(.2f)[0].x()
+        val palm=(moved[0].x()+moved[5].x()+moved[9].x()+moved[17].x())/4
+        val oldPalm=(points(.2f)[0].x()+points(.2f)[5].x()+points(.2f)[9].x()+points(.2f)[17].x())/4
         // O filtro é NOVO (o estado foi descartado): a base publicada é a medida crua de agora, não
         // uma média com o ponto em que a mão sumiu.
         assertEquals(palm,back.shape.palmX,1e-5f)
