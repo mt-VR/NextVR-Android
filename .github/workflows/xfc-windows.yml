@@ -24,7 +24,15 @@ jobs:
         run: node --test tests/xfc-desktop.test.mjs
       - name: Build Windows installer
         working-directory: xfc-game/desktop
-        run: npm run dist:win
+        shell: pwsh
+        run: |
+          cmd /c "npm run dist:win > build-log.txt 2>&1"
+          $result = $LASTEXITCODE
+          Get-Content build-log.txt
+          if ($result -ne 0) {
+            Get-Content build-log.txt | Select-Object -Last 25 | ForEach-Object { Write-Host "::error::$_" }
+            exit $result
+          }
       - name: Upload installer (no release publication)
         uses: actions/upload-artifact@v4
         with:
