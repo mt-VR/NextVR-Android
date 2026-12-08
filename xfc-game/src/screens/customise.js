@@ -86,6 +86,13 @@ export function customiseScreen(ctx, params = {}) {
     } else if (tile.id === 'video') {
       const brightness=el('input',{type:'range',min:'50',max:'130',value:String(ctx.state.settings.brightness??100),'aria-label':'Brilho da tela'});
       brightness.addEventListener('input',()=>{ctx.state.settings.brightness=Number(brightness.value);});
+      if (globalThis.xfcDesktop) {
+        const display=el('select',{'aria-label':'Modo de tela'},el('option',{value:'fullscreen',text:'Tela cheia'}),el('option',{value:'windowed',text:'Janela'}));
+        globalThis.xfcDesktop.isFullscreen().then(full=>{display.value=full?'fullscreen':'windowed';});
+        display.addEventListener('change',()=>{globalThis.xfcDesktop.setFullscreen(display.value==='fullscreen');});
+        body.append(el('label',{class:'customise__setting-row'},el('span',{text:'Modo de tela'}),display),
+          el('p',{class:'customise__note',text:'F11 ou Alt + Enter alterna entre tela cheia e janela.'}));
+      }
       body.append(graphicsSettings(ctx.state),el('label',{class:'customise__setting-row'},el('span',{text:'Brilho da tela'}),brightness));
     } else if (tile.id === 'audio') {
       const volume=el('input',{type:'range',min:'0',max:'100',value:String(ctx.state.settings.volume??78),'aria-label':'Volume geral'});

@@ -1,0 +1,34 @@
+name: XFC 27 Windows installer
+on:
+  workflow_dispatch:
+  push:
+    branches: ["arena/d7ff85fc-nextvr-android"]
+    paths: ["xfc-game/desktop/**", "xfc-game/src/**", "xfc-game/styles/**", "xfc-game/assets/**", "xfc-game/vendor/**", "xfc-game/index.html", ".github/workflows/xfc-windows.yml"]
+permissions:
+  contents: read
+jobs:
+  build:
+    runs-on: windows-latest
+    timeout-minutes: 35
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+          cache-dependency-path: xfc-game/desktop/package-lock.json
+      - name: Install desktop dependencies
+        working-directory: xfc-game/desktop
+        run: npm ci --no-audit --no-fund
+      - name: Test desktop integration
+        run: node --test tests/xfc-desktop.test.mjs
+      - name: Build Windows installer
+        working-directory: xfc-game/desktop
+        run: npm run dist:win
+      - name: Upload installer (no release publication)
+        uses: actions/upload-artifact@v4
+        with:
+          name: XFC-27-Windows-Instalador
+          path: xfc-game/desktop/dist/XFC-27-Instalador-*.exe
+          if-no-files-found: error
+          retention-days: 30

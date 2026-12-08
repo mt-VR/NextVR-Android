@@ -9,6 +9,8 @@ permissions:
 
 jobs:
   publish:
+    # Builds de PC não devem substituir automaticamente o APK Android.
+    if: ${{ !contains(github.event.head_commit.message, '[desktop-only]') }}
     runs-on: ubuntu-latest
     timeout-minutes: 20
     steps:

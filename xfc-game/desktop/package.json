@@ -1,0 +1,20 @@
+{
+  "name": "xfc27-desktop",
+  "version": "1.0.0",
+  "description": "XFC 27 para Windows",
+  "author": "XF Esports",
+  "private": true,
+  "main": "main.cjs",
+  "scripts": {"start": "electron .", "dist:win": "electron-builder --win nsis --x64"},
+  "devDependencies": {"electron": "35.7.5", "electron-builder": "26.0.12"},
+  "overrides": {"@electron/rebuild": "4.0.1"},
+  "build": {
+    "npmRebuild": false,
+    "appId": "com.xfesports.xfc.desktop", "productName": "XFC 27",
+    "directories": {"output": "dist"},
+    "files": ["main.cjs", "preload.cjs", "package.json"],
+    "extraResources": [{"from": "..", "to": "game", "filter": ["index.html", "src/**", "styles/**", "vendor/**", "assets/**", "!**/*.map"]}],
+    "win": {"target": [{"target":"nsis","arch":["x64"]}], "icon": "../assets/brand/xfc-icon.png", "signAndEditExecutable": false},
+    "nsis": {"oneClick": false, "allowToChangeInstallationDirectory": true, "createDesktopShortcut": true, "createStartMenuShortcut": true, "artifactName": "XFC-27-Instalador-${version}.${ext}"}
+  }
+}
