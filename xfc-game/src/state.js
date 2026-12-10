@@ -41,6 +41,7 @@ export function createState() {
     selection: { home: null, away: null },
     // Blusa escolhida por time (índice em KITS[teamId]).
     kits: {},
+    matchOptions: { weather: 'sun', grassLevel: 'normal', ballStyle: 'original' },
     settings: { liveForm: false, focus: 'home' },
     lastScreen: 'intro'
   };

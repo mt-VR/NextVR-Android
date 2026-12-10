@@ -138,6 +138,28 @@ test('cerimônia no navegador: cenas na ordem, hino com boca e controle só no f
       main.go('play', { home: 'fc-barcelona', away: 'real-madrid', stadium: 0 });
     });
     await page.waitForSelector('.showcase__enter', { timeout: 60000 });
+    await page.locator('.showcase__conditions-button').click();
+    await page.locator('.match-conditions__panel').waitFor({ state: 'visible' });
+    await page.locator('[data-match-weather="snow"]').click();
+    await page.locator('#match-grass-level').evaluate(node => {
+      node.value = '3';
+      node.dispatchEvent(new Event('input', { bubbles: true }));
+    });
+    await page.locator('[data-ball-style="red"]').click();
+    await page.locator('.match-conditions__apply').click();
+    const selectedConditions = await page.evaluate(() => ({
+      conditions: window.__xfcMatch.conditions,
+      movement: window.__xfcMatch.world.movementFactor,
+      traction: window.__xfcMatch.world.traction,
+      ball: window.__xfcMatch.ball.style,
+      weather: window.__xfcMatch.weatherEffects.weather
+    }));
+    assert.deepEqual(selectedConditions.conditions, { weather: 'snow', grassLevel: 'long', ballStyle: 'red' });
+    assert.ok(Math.abs(selectedConditions.movement - 0.8281) < 0.0001, 'neve e grama alta alteram a velocidade em jogo');
+    assert.ok(Math.abs(selectedConditions.traction - 0.5544) < 0.0001, 'neve e grama alta alteram a tração em jogo');
+    assert.equal(selectedConditions.ball, 'red', 'a bola muda sem recriar a partida');
+    assert.equal(selectedConditions.weather, 'snow', 'o clima também muda sem recriar a partida');
+
     // A cerimônia lê o relógio de PAREDE. Num CI carregado, o primeiro quadro
     // depois do clique pode valer dezenas de segundos e a cerimônia inteira
     // passa de uma vez, sumindo com o painel antes da primeira asserção

@@ -12,6 +12,7 @@ import { mountStadiumGlb } from './stadium-glb.js';
 import {graphicsPreset} from './quality.js';
 import { addGrassBlades } from './grass.js';
 import { createGoalNet } from './goal-net.js';
+import { normalizeMatchConditions } from './conditions.js';
 
 const LINE = 0.12; // espessura das linhas em metros
 const PX_PER_METER = 2048 / PITCH.length;
@@ -144,24 +145,29 @@ function drawFacade(context, width, height, kind, baseColor) {
  * manchas de uso e milhares de pequenos traços de folhas. Não depende de uma
  * imagem pronta/PNG para o campo parecer um gramado.
  */
-function drawPitchBase(context, width, height, lowPower = false) {
+function drawPitchBase(context, width, height, lowPower = false, grassLevel = 'normal') {
+  const grass = grassLevel === 'short'
+    ? { base: '#32883b', light: '#50bd55', dark: '#267a31', bands: 16, strokeFactor: 0.58, lengthFactor: 0.64 }
+    : grassLevel === 'long'
+      ? { base: '#286f32', light: '#449d44', dark: '#21662a', bands: 10, strokeFactor: 1.38, lengthFactor: 1.32 }
+      : { base: '#2e8a34', light: '#4cbf52', dark: '#247a2c', bands: 14, strokeFactor: 1, lengthFactor: 1 };
   let seed = 0x27f00d;
   const rand = () => {
     seed = (Math.imul(seed, 1664525) + 1013904223) >>> 0;
     return seed / 4294967296;
   };
 
-  // v0.5.57: o verde estava lavado (quase menta) na câmera de transmissão.
-  // Base mais escura e saturada; as faixas de corte ganham contraste entre si
-  // para o campo continuar "destacado" em vez de virar um tapete chapado.
-  context.fillStyle = '#3d8f3c';
+  // v0.5.89: gramado no contraste Competitive do EA FC 27 (saturação alta,
+  // faixa clara amarelo-verde × faixa escura). Sem hex oficial da EA; a
+  // leitura é da transmissão/Ultimate Team, não do verde menta anterior.
+  context.fillStyle = grass.base;
   context.fillRect(0, 0, width, height);
 
-  // Faixas de corte no verde-amarelado da transmissão (print).
-  const bands = 14;
+  // Faixas de corte: o corte curto fica mais definido; o alto, mais escuro e irregular.
+  const bands = grass.bands;
   const bandWidth = width / bands;
   for (let band = 0; band < bands; band += 1) {
-    const shade = band % 2 === 0 ? '#4eaa52' : '#3f9344';
+    const shade = band % 2 === 0 ? grass.light : grass.dark;
     context.fillStyle = shade;
     context.fillRect(band * bandWidth, 0, bandWidth + 1, height);
     const edge = context.createLinearGradient(band * bandWidth, 0, (band + 1) * bandWidth, 0);
@@ -181,8 +187,8 @@ function drawPitchBase(context, width, height, lowPower = false) {
     const radius = 12 + rand() * 28;
     const alpha = 0.006 + rand() * 0.008;
     context.fillStyle = rand() < 0.62
-      ? `rgba(40,110,48,${alpha})`
-      : `rgba(150,190,90,${alpha * 0.7})`;
+      ? `rgba(36,100,40,${alpha})`
+      : `rgba(168,188,72,${alpha * 0.7})`;
     context.beginPath();
     context.ellipse(x, y, radius * (1.2 + rand()), radius * (0.24 + rand() * 0.12), rand() * Math.PI, 0, Math.PI * 2);
     context.fill();
@@ -190,17 +196,17 @@ function drawPitchBase(context, width, height, lowPower = false) {
 
   // Grão fino verde, sem pixels negros/escuros de contraste alto. O detalhe é
   // deliberadamente subpixel na câmera de transmissão para evitar cintilação.
-  const grassStrokes = lowPower ? 3000 : 9800;
+  const grassStrokes = Math.round((lowPower ? 3000 : 9800) * grass.strokeFactor);
   for (let index = 0; index < grassStrokes; index += 1) {
     const x = rand() * width;
     const y = rand() * height;
-    const length = 5 + rand() * 13;
+    const length = (5 + rand() * 13) * grass.lengthFactor;
     const angle = -0.36 + rand() * 0.72;
     const tint = Math.floor(rand() * 36);
     const alpha = 0.022 + rand() * 0.038;
     context.strokeStyle = rand() < 0.5
-      ? `rgba(${58 + Math.floor(tint * 0.5)},${140 + tint},${52 + Math.floor(tint * 0.25)},${alpha})`
-      : `rgba(${78 + Math.floor(tint * 0.3)},${168 + Math.floor(tint * 0.35)},${62 + Math.floor(tint * 0.2)},${alpha})`;
+      ? `rgba(${48 + Math.floor(tint * 0.45)},${148 + tint},${46 + Math.floor(tint * 0.2)},${alpha})`
+      : `rgba(${72 + Math.floor(tint * 0.35)},${176 + Math.floor(tint * 0.3)},${52 + Math.floor(tint * 0.15)},${alpha})`;
     context.lineWidth = 0.7 + rand() * 0.45;
     context.beginPath();
     context.moveTo(x, y);
@@ -218,16 +224,16 @@ function drawPitchBase(context, width, height, lowPower = false) {
 }
 
 /** Desenha o gramado com as marcações oficiais de campo. */
-function drawPitch(context, width, height, lowPower = false) {
+function drawPitch(context, width, height, lowPower = false, grassLevel = 'normal') {
   const scale = width / PITCH.length;
   const toX = x => (x + PITCH.halfLength) * scale;
   const toZ = z => (z + PITCH.halfWidth) * scale;
   const line = LINE * scale;
 
-  drawPitchBase(context, width, height, lowPower);
+  drawPitchBase(context, width, height, lowPower, grassLevel);
 
   // Serrilhado suave nas bordas das faixas (o look "mow stripes").
-  const bands = 12;
+  const bands = grassLevel === 'short' ? 14 : grassLevel === 'long' ? 10 : 12;
   const bandWidth = width / bands;
   for (let band = 1; band < bands; band += 1) {
     context.fillStyle = 'rgba(255,255,255,0.05)';
@@ -303,6 +309,38 @@ function drawPitch(context, width, height, lowPower = false) {
   }
 }
 
+/** Filme translúcido de neve fresca: a marcação do campo continua visível. */
+function drawSnowCover(context, width, height, lowPower = false) {
+  context.clearRect(0, 0, width, height);
+  context.fillStyle = 'rgba(231,241,247,0.22)';
+  context.fillRect(0, 0, width, height);
+  let seed = 0x51a0f27;
+  const random = () => {
+    seed = (Math.imul(seed, 1664525) + 1013904223) >>> 0;
+    return seed / 4294967296;
+  };
+  context.save();
+  context.filter = 'blur(10px)';
+  for (let index = 0; index < (lowPower ? 130 : 250); index += 1) {
+    const x = random() * width, y = random() * height;
+    const radius = 12 + random() * (lowPower ? 34 : 52);
+    context.fillStyle = `rgba(248,252,255,${0.12 + random() * 0.24})`;
+    context.beginPath();
+    context.ellipse(x, y, radius * (1.3 + random() * 0.8), radius * (0.35 + random() * 0.35), random() * Math.PI, 0, Math.PI * 2);
+    context.fill();
+  }
+  context.restore();
+  const flecks = lowPower ? 1800 : 3600;
+  for (let index = 0; index < flecks; index += 1) {
+    const x = random() * width, y = random() * height;
+    const radius = 0.35 + random() * 1.25;
+    context.fillStyle = `rgba(255,255,255,${0.12 + random() * 0.28})`;
+    context.beginPath();
+    context.arc(x, y, radius, 0, Math.PI * 2);
+    context.fill();
+  }
+}
+
 /** Textura da torcida: dois anéis de assentos, setores do mandante e do visitante. */
 function drawCrowd(context, width, height) {
   let seed = 0xc0ffee;
@@ -321,9 +359,9 @@ function drawCrowd(context, width, height) {
   context.fillRect(0, height * tierSplit - 8, width, 2);
   context.fillRect(0, height * tierSplit + 6, width, 2);
 
-  const rows = 24;
+  const rows = 40;
   const rowHeight = height / rows;
-  const seats = 88;
+  const seats = 180;
   const seatWidth = width / seats;
   const homeColors = ['#2872b8', '#4388c7', '#dfe9f2', '#1a426e', '#78add5'];
   const awayColors = ['#b92d43', '#d7434b', '#e4b94d', '#eee7d9', '#713447'];
@@ -338,7 +376,7 @@ function drawCrowd(context, width, height) {
     context.fillStyle = row % 2 === 0 ? 'rgba(255,255,255,0.09)' : 'rgba(0,0,0,0.14)';
     context.fillRect(0, rowY, width, rowHeight * 0.24);
     for (let seat = 0; seat < seats; seat += 1) {
-      if (rand() < 0.045) continue;
+      if (rand() < 0.018) continue;
       const u = (seat + 0.5) / seats;
       const away = isAwaySection(u);
       const palette = away ? awayColors : homeColors;
@@ -346,20 +384,17 @@ function drawCrowd(context, width, height) {
       const x = (seat + 0.5) * seatWidth + (rand() - 0.5) * 2.4;
       const y = rowY + rowHeight * 0.57;
 
-      // Tronco, mangas e cabeça em camadas formam silhuetas de torcedores,
-      // em vez dos antigos pontos de cor que viravam ruído à distância.
+      const px = Math.round(x - seatWidth * 0.28);
+      const py = Math.round(y - rowHeight * 0.22);
+      const bw = Math.max(2, Math.round(seatWidth * 0.56));
+      const bh = Math.max(2, Math.round(rowHeight * 0.42));
+      const hh = Math.max(2, Math.round(rowHeight * 0.22));
       context.fillStyle = 'rgba(12,19,29,0.62)';
-      context.beginPath();
-      context.ellipse(x, y + rowHeight * 0.2, seatWidth * 0.39, rowHeight * 0.24, 0, 0, Math.PI * 2);
-      context.fill();
+      context.fillRect(px, py + hh, bw, bh);
       context.fillStyle = jersey;
-      context.beginPath();
-      context.ellipse(x, y + rowHeight * 0.15, seatWidth * 0.34, rowHeight * 0.21, 0, 0, Math.PI * 2);
-      context.fill();
+      context.fillRect(px + 1, py + hh, bw - 2, bh - 1);
       context.fillStyle = skinColors[Math.floor(rand() * skinColors.length)];
-      context.beginPath();
-      context.arc(x, y - rowHeight * 0.11, rowHeight * 0.14, 0, Math.PI * 2);
-      context.fill();
+      context.fillRect(px + Math.round(bw * 0.22), py, Math.max(2, bw - Math.round(bw * 0.44)), hh);
 
       // Pequena variação de luz nas camisas sem manchas escuras de alto contraste.
       if (rand() < 0.24) {
@@ -559,33 +594,47 @@ function drawSky(context, width, height, timeOfDay = 'night') {
   }
 }
 
-/** Pequenos espectadores instanciados: silhuetas e roupas em cores variadas. */
-function addStandCrowd(group, width, depth, height, lowPower = false) {
-  const rows = lowPower ? 5 : 8;
-  const columns = Math.max(16, Math.floor(width / (lowPower ? 3.8 : 2.8)));
+/** Torcida em pixel art (blocos) que pula quando sai gol. */
+function addStandCrowd(group, width, depth, height, lowPower = false, crowdBag) {
+  const seatGap = lowPower ? 1.05 : 0.7;
+  const rowGap = lowPower ? 1.2 : 0.82;
+  let columns = Math.max(28, Math.floor(width / seatGap));
+  let rows = Math.max(12, Math.floor(depth * 0.9 / rowGap));
+  const cap = lowPower ? 3200 : 6800;
+  while (rows * columns > cap && rows > 10) rows -= 1;
+  while (rows * columns > cap && columns > 24) columns -= 1;
   const count = rows * columns;
   const bodies = new THREE.InstancedMesh(
-    new THREE.CapsuleGeometry(0.115, 0.23, 1, 5),
-    new THREE.MeshLambertMaterial({ color: 0xffffff, emissive: 0x10151c }),
+    new THREE.BoxGeometry(0.22, 0.4, 0.14),
+    new THREE.MeshBasicMaterial({ color: 0xffffff }),
     count
   );
   const heads = new THREE.InstancedMesh(
-    new THREE.SphereGeometry(0.105, 5, 4),
-    new THREE.MeshLambertMaterial({ color: 0xffffff, emissive: 0x10110f }),
+    new THREE.BoxGeometry(0.16, 0.16, 0.16),
+    new THREE.MeshBasicMaterial({ color: 0xffffff }),
     count
   );
   bodies.name = 'xfc-crowd-simplified-bodies';
   heads.name = 'xfc-crowd-simplified-heads';
   bodies.castShadow = false;
   heads.castShadow = false;
+  bodies.frustumCulled = true;
+  heads.frustumCulled = true;
   const shirts = [0xe8edf0, 0xd54b40, 0x256bd0, 0x21a982, 0xe3b944, 0x30363e, 0xf2f2e8, 0x842f75];
   const skin = [0xe4b995, 0xc98e64, 0x9e6849, 0xf0ccaa, 0x784c37, 0xd6a17b];
   const pose = new THREE.Object3D();
+  const tint = new THREE.Color();
   const slopeAngle = Math.atan2(height-2.4,depth);
   const wallHeight = 2.4;
   const seatHeight = height - wallHeight;
   const slopeCenterY = wallHeight + Math.hypot(depth,seatHeight)*Math.sin(slopeAngle)/2 + .55/Math.cos(slopeAngle);
   const slopeCenterZ = -0.6;
+  const bank = {
+    bodies, heads, count,
+    bodyY: new Float32Array(count),
+    headY: new Float32Array(count),
+    phase: new Float32Array(count)
+  };
   let instance = 0;
   let seed = (Math.round(width * 23) ^ Math.round(depth * 89)) >>> 0;
   const random = () => {
@@ -598,20 +647,28 @@ function addStandCrowd(group, width, depth, height, lowPower = false) {
       - (z - slopeCenterZ) * Math.tan(slopeAngle);
     for (let column = 0; column < columns; column += 1) {
       const spacing = width / columns;
-      const x = -width / 2 + (column + 0.5 + (row % 2) * 0.18) * spacing;
-      pose.position.set(x, surfaceY + 0.24, z);
-      pose.rotation.set(0, (random() - 0.5) * 0.24, 0);
-      pose.scale.set(0.84, 0.9 + random() * 0.16, 0.76);
+      const x = -width / 2 + (column + 0.5 + (row % 2) * 0.42) * spacing;
+      const bodyY = surfaceY + 0.22;
+      const headY = surfaceY + 0.5;
+      const rot = (random() - 0.5) * 0.12;
+      const sx = 0.86 + random() * 0.1, sy = 0.88 + random() * 0.16, sz = 0.8;
+      const headS = 0.9 + random() * 0.12;
+      bank.bodyY[instance] = bodyY;
+      bank.headY[instance] = headY;
+      bank.phase[instance] = random() * Math.PI * 2;
+      pose.position.set(x, bodyY, z);
+      pose.rotation.set(0, rot, 0);
+      pose.scale.set(sx, sy, sz);
       pose.updateMatrix();
       bodies.setMatrixAt(instance, pose.matrix);
-      bodies.setColorAt(instance, new THREE.Color(shirts[Math.floor(random() * shirts.length)]));
+      bodies.setColorAt(instance, tint.setHex(shirts[Math.floor(random() * shirts.length)]));
 
-      pose.position.set(x, surfaceY + 0.61, z - 0.035);
+      pose.position.set(x, headY, z - 0.02);
       pose.rotation.set(0, 0, 0);
-      pose.scale.setScalar(0.92 + random() * 0.16);
+      pose.scale.setScalar(headS);
       pose.updateMatrix();
       heads.setMatrixAt(instance, pose.matrix);
-      heads.setColorAt(instance, new THREE.Color(skin[Math.floor(random() * skin.length)]));
+      heads.setColorAt(instance, tint.setHex(skin[Math.floor(random() * skin.length)]));
       instance += 1;
     }
   }
@@ -619,7 +676,10 @@ function addStandCrowd(group, width, depth, height, lowPower = false) {
   heads.instanceMatrix.needsUpdate = true;
   if (bodies.instanceColor) bodies.instanceColor.needsUpdate = true;
   if (heads.instanceColor) heads.instanceColor.needsUpdate = true;
+  bodies.computeBoundingSphere();
+  heads.computeBoundingSphere();
   group.add(bodies, heads);
+  if (Array.isArray(crowdBag)) crowdBag.push(bank);
 }
 
 /** Banco técnico coberto, com assentos repetidos e estrutura metálica simples. */
@@ -728,7 +788,9 @@ function buildStand(width, depth, height, texture, options = {}) {
   const facadeColor = model.facade ?? 0x2c3a48;
   const facadeMaterial = options.facadeMaterial || null;
 
-  const seatMaterial = new THREE.MeshLambertMaterial({ map: texture, emissive: 0x101a26 });
+  const seatMaterial = options.photoSeats
+    ? new THREE.MeshBasicMaterial({ map: texture, fog: true })
+    : new THREE.MeshLambertMaterial({ map: texture, emissive: 0x101a26 });
   const concreteMaterial = new THREE.MeshLambertMaterial({ color: facadeColor });
   const roofMaterial = new THREE.MeshLambertMaterial({
     color: roofMode === 'arch' ? 0xf4f4f2 : 0x16212c
@@ -750,7 +812,7 @@ function buildStand(width, depth, height, texture, options = {}) {
   slope.position.set(0, slopeCenterY, -0.6);
   slope.rotation.x = angle;
   group.add(slope);
-  addStandCrowd(group, width, depth, height, simple);
+  addStandCrowd(group, width, depth, height, simple, options.crowdBag);
   // Fecha o vão entre a borda inferior inclinada e o muro: antes aparecia
   // o céu/void por baixo das cadeiras, especialmente na câmera de pênalti.
   const supportGeometry=new THREE.BufferGeometry();
@@ -921,15 +983,24 @@ function buildFloodlight(x, z, lampsOn = true) {
 export function buildStadium(scene, options = {}) {
   const group = new THREE.Group();
   const lowPower = Boolean(options.lowPower);
+  const crowdBag = [];
+  let crowdJump = 0;
+  let crowdClock = 0;
+  let crowdWasJumping = false;
+  let crowdHopSkip = 0;
   scene.add(group);
 
   // Modelo do estádio: cobertura, fachada, altura, ambiente e LED mudam por praça.
-  const model = STADIUMS[options.stadium]?.model || {};
+  const stadiumRecord = STADIUMS[options.stadium] || {};
+  const model = stadiumRecord.model || {};
   const standHeight = Math.max(25,(model.height || 17)*1.45);
   const standDepth=36,standOffset=38;
   const timeOfDay = options.timeOfDay || model.timeOfDay || 'night';
   const lighting = lightingProfileFor(timeOfDay);
   const graphics=options.graphics||graphicsPreset(null,lowPower);
+  const initialConditions = normalizeMatchConditions(options);
+  let activeWeather = initialConditions.weather;
+  let activeGrassLevel = initialConditions.grassLevel;
   scene.fog?.color.setHex(lighting.fog);
   if (scene.background?.isColor) scene.background.setHex(lighting.fog);
 
@@ -952,7 +1023,7 @@ export function buildStadium(scene, options = {}) {
   pitchCanvas.width = pitchWidth;
   pitchCanvas.height = pitchHeight;
   const pitchContext = pitchCanvas.getContext('2d');
-  drawPitch(pitchContext, pitchWidth, pitchHeight, lowPower);
+  drawPitch(pitchContext, pitchWidth, pitchHeight, lowPower, activeGrassLevel);
   const pitchTexture = new THREE.CanvasTexture(pitchCanvas);
   pitchTexture.colorSpace = THREE.SRGBColorSpace;
   pitchTexture.anisotropy = graphics.anisotropy;
@@ -1007,9 +1078,77 @@ export function buildStadium(scene, options = {}) {
     strip.position.set(x, 0.018, 0);
     group.add(strip);
   }
-  // No perfil Android, a relva procedural já está na textura do campo. As
-  // lâminas subpixel piscavam como pontos escuros na câmera de transmissão.
-  if(graphics.grass) addGrassBlades(group,graphics.grass);
+  // O nível escolhido também muda a densidade e a altura das lâminas 3D;
+  // a textura do campo continua mudando mesmo nos perfis móveis sem lâminas.
+  const grassProfile = level => level === 'short'
+    ? { density: 0.58, height: 0.62 }
+    : level === 'long' ? { density: 1.25, height: 1.5 } : { density: 1, height: 1 };
+  const grassCapacity = graphics.grass ? Math.ceil(graphics.grass * 1.25) : 0;
+  const grassMesh = grassCapacity ? addGrassBlades(group, grassCapacity) : null;
+  if (grassMesh) {
+    grassMesh.userData.levelMultiplier = grassProfile(activeGrassLevel).density;
+    grassMesh.count = Math.min(grassCapacity, Math.round(graphics.grass * grassMesh.userData.levelMultiplier));
+    grassMesh.scale.y = grassProfile(activeGrassLevel).height;
+  }
+
+  let snowCover = null;
+  function setGrassLevel(value) {
+    activeGrassLevel = normalizeMatchConditions({ grassLevel: value }).grassLevel;
+    pitchContext.clearRect(0, 0, pitchWidth, pitchHeight);
+    drawPitch(pitchContext, pitchWidth, pitchHeight, lowPower, activeGrassLevel);
+    pitchTexture.needsUpdate = true;
+    if (grassMesh) {
+      const profile = grassProfile(activeGrassLevel);
+      grassMesh.userData.levelMultiplier = profile.density;
+      grassMesh.count = Math.min(grassMesh.instanceMatrix.count, Math.round(graphics.grass * profile.density));
+      grassMesh.scale.y = profile.height;
+    }
+    return activeGrassLevel;
+  }
+  function setWeather(value) {
+    activeWeather = normalizeMatchConditions({ weather: value }).weather;
+    if (activeWeather === 'snow' && !snowCover) {
+      const snowTexture = canvasTexture(lowPower ? 768 : 1024, lowPower ? 512 : 683,
+        (context, width, height) => drawSnowCover(context, width, height, lowPower));
+      snowTexture.anisotropy = graphics.anisotropy;
+      const snowMaterial = new THREE.MeshBasicMaterial({
+        map: snowTexture, transparent: true, opacity: 0.78,
+        depthWrite: false, side: THREE.DoubleSide, toneMapped: false
+      });
+      snowCover = new THREE.Mesh(new THREE.PlaneGeometry(PITCH.length, PITCH.width), snowMaterial);
+      snowCover.name = 'xfc-snow-cover';
+      snowCover.rotation.x = -Math.PI / 2;
+      snowCover.position.y = 0.034;
+      snowCover.renderOrder = 4;
+      snowCover.receiveShadow = true;
+      group.add(snowCover);
+    } else if (activeWeather !== 'snow' && snowCover) {
+      group.remove(snowCover);
+      snowCover.geometry.dispose();
+      snowCover.material.map?.dispose();
+      snowCover.material.dispose();
+      snowCover = null;
+    }
+    pitchMaterial.color.setHex(activeWeather === 'rain' ? 0xe5edf2 : 0xffffff);
+    if (pitchMaterial.isMeshStandardMaterial) {
+      pitchMaterial.roughness = activeWeather === 'rain' ? 0.56 : activeWeather === 'snow' ? 0.86 : 0.94;
+      pitchMaterial.metalness = activeWeather === 'rain' ? 0.035 : 0;
+    }
+    pitchMaterial.needsUpdate = true;
+    return activeWeather;
+  }
+  function setConditions(value = {}) {
+    const next = normalizeMatchConditions({
+      ...initialConditions,
+      weather: activeWeather,
+      grassLevel: activeGrassLevel,
+      ...value
+    });
+    setGrassLevel(next.grassLevel);
+    setWeather(next.weather);
+    return { ...next };
+  }
+  setWeather(activeWeather);
 
   // Piso contínuo sob TODAS as arquibancadas e cantos, sem ver o vazio.
   const foundation=new THREE.Mesh(new THREE.BoxGeometry(240,.7,190),new THREE.MeshLambertMaterial({color:0x384b3b}));
@@ -1025,10 +1164,18 @@ export function buildStadium(scene, options = {}) {
   group.add(surround);
 
   // Arquibancadas.
-  const crowdTexture = canvasTexture(1024, 512, drawCrowd);
+  const photoSeats = Boolean(stadiumRecord.seats);
+  const crowdTexture = photoSeats
+    ? new THREE.TextureLoader().load(stadiumRecord.seats, loaded => {
+      loaded.colorSpace = THREE.SRGBColorSpace;
+      loaded.anisotropy = 2;
+    })
+    : canvasTexture(1024, 512, drawCrowd);
+  crowdTexture.colorSpace = THREE.SRGBColorSpace;
   crowdTexture.wrapS = THREE.RepeatWrapping;
   crowdTexture.wrapT = THREE.RepeatWrapping;
-  crowdTexture.repeat.set(3.2, 1.15);
+  crowdTexture.repeat.set(photoSeats ? 2.2 : 3.2, photoSeats ? 1.05 : 1.15);
+  crowdTexture.anisotropy = 2;
   const facadeBase = `#${new THREE.Color(model.facade ?? 0x2c3a48).getHexString()}`;
   const facadeMaterial = new THREE.MeshLambertMaterial({
     map: canvasTexture(512, 256, (context, width, height) =>
@@ -1049,7 +1196,9 @@ export function buildStadium(scene, options = {}) {
       ...option,
       model,
       simple: lowPower,
-      facadeMaterial
+      facadeMaterial,
+      photoSeats,
+      crowdBag
     }));
   }
   group.add(bowl);
@@ -1286,7 +1435,6 @@ export function buildStadium(scene, options = {}) {
   const ambient = new THREE.AmbientLight(0xf5f8ff, lighting.ambientIntensity);
   group.add(ambient);
 
-  const stadiumRecord = STADIUMS[options.stadium];
   const glbMount = stadiumRecord?.glb
     ? mountStadiumGlb(group, stadiumRecord, PITCH)
     : null;
@@ -1312,13 +1460,42 @@ export function buildStadium(scene, options = {}) {
     group.add(floodlight, floodlight.target);
   }
 
+  function updatePixelCrowd(dt) {
+    crowdClock += dt;
+    if (crowdJump > 0) crowdJump = Math.max(0, crowdJump - dt);
+    const hopping = crowdJump > 0;
+    if (!hopping && !crowdWasJumping) return;
+    crowdHopSkip += 1;
+    if (hopping && crowdHopSkip % 2 === 0) return;
+    crowdWasJumping = hopping;
+    for (const bank of crowdBag) {
+      if (!bank?.count) continue;
+      const bodyArr = bank.bodies.instanceMatrix.array;
+      const headArr = bank.heads.instanceMatrix.array;
+      for (let i = 0; i < bank.count; i += 1) {
+        const hop = hopping ? Math.abs(Math.sin(crowdClock * 12 + bank.phase[i])) * 0.7 : 0;
+        const offset = i * 16;
+        bodyArr[offset + 13] = bank.bodyY[i] + hop;
+        headArr[offset + 13] = bank.headY[i] + hop;
+      }
+      bank.bodies.instanceMatrix.needsUpdate = true;
+      bank.heads.instanceMatrix.needsUpdate = true;
+    }
+  }
+
   return {
     group,
     goals,
     warmup,
     dimensions:{standHeight,standDepth,standOffset,pitch:PITCH,goal:GOAL},
+    setConditions,
+    get weather() { return activeWeather; },
+    get grassLevel() { return activeGrassLevel; },
+    get snowCover() { return snowCover; },
+    get grassMesh() { return grassMesh; },
     hitNet(event){goals[event.side>0?'away':'home'].userData.net.impact(event);},
-    update(dt){warmup.update(dt);goals.home.userData.net.update(dt);goals.away.userData.net.update(dt);},
+    celebrateGoal(){ crowdJump = 2.6; crowdWasJumping = true; },
+    update(dt){warmup.update(dt);goals.home.userData.net.update(dt);goals.away.userData.net.update(dt);updatePixelCrowd(dt);},
     /** O gol que o time da casa defende fica em -X. */
     dispose() {
       glbMount?.dispose();

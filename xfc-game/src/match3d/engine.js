@@ -143,7 +143,7 @@ export function createEngine(canvas, options = {}) {
     state.fps = fps;
     if(detailGovernor.sample(fps)){
       const grass=scene.getObjectByName('xfc-procedural-grass');
-      if(grass)grass.count=Math.min(graphics.grass,grass.instanceMatrix.count);
+      if(grass)grass.count=Math.min(Math.round(graphics.grass*(grass.userData.levelMultiplier||1)),grass.instanceMatrix.count);
       renderer.shadowMap.needsUpdate=true;
     }
     state.detailLevel=detailGovernor.level;

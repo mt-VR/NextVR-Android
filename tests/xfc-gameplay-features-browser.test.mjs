@@ -3,6 +3,39 @@ import assert from 'node:assert/strict';
 import { launchOrSkip } from './support/chromium.mjs';
 import { startXfcServer } from '../xfc-game/serve.mjs';
 
+test('cabeceio recusado não ativa cooldown antes de o usuário segurar chute', { timeout: 90000 }, async t => {
+  const { server, url } = await startXfcServer({ port: 0 });
+  const browser = await launchOrSkip(t);
+  if (!browser) { server.close(); return; }
+  try {
+    const page = await browser.newPage();
+    await page.goto(url);
+    const result = await page.evaluate(async () => {
+      const { THREE } = await import('/src/match3d/engine.js');
+      const { createBall } = await import('/src/match3d/ball.js');
+      const scene = new THREE.Scene();
+      let attempts = 0;
+      const ball = createBall(scene, {
+        lowPower: true,
+        onAerialTouch: () => ++attempts > 1
+      });
+      const player = { active: true, isKeeper: false, x: 0, z: 0, reach: .52,
+        reachHeight: 1.8, root: { position: { x: 0, z: 0 } } };
+      ball.state.position.set(0, 2.1, 0);
+      ball.state.velocity.set(0, 0, 0);
+      ball.update(1 / 120, [player]);
+      const lockAfterDeniedRequest = ball.state.headerLock;
+      ball.update(1 / 120, [player]);
+      const lockAfterAcceptedRequest = ball.state.headerLock;
+      ball.dispose();
+      return { attempts, lockAfterDeniedRequest, lockAfterAcceptedRequest };
+    });
+    assert.equal(result.attempts, 2, 'a bola continua oferecendo a janela de cabeceio');
+    assert.equal(result.lockAfterDeniedRequest, 0, 'pedido ainda não iniciado: sem cooldown');
+    assert.ok(result.lockAfterAcceptedRequest > 0.6, 'cooldown começa após o cabeceio acionado');
+  } finally { await browser.close(); server.close(); }
+});
+
 test('bola parada: ninguém gruda na barreira/goleiro, só rebate, e depois volta ao normal', { timeout: 90000 }, async t => {
   const { server, url } = await startXfcServer({ port: 0 });
   const browser = await launchOrSkip(t);
@@ -186,6 +219,107 @@ async function careerMatchPage(page, url) {
   });
 }
 
+test('passe fraco e forte aceitam curva leve sem gerar spin excessivo', { timeout: 120000 }, async t => {
+  const { server, url } = await startXfcServer({ port: 0 });
+  const browser = await launchOrSkip(t);
+  if (!browser) { server.close(); return; }
+  try {
+    const page = await browser.newPage({ viewport: { width: 1280, height: 720 } });
+    await careerMatchPage(page, url);
+    const result = await page.evaluate(() => {
+      const m = window.__xfcMatch;
+      const side = m.world.userSide;
+      const hero = m.controlled[side];
+      const mate = m.teams[side].players.find(p => p.active && p !== hero && !p.isKeeper);
+      for (const player of [...m.teams.home.players, ...m.teams.away.players]) player.active = player === hero || player === mate;
+      hero.x = 0; hero.z = 0; hero.vx = hero.vz = 0;
+      mate.x = side === 'home' ? 15 : -15; mate.z = 0; mate.vx = mate.vz = 0;
+      const kick = (name, strength) => {
+        m.ball.reset(0, 0);
+        m.ball.attachTo(hero);
+        const accepted = m.world.command(name, { strength, curve: 0.4 });
+        return { accepted, spin: m.ball.state.spin.y };
+      };
+      return {
+        weak: kick('pass', 0.12), strong: kick('pass', 1),
+        throughWeak: kick('lob', 0.12), throughStrong: kick('lob', 1)
+      };
+    });
+    for (const shot of Object.values(result)) assert.equal(shot.accepted, true);
+    assert.ok(result.weak.spin > 0 && result.strong.spin > result.weak.spin,
+      'o sidespin segue a força do passe normal de modo previsível');
+    assert.ok(result.throughWeak.spin > 0 && result.throughStrong.spin > result.throughWeak.spin,
+      'a enfiada também aceita sidespin proporcional à carga');
+    assert.ok(result.strong.spin < 0.7 && result.throughStrong.spin < 1,
+      'mesmo passe carregado mantém curva moderada');
+  } finally { await browser.close(); server.close(); }
+});
+
+test('cabeceio aéreo do atleta controlado exige segurar o botão de chute', { timeout: 120000 }, async t => {
+  const { server, url } = await startXfcServer({ port: 0 });
+  const browser = await launchOrSkip(t);
+  if (!browser) { server.close(); return; }
+  try {
+    const page = await browser.newPage({ viewport: { width: 1280, height: 720 } });
+    await careerMatchPage(page, url);
+    const result = await page.evaluate(() => {
+      const m = window.__xfcMatch;
+      const hero = m.controlled[m.world.userSide];
+      for (const player of [...m.teams.home.players, ...m.teams.away.players]) player.active = player === hero;
+      hero.x = 0; hero.z = 0; hero.vx = hero.vz = 0;
+      let headers = 0;
+      const header = hero.model.header.bind(hero.model);
+      hero.model.header = (...args) => { headers += 1; return header(...args); };
+      const resetAerial = () => {
+        m.ball.reset(0, 0);
+        m.ball.state.position.set(0, 2.1, 0);
+        m.ball.state.velocity.set(0, 0, 0);
+        m.ball.state.flightTime = 1;
+        m.ball.state.lastShotKind = null;
+      };
+      m.world.setShotCharge(0);
+      resetAerial();
+      m.ball.update(1 / 60, [hero]);
+      const withoutInput = { kind: m.ball.state.lastShotKind, lock: m.ball.state.headerLock, headers };
+      m.world.setShotCharge(.5);
+      resetAerial();
+      m.ball.update(1 / 60, [hero]);
+      const whileHeld = { kind: m.ball.state.lastShotKind, lock: m.ball.state.headerLock,
+        triggered: m.world.input.headerTriggered, headers,
+        charge: m.world.input.shotCharge, controlled: m.controlled[m.world.userSide] === hero };
+
+      // Recreate a second aerial opportunity without releasing the charge.
+      resetAerial();
+      m.ball.update(1 / 60, [hero]);
+      const sameCharge = { kind: m.ball.state.lastShotKind,
+        triggered: m.world.input.headerTriggered, headers };
+      m.world.setShotCharge(0);
+      const afterRelease = m.world.input.headerTriggered;
+      m.world.setShotCharge(.5);
+      resetAerial();
+      m.ball.update(1 / 60, [hero]);
+      const afterRecharge = { kind: m.ball.state.lastShotKind,
+        triggered: m.world.input.headerTriggered, headers };
+      return { withoutInput, whileHeld, sameCharge, afterRelease, afterRecharge };
+    });
+    assert.equal(result.withoutInput.kind, null, 'a bola não cabeceia sozinha');
+    assert.equal(result.withoutInput.lock, 0);
+    assert.equal(result.withoutInput.headers, 0);
+    assert.equal(result.whileHeld.kind, 'header',
+      `segurar chute aciona o cabeceio aéreo (${JSON.stringify(result.whileHeld)})`);
+    assert.equal(result.whileHeld.charge, 0.5);
+    assert.equal(result.whileHeld.controlled, true);
+    assert.ok(result.whileHeld.lock > .6);
+    assert.equal(result.whileHeld.triggered, true);
+    assert.equal(result.sameCharge.kind, null, 'a mesma carga não dispara outro cabeceio');
+    assert.equal(result.sameCharge.headers, 1);
+    assert.equal(result.sameCharge.triggered, true);
+    assert.equal(result.afterRelease, false, 'soltar chute rearma o cabeceio');
+    assert.equal(result.afterRecharge.kind, 'header');
+    assert.equal(result.afterRecharge.headers, 2, 'uma nova carga permite outro cabeceio');
+  } finally { await browser.close(); server.close(); }
+});
+
 /** Um carrinho real do herói sobre o dono da bola, com falta atrás. */
 async function commitHeroFoul(page, { dangerous }) {
   return page.evaluate(({ dangerous }) => {
@@ -257,8 +391,25 @@ test('carreira: expulsão do herói oferece ASSISTIR com câmera/controle seguro
     page.on('pageerror', e => errors.push(String(e.message || e)));
     await careerMatchPage(page, url);
     const foul = await commitHeroFoul(page, { dangerous: true });
-    assert.equal(foul.heroActive, false, 'herói expulso sai de campo');
+    assert.equal(foul.heroActive, false, 'herói expulso sai da lógica da partida');
     await page.waitForSelector('.play-dismissal', { timeout: 8000 });
+    const ejected = await page.evaluate(() => {
+      const m = window.__xfcMatch;
+      const player = m.teams[m.world.userSide].players.find(item => item.rosterId === 'career-player');
+      return { active: player.active, red: player.redCard, x: player.x, z: player.z,
+        route: player.dismissal?.route, exitX: player.dismissal?.exitX,
+        exitZ: player.dismissal?.exitZ, duration: player.dismissal?.duration,
+        armSpread: player.model.arms.map(arm => Math.abs(arm.shoulder.rotation.z)) };
+    });
+    assert.equal(ejected.active, false);
+    assert.equal(ejected.red, true);
+    assert.ok(ejected.z < 0, 'o expulso inicia uma caminhada para fora do campo');
+    assert.ok(ejected.route.length >= 3, 'o expulso percorre a lateral até a entrada do túnel');
+    assert.equal(ejected.exitX, 0);
+    assert.equal(ejected.exitZ, -45.2, 'o destino é a boca do túnel do estádio');
+    assert.ok(ejected.duration > 2.5, 'a caminhada permanece visível até o túnel');
+    assert.ok(ejected.armSpread.every(angle => angle < 0.2),
+      'a caminhada não abre os braços como protesto');
     assert.equal(await page.getByRole('button', { name: 'ASSISTIR', exact: true }).count(), 1);
     assert.equal(await page.getByRole('button', { name: 'ENCERRAR PARTIDA', exact: true }).count(), 1);
     await page.getByRole('button', { name: 'ASSISTIR', exact: true }).click();
@@ -376,6 +527,13 @@ test('corrida da carreira: o pé de apoio quase não escorrega ao correr de lado
       m.stop(); world.setPaused(false); world.phase.name = 'play'; world.phase.restart = null;
       const THREE = (await import('/src/match3d/engine.js')).THREE;
       const hero = m.controlled[world.userSide];
+      for (const player of [...m.teams.home.players, ...m.teams.away.players]) player.active = player === hero;
+      hero.x = 0; hero.z = 0; hero.vx = hero.vz = 0;
+      hero.facingAngle = Math.PI / 2; hero.facing = { x: 1, z: 0 };
+      world.setCameraMode('pro');
+      world.ball.reset(-24, -30);
+      world.input.moveX = world.input.moveZ = 0;
+      world.input.sprint = false;
       let skel = null;
       for (let attempt = 0; attempt < 60 && !skel; attempt++) {
         hero.root.traverse(o => { if (o.isSkinnedMesh && !skel) skel = o.skeleton; });
@@ -409,7 +567,7 @@ test('corrida da carreira: o pé de apoio quase não escorrega ao correr de lado
       return { bodySpeed: +bodySpeed.toFixed(2), footSlip: avg == null ? null : +avg.toFixed(2), contacts: slips.length };
     });
     assert.equal(r.error, undefined, r.error);
-    assert.ok(r.bodySpeed > 4, 'o atleta realmente corre de lado');
+    assert.ok(r.bodySpeed > 4, `o atleta realmente corre de lado: ${r.bodySpeed} m/s`);
     // No CI o esqueleto importado às vezes entrega poucos apoios, ou o pé
     // viaja com o root (patina no mesmo ritmo do corpo). A corrida em si já
     // prova o movimento; o plantio só é medido quando o pé realmente para.
@@ -458,7 +616,7 @@ test('gol real: a rede do estádio deforma (animação conectada à física da b
   } finally { await browser.close(); server.close(); }
 });
 
-test('carreira Pro: câmera acompanha a bola quando ela fica atrás do atleta', { timeout: 120000 }, async t => {
+test('câmera Pro: enquadra a bola à frente/atrás e reenquadra rápido ao trocar atleta', { timeout: 120000 }, async t => {
   const { server, url } = await startXfcServer({ port: 0 });
   const browser = await launchOrSkip(t);
   if (!browser) { server.close(); return; }
@@ -466,42 +624,156 @@ test('carreira Pro: câmera acompanha a bola quando ela fica atrás do atleta', 
     const page = await browser.newPage({ viewport: { width: 1280, height: 720 } });
     const errors = [];
     page.on('pageerror', e => errors.push(String(e.message || e)));
-    await careerMatchPage(page, url);
-    const result = await page.evaluate(() => {
+    await page.goto(url);
+    await page.evaluate(async () => {
+      const app = await import('/src/main.js');
+      app.state.profile.graphicsQuality = 'low';
+      app.go('play', { home: 'fc-barcelona', away: 'real-madrid', minutes: 3, userSide: 'home' });
+    });
+    await page.waitForSelector('.showcase__enter', { timeout: 30000 });
+    await page.click('.showcase__enter');
+    await page.waitForFunction(() => !!window.__xfcMatch);
+    const result = await page.evaluate(async () => {
       const m = window.__xfcMatch;
+      const { attackSign } = await import('/src/match3d/sides.js');
+      const { THREE } = await import('/src/match3d/engine.js');
       m.stop(); m.world.setPaused(false);
       m.phase.name = 'play'; m.phase.restart = null;
       m.world.setCameraMode('pro');
       m.world.input.moveX = 0; m.world.input.moveZ = 0;
-      const side = m.world.userSide, hero = m.controlled[side];
+      const side = m.world.userSide, sign = attackSign(side), hero = m.controlled[side];
       const mate = m.teams[side].players.find(p => p !== hero && p.active && !p.isKeeper);
+      for (const player of [...m.teams.home.players, ...m.teams.away.players]) player.active = player === hero || player === mate;
       hero.x = 0; hero.z = 0; hero.vx = 0; hero.vz = 0;
-      // Bola 15 m ATRÁS do eixo de ataque (+x) do time da casa.
-      mate.x = -15; mate.z = 0; mate.vx = 0; mate.vz = 0;
-      m.ball.reset(0, 0);
-      m.ball.attachTo(mate);
-      m.ball.state.owner = mate;
-      // O dono da bola conduz no lugar (a IA não pode afastar a bola do ponto
-      // que o teste quer medir).
-      for (let i = 0; i < 4; i++) { mate.vx = 0; mate.vz = 0; m.world.tick(1 / 60); }
-      const initial = m.engine.camera.position.x;
-      // Congela a BOLA no ponto atrás do atleta: quem se move é a câmera, não o
-      // lance — assim o teste mede a rotação do eixo Pro, não a condução da IA.
-      const ballPos = m.ball.state.position;
-      const frozen = { x: ballPos.x, z: ballPos.z };
-      for (let i = 0; i < 90; i++) {
-        mate.vx = 0; mate.vz = 0;
-        m.world.tick(1 / 60);
-        ballPos.x = frozen.x; ballPos.z = frozen.z;
-        m.ball.mesh.position.copy(ballPos);
-      }
-      return { mode: m.world.cameraMode, initial, final: m.engine.camera.position.x,
-        ballX: m.ball.state.position.x, heroX: hero.x, mateX: mate.x };
+      // Primeiro a bola fica 15 m atrás do atleta, depois 15 m à frente.
+      const placeBall = (distanceFromHero) => {
+        const ballX = sign * distanceFromHero;
+        mate.x = ballX; mate.z = 0; mate.vx = 0; mate.vz = 0;
+        m.ball.reset(ballX, 0);
+        m.ball.attachTo(mate);
+        const pinBall = () => {
+          mate.x = ballX; mate.z = 0; mate.vx = 0; mate.vz = 0;
+          m.ball.attachTo(mate);
+          m.ball.state.position.set(ballX, m.ball.state.position.y, 0);
+          m.ball.mesh.position.copy(m.ball.state.position);
+        };
+        return { ballX, pinBall };
+      };
+      const behind = placeBall(-15);
+      for (let i = 0; i < 120; i++) { behind.pinBall(); m.world.tick(1 / 60); behind.pinBall(); }
+      const behindView = m.engine.camera.getWorldDirection(new THREE.Vector3());
+      const towardBehindBall = new THREE.Vector3(
+        behind.ballX - m.engine.camera.position.x,
+        m.ball.state.position.y - m.engine.camera.position.y,
+        -m.engine.camera.position.z
+      ).normalize();
+      const cameraAfterBehind = m.engine.camera.position.x;
+
+      const ahead = placeBall(15);
+      for (let i = 0; i < 120; i++) { ahead.pinBall(); m.world.tick(1 / 60); ahead.pinBall(); }
+      const aheadView = m.engine.camera.getWorldDirection(new THREE.Vector3());
+      const towardAheadBall = new THREE.Vector3(
+        ahead.ballX - m.engine.camera.position.x,
+        m.ball.state.position.y - m.engine.camera.position.y,
+        -m.engine.camera.position.z
+      ).normalize();
+
+      // Perto do atleta, a câmera volta ao eixo de ataque em vez de tremer.
+      m.ball.attachTo(hero);
+      for (let i = 0; i < 120; i++) m.world.tick(1 / 60);
+      const nearView = m.engine.camera.getWorldDirection(new THREE.Vector3());
+      const forwardAxis = new THREE.Vector3(sign, 0, 0);
+
+      // O comando seleciona o novo atleta imediatamente e a câmera faz a
+      // transição curta, sem esperar um ciclo de animação do jogador anterior.
+      const previous = m.controlled[side];
+      const target = m.teams[side].players.find(p => p !== previous && p.active && !p.isKeeper);
+      target.x = hero.x + sign * 5; target.z = hero.z; target.vx = target.vz = 0;
+      m.ball.reset(target.x + sign * 10, target.z);
+      m.ball.attachTo(target);
+      const switched = m.world.switchPlayer(side);
+      const selectedImmediately = m.controlled[side] === target;
+      for (let i = 0; i < 24; i++) m.world.tick(1 / 60);
+      const cameraToSelected = Math.hypot(m.engine.camera.position.x - target.x,
+        m.engine.camera.position.z - target.z);
+      return { mode: m.world.cameraMode, ballBehind: behind.ballX * sign < 0,
+        behindDot: behindView.dot(towardBehindBall), aheadDot: aheadView.dot(towardAheadBall),
+        nearDot: nearView.dot(forwardAxis), switched, selectedImmediately, cameraToSelected };
     });
     assert.equal(result.mode, 'pro');
-    assert.ok(result.ballX < -8, 'bola permanece atrás do atleta');
-    assert.ok(result.final > result.initial + 6,
-      `câmera virou para acompanhar a bola: ${result.initial.toFixed(1)} → ${result.final.toFixed(1)}`);
+    assert.equal(result.ballBehind, true, 'o primeiro cenário coloca a bola atrás do atleta');
+    assert.ok(result.behindDot > 0.94, `a lente acompanha a bola atrás (${result.behindDot.toFixed(3)})`);
+    assert.ok(result.aheadDot > 0.94, `a lente acompanha a bola à frente (${result.aheadDot.toFixed(3)})`);
+    assert.ok(result.nearDot > 0.94, 'com a bola no pé, a câmera retorna ao eixo de ataque');
+    assert.equal(result.switched, true, 'TROCAR seleciona outro atleta');
+    assert.equal(result.selectedImmediately, true, 'a seleção muda no mesmo comando, sem espera de animação');
+    assert.ok(result.cameraToSelected < 9.5,
+      `a câmera reenquadra o atleta escolhido em menos de meio segundo (${result.cameraToSelected.toFixed(1)} m)`);
+    assert.deepEqual(errors, []);
+  } finally { await browser.close(); server.close(); }
+});
+
+test('goleiro: mãos na área são legais; fora da área geram amarelo e pênalti', { timeout: 120000 }, async t => {
+  const { server, url } = await startXfcServer({ port: 0 });
+  const browser = await launchOrSkip(t);
+  if (!browser) { server.close(); return; }
+  try {
+    const page = await browser.newPage({ viewport: { width: 1280, height: 720 } });
+    const errors = [];
+    page.on('pageerror', error => errors.push(String(error.message || error)));
+    await careerMatchPage(page, url);
+    const result = await page.evaluate(async () => {
+      const m = window.__xfcMatch;
+      const { attackSign } = await import('/src/match3d/sides.js');
+      m.stop(); m.world.setPaused(false);
+      const side = m.world.userSide;
+      const sign = attackSign(side);
+      const keeper = m.teams[side].players.find(player => player.isKeeper);
+      const ownGoalX = -sign * m.world.pitch.halfLength;
+      for (const player of m.teams[side].players) player.active = player === keeper;
+      m.phase.name = 'play'; m.phase.restart = null;
+      m.world.input.moveX = 0; m.world.input.moveZ = 0;
+      m.controlled[side] = keeper;
+
+      keeper.x = ownGoalX + sign * 10;
+      keeper.z = 0; keeper.vx = keeper.vz = 0;
+      m.ball.reset(keeper.x, keeper.z);
+      m.ball.attachTo(keeper);
+      m.world.tick(1 / 60);
+      const safe = {
+        phase: m.phase.name,
+        hands: m.ball.state.keeperHands,
+        yellow: keeper.yellowCards,
+        red: keeper.redCard
+      };
+
+      keeper.x = ownGoalX + sign * 18;
+      keeper.z = 0; keeper.vx = keeper.vz = 0;
+      m.ball.reset(keeper.x, keeper.z);
+      m.ball.attachTo(keeper);
+      m.world.tick(1 / 60);
+      const snapshot = m.world.snapshot();
+      return {
+        safe,
+        phase: m.phase.name,
+        restart: m.phase.restart?.type,
+        restartSide: m.phase.restart?.side,
+        opponent: side === 'home' ? 'away' : 'home',
+        yellow: keeper.yellowCards,
+        red: keeper.redCard,
+        cardCount: snapshot.stats[side].cards,
+        foulCount: snapshot.stats[side].fouls
+      };
+    });
+    assert.deepEqual(result.safe, { phase: 'play', hands: true, yellow: 0, red: false },
+      'segurar a bola dentro da própria grande área não gera punição');
+    assert.equal(result.phase, 'restart');
+    assert.equal(result.restart, 'penalty');
+    assert.equal(result.restartSide, result.opponent, 'o pênalti é do adversário');
+    assert.equal(result.yellow, 1, 'o goleiro recebe amarelo ao sair da área com a bola nas mãos');
+    assert.equal(result.red, false, 'a primeira infração não expulsa o goleiro');
+    assert.equal(result.cardCount, 1);
+    assert.equal(result.foulCount, 1);
     assert.deepEqual(errors, []);
   } finally { await browser.close(); server.close(); }
 });
